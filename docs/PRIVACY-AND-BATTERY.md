@@ -36,6 +36,8 @@ Memory:
 - **Network**, all HTTPS, no cookies, no telemetry, `User-Agent: Notch/0.1` everywhere:
   - Open-Meteo geocoding: only the city text the user typed. Open-Meteo forecast: latitude and longitude, only when a city is set and data is older than 30 min.
   - LRCLIB: track title, artist and duration of the current media session, only when the track changes.
+  - Calendar link: a plain GET of exactly the URL the user pasted (https; `webcal://` is mapped to https), only while the island is open on Home or Agenda and the last copy is older than 15 minutes, or on the Refresh button. No account, token or cookie; the link itself is stored in `calendars.json` and the last ICS in `ical-cache.json` (plaintext; Google's secret address works as a password, so treat that folder as private).
+  - The Gmail tile only opens https://mail.google.com in the default browser; Notch makes no request to Gmail.
   - Nothing else leaves the machine.
 - **Logging**: the app writes no log files. The only `eprintln!` (language selection error) was removed; no city, clipboard text or track name is printed anywhere.
 - Local files in `%APPDATA%\Notch` (or `NOTCH_DATA_DIR`): `settings.toml`, weather cache (city, coordinates, temperatures) and reminders are plaintext JSON/TOML by design; they contain only what the user typed into those pages.
@@ -46,3 +48,4 @@ Memory:
 - Measure open-island and timer states on battery with WPR per section 5.
 - Lyrics lookup cannot yet be switched off in Settings.
 - Per-app clipboard ignore list is not implemented.
+

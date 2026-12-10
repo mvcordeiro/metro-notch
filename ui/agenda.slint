@@ -1,17 +1,18 @@
 import { TextField } from "widgets2.slint";
 import { Tokens } from "globals.slint";
 import { Motion, IconButton, Button } from "widgets.slint";
-import { Theme, Nav } from "globals.slint";
+import { Theme, Nav, Settings } from "globals.slint";
 import { IconButton } from "widgets.slint";
 
 // kind: 0 day header, 1 event, 2 "nothing scheduled" placeholder
-export struct AgendaRow { kind: int, id: string, title: string, time: string, place: string, live: bool, past: bool }
+export struct AgendaRow { kind: int, title: string, time: string, place: string, live: bool, past: bool }
 // Today's events for the Home agenda widget: start/end are minutes since local midnight; col/ncols place overlaps side by side.
 export struct DayEv { title: string, place: string, time: string, all-day: bool, start: int, end: int, live: bool, past: bool, col: int, ncols: int }
-export struct MailRow { id: string, from: string, subject: string, snippet: string, when: string }
+// One saved calendar link (the URL itself stays private: only a name and the host are shown).
+export struct LinkRow { name: string, host: string }
 
 export global AgendaState {
-    // 0 = not connected (setup), 1 = waiting for the browser, 2 = connected
+    // 0 = no calendar link yet (setup), 2 = showing events
     in-out property <int> stage: 0;
     in-out property <bool> busy;
     in-out property <string> error;
@@ -20,31 +21,13 @@ export global AgendaState {
     in-out property <[DayEv]> day-events;
     in-out property <int> now-min;
     in-out property <int> day-allday;
-    in-out property <[MailRow]> mails;
-    in-out property <int> unread;
-    // setup form
-    in-out property <string> client-id;
-    in-out property <string> client-secret;
-    // event form (filled by the shell for new/edit)
-    in-out property <bool> form-open;
-    in-out property <string> form-id;
-    in-out property <string> form-title;
-    in-out property <string> form-date;
-    in-out property <string> form-start;
-    in-out property <string> form-end;
-    in-out property <string> form-error;
+    in-out property <[LinkRow]> links;
+    in-out property <string> link-error;
     callback opened();                 // page shown: refresh if stale
     callback refresh();                // explicit refresh
-    callback connect(string, string);  // client id, client secret
-    callback cancel-connect();
-    callback disconnect();
-    callback begin-new();
-    callback begin-edit(string);
-    callback save-event(string, string, string, string, string); // id ("" = new), title, date, start, end
-    callback delete-event(string);
-    callback open-event(string);
-    callback mark-read(string);
-    callback open-mail(string);
+    callback add-link(string, string); // calendar URL, optional name
+    callback remove-link(int);
+    callback open-mail();              // open Gmail in the default browser
     callback focus-input(bool);
 }
 
@@ -62,11 +45,8 @@ component Step inherits HorizontalLayout {
 component EventRow inherits Rectangle {
     in property <AgendaRow> r;
     height: 42px; border-radius: Tokens.r-md;
-    background: ta.has-hover ? Theme.text.with-alpha(Tokens.a-wash) : transparent;
-    animate background { duration: Motion.fast; }
-    accessible-role: button;
+    accessible-role: list-item;
     accessible-label: root.r.time + ", " + root.r.title;
-    ta := TouchArea { mouse-cursor: pointer; clicked => { AgendaState.begin-edit(root.r.id); } }
     Rectangle {
         x: 3px; y: 9px; width: 3px; height: parent.height - 18px; border-radius: 2px;
         background: Theme.accent; visible: root.r.live;
@@ -83,80 +63,6 @@ component EventRow inherits Rectangle {
             Text { text: root.r.title; font-size: Tokens.fs-label; overflow: elide; color: root.r.past ? Theme.faint : Theme.text; }
             if root.r.place != "" : Text { text: root.r.place; font-size: Tokens.fs-micro; overflow: elide; color: Theme.faint; }
         }
-        Path {
-            width: 13px; height: 13px; y: (parent.height - self.height) / 2; viewbox-width: 24; viewbox-height: 24;
-            fill: Theme.dim; opacity: ta.has-hover ? 1 : 0;
-            commands: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z";
-        }
-    }
-}
-
-component MailCard inherits Rectangle {
-    in property <MailRow> m;
-    height: 64px; border-radius: Tokens.r-md;
-    background: ta.has-hover ? Theme.text.with-alpha(Tokens.a-fill) : Theme.tile;
-    animate background { duration: Motion.fast; }
-    accessible-role: button;
-    accessible-label: root.m.from + ": " + root.m.subject;
-    ta := TouchArea { mouse-cursor: pointer; clicked => { AgendaState.open-mail(root.m.id); } }
-    HorizontalLayout {
-        padding-left: Tokens.s3; padding-right: Tokens.s2; padding-top: Tokens.s2; padding-bottom: Tokens.s2; spacing: 6px;
-        VerticalLayout {
-            horizontal-stretch: 1; spacing: 2px; alignment: center;
-            HorizontalLayout {
-                spacing: 6px;
-                Text { text: root.m.from; font-size: Tokens.fs-caption; font-weight: 600; color: Theme.accent-text; overflow: elide; horizontal-stretch: 1; }
-                Text { text: root.m.when; font-size: Tokens.fs-micro; color: Theme.faint; }
-            }
-            Text { text: root.m.subject; font-size: Tokens.fs-caption; color: Theme.text; overflow: elide; }
-            Text { text: root.m.snippet; font-size: Tokens.fs-micro; color: Theme.dim; overflow: elide; }
-        }
-        VerticalLayout {
-            width: 24px; spacing: Tokens.s1; alignment: center;
-            IconButton {
-                size: 24px; label: @tr("Mark as read"); fill: Theme.text.with-alpha(Tokens.a-fill);
-                clicked => { AgendaState.mark-read(root.m.id); }
-                Text { text: "✓"; font-size: Tokens.fs-caption; color: Theme.green; horizontal-alignment: center; vertical-alignment: center; }
-            }
-            IconButton {
-                size: 24px; label: @tr("Open in browser"); fill: Theme.text.with-alpha(Tokens.a-fill);
-                clicked => { AgendaState.open-mail(root.m.id); }
-                Text { text: "↗"; font-size: Tokens.fs-caption; color: Theme.text; horizontal-alignment: center; vertical-alignment: center; }
-            }
-        }
-    }
-}
-
-component EventForm inherits Rectangle {
-    property <bool> editing: AgendaState.form-id != "";
-    function save() {
-        AgendaState.save-event(AgendaState.form-id, AgendaState.form-title, AgendaState.form-date, AgendaState.form-start, AgendaState.form-end);
-    }
-    border-radius: Tokens.r-lg; background: Theme.text.with-alpha(Tokens.a-wash);
-    VerticalLayout {
-        padding: 10px; spacing: 7px;
-        TextField { focus-changed(f) => { AgendaState.focus-input(f); } placeholder: @tr("Title"); text <=> AgendaState.form-title; accepted => { root.save(); } }
-        HorizontalLayout {
-            spacing: 6px;
-            TextField { focus-changed(f) => { AgendaState.focus-input(f); } placeholder: @tr("YYYY-MM-DD"); text <=> AgendaState.form-date; width: 118px; accepted => { root.save(); } }
-            TextField { focus-changed(f) => { AgendaState.focus-input(f); } placeholder: @tr("From"); text <=> AgendaState.form-start; width: 68px; accepted => { root.save(); } }
-            TextField { focus-changed(f) => { AgendaState.focus-input(f); } placeholder: @tr("To"); text <=> AgendaState.form-end; width: 68px; accepted => { root.save(); } }
-            Text {
-                text: @tr("Empty times = all day"); font-size: 10.5px; color: Theme.faint;
-                wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1;
-            }
-        }
-        HorizontalLayout {
-            spacing: 6px; height: 30px;
-            Button { label: @tr("Save"); primary: true; clicked => { root.save(); } }
-            Button { label: @tr("Cancel"); clicked => { AgendaState.form-open = false; } }
-            Text {
-                text: AgendaState.form-error; color: Theme.pink; font-size: Tokens.fs-micro; overflow: elide;
-                vertical-alignment: center; horizontal-stretch: 1; horizontal-alignment: center;
-            }
-            if root.editing : Button { label: @tr("Open"); clicked => { AgendaState.open-event(AgendaState.form-id); } }
-            if root.editing : Button { label: @tr("Delete"); danger: true; clicked => { AgendaState.delete-event(AgendaState.form-id); } }
-        }
     }
 }
 
@@ -165,34 +71,29 @@ component SetupView inherits Rectangle {
         padding-left: 22px; padding-right: 22px; padding-top: Tokens.s2; padding-bottom: 14px; spacing: 30px;
         VerticalLayout {
             horizontal-stretch: 1; spacing: 9px; alignment: center;
-            Text { text: @tr("Connect Google"); font-size: Tokens.fs-display; font-weight: 300; color: Theme.text; }
+            Text { text: @tr("Add your calendar link"); font-size: Tokens.fs-display; font-weight: 300; color: Theme.text; }
             Text {
-                text: @tr("Your calendar and unread mail, right here. Notch uses your own Google OAuth client, so nothing is shared with anyone else.");
+                text: @tr("Paste the private iCal link of your calendar. Notch only downloads that link: no sign-in, nothing else is shared.");
                 font-size: Tokens.fs-caption; color: Theme.dim; wrap: word-wrap;
             }
-            Step { n: "1"; body: @tr("In Google Cloud Console, create a project and enable the Google Calendar API and the Gmail API."); }
-            Step { n: "2"; body: @tr("Create credentials: OAuth client ID, application type Desktop app."); }
-            Step { n: "3"; body: @tr("Paste the client ID and secret, then connect. Notch only reads mail and marks it as read."); }
+            Step { n: "1"; body: @tr("In Google Calendar, open Settings and pick your calendar."); }
+            Step { n: "2"; body: @tr("Under Integrate calendar, copy the Secret address in iCal format."); }
+            Step { n: "3"; body: @tr("Paste it here. Outlook and iCloud links work too."); }
         }
         VerticalLayout {
             width: 270px; spacing: Tokens.s2; alignment: center;
-            if AgendaState.stage == 0 : VerticalLayout {
-                spacing: Tokens.s2;
-                TextField { focus-changed(f) => { AgendaState.focus-input(f); } placeholder: @tr("Client ID"); text <=> AgendaState.client-id; }
-                TextField { focus-changed(f) => { AgendaState.focus-input(f); } placeholder: @tr("Client secret"); secret: true; text <=> AgendaState.client-secret; accepted => { AgendaState.connect(AgendaState.client-id, AgendaState.client-secret); } }
-                HorizontalLayout {
-                    alignment: end;
-                    Button { label: @tr("Connect"); primary: true; clicked => { AgendaState.connect(AgendaState.client-id, AgendaState.client-secret); } }
-                }
+            url := TextField { focus-changed(f) => { AgendaState.focus-input(f); } placeholder: @tr("Calendar link (https:// or webcal://)"); accepted => { root.add(); } }
+            nm := TextField { focus-changed(f) => { AgendaState.focus-input(f); } placeholder: @tr("Name (optional)"); accepted => { root.add(); } }
+            HorizontalLayout {
+                alignment: end;
+                Button { label: @tr("Add"); primary: true; clicked => { root.add(); } }
             }
-            if AgendaState.stage == 1 : VerticalLayout {
-                spacing: 10px;
-                Text { text: @tr("Waiting for your browser…"); font-size: Tokens.fs-body; color: Theme.text; horizontal-alignment: center; }
-                Text { text: @tr("Approve access in the Google tab that just opened."); font-size: Tokens.fs-caption; color: Theme.dim; wrap: word-wrap; horizontal-alignment: center; }
-                HorizontalLayout { alignment: center; Button { label: @tr("Cancel"); clicked => { AgendaState.cancel-connect(); } } }
-            }
-            Text { text: AgendaState.error; font-size: 11.5px; color: Theme.pink; wrap: word-wrap; visible: AgendaState.error != ""; }
+            Text { text: AgendaState.link-error != "" ? AgendaState.link-error : AgendaState.error; font-size: 11.5px; color: Theme.pink; wrap: word-wrap; visible: self.text != ""; }
         }
+    }
+    function add() {
+        AgendaState.add-link(url.text, nm.text);
+        if (AgendaState.link-error == "") { url.text = ""; nm.text = ""; }
     }
 }
 
@@ -203,76 +104,41 @@ export component AgendaPage inherits Rectangle {
 
     if AgendaState.stage == 2 : VerticalLayout {
         padding-left: 22px; padding-right: 22px; padding-top: Tokens.s1; padding-bottom: Tokens.s2; spacing: 6px;
-        HorizontalLayout {
-            spacing: 22px;
-            // ---------------- agenda ----------------
-            VerticalLayout {
-                horizontal-stretch: 1; spacing: Tokens.s2;
-                HorizontalLayout {
-                    height: 30px; spacing: 6px;
-                    Text { text: @tr("Agenda"); font-size: Tokens.fs-stat; font-weight: 300; color: Theme.text; vertical-alignment: center; }
-                    Text {
-                        text: AgendaState.busy ? @tr("syncing…") : AgendaState.updated-hint;
-                        font-size: Tokens.fs-micro; color: Theme.faint; vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
-                    }
-                    IconButton {
-                        size: 28px; label: @tr("Refresh"); opacity: AgendaState.busy ? 0.4 : 1;
-                        clicked => { AgendaState.refresh(); }
-                        Path {
-                            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 15px; height: 15px;
-                            viewbox-width: 24; viewbox-height: 24; fill: Theme.text;
-                            commands: "M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z";
-                        }
-                    }
-                    IconButton {
-                        size: 28px; label: @tr("New event"); fill: Theme.accent;
-                        clicked => { if (AgendaState.form-open) { AgendaState.form-open = false; } else { AgendaState.begin-new(); } }
-                        Text { text: AgendaState.form-open && AgendaState.form-id == "" ? "×" : "+"; font-size: 18px; color: Theme.on-accent; horizontal-alignment: center; vertical-alignment: center; }
-                    }
+        VerticalLayout {
+            vertical-stretch: 1; spacing: Tokens.s2;
+            HorizontalLayout {
+                height: 30px; spacing: 6px;
+                Text { text: @tr("Agenda"); font-size: Tokens.fs-stat; font-weight: 300; color: Theme.text; vertical-alignment: center; }
+                Text {
+                    text: AgendaState.busy ? @tr("syncing…") : AgendaState.updated-hint;
+                    font-size: Tokens.fs-micro; color: Theme.faint; vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
                 }
-                if AgendaState.form-open : EventForm { }
-                Flickable {
-                    vertical-stretch: 1;
-                    content-height: list.preferred-height;
-                    list := VerticalLayout {
-                        spacing: 1px;
-                        for r in AgendaState.rows : Rectangle {
-                            height: r.kind == 0 ? 26px : (r.kind == 2 ? 30px : 42px);
-                            if r.kind == 0 : Text {
-                                x: 14px; y: parent.height - self.height - 3px;
-                                text: r.title; font-size: Tokens.fs-caption; font-weight: 600;
-                                color: r.live ? Theme.accent : Theme.dim;
-                            }
-                            if r.kind == 2 : Text {
-                                x: 14px; text: r.title; font-size: Tokens.fs-caption; color: Theme.faint; vertical-alignment: center;
-                            }
-                            if r.kind == 1 : EventRow { r: r; }
-                        }
+                IconButton {
+                    size: 28px; label: @tr("Refresh"); opacity: AgendaState.busy ? 0.4 : 1;
+                    clicked => { AgendaState.refresh(); }
+                    Path {
+                        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 15px; height: 15px;
+                        viewbox-width: 24; viewbox-height: 24; fill: Theme.text;
+                        commands: "M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z";
                     }
                 }
             }
-            // ---------------- inbox ----------------
-            VerticalLayout {
-                width: root.width * 0.36; spacing: Tokens.s2; // 252px at 100%
-                HorizontalLayout {
-                    height: 30px; spacing: Tokens.s2;
-                    Text { text: @tr("Inbox"); font-size: Tokens.fs-stat; font-weight: 300; color: Theme.text; vertical-alignment: center; }
-                    if AgendaState.unread > 0 : Rectangle {
-                        y: 6px; height: 18px; width: bt.preferred-width + 14px; border-radius: 9px; background: Theme.accent;
-                        bt := Text { text: AgendaState.unread; font-size: Tokens.fs-micro; font-weight: 600; color: Theme.on-accent; horizontal-alignment: center; vertical-alignment: center; }
-                    }
-                    Rectangle { horizontal-stretch: 1; }
-                }
-                if AgendaState.mails.length == 0 : Text {
-                    text: @tr("No unread mail"); font-size: 15px; font-weight: 300; color: Theme.faint;
-                    horizontal-alignment: center; vertical-alignment: center; vertical-stretch: 1;
-                }
-                Flickable {
-                    vertical-stretch: 1;
-                    content-height: mlist.preferred-height;
-                    mlist := VerticalLayout {
-                        spacing: 6px;
-                        for m in AgendaState.mails : MailCard { m: m; }
+            Flickable {
+                vertical-stretch: 1;
+                content-height: list.preferred-height;
+                list := VerticalLayout {
+                    spacing: 1px;
+                    for r in AgendaState.rows : Rectangle {
+                        height: r.kind == 0 ? 26px : (r.kind == 2 ? 30px : 42px);
+                        if r.kind == 0 : Text {
+                            x: 14px; y: parent.height - self.height - 3px;
+                            text: r.title; font-size: Tokens.fs-caption; font-weight: 600;
+                            color: r.live ? Theme.accent : Theme.dim;
+                        }
+                        if r.kind == 2 : Text {
+                            x: 14px; text: r.title; font-size: Tokens.fs-caption; color: Theme.faint; vertical-alignment: center;
+                        }
+                        if r.kind == 1 : EventRow { r: r; }
                     }
                 }
             }
@@ -283,10 +149,11 @@ export component AgendaPage inherits Rectangle {
             Text { text: AgendaState.error; font-size: Tokens.fs-micro; color: Theme.pink; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
             Rectangle {
                 width: dt.preferred-width;
-                accessible-role: button; accessible-label: @tr("Disconnect");
-                dt := Text { text: @tr("Disconnect"); font-size: Tokens.fs-micro; color: dta.has-hover ? Theme.text : Theme.faint; vertical-alignment: center; }
-                dta := TouchArea { mouse-cursor: pointer; clicked => { AgendaState.disconnect(); } }
+                accessible-role: button; accessible-label: @tr("Manage calendars");
+                dt := Text { text: @tr("Manage calendars"); font-size: Tokens.fs-micro; color: dta.has-hover ? Theme.text : Theme.faint; vertical-alignment: center; }
+                dta := TouchArea { mouse-cursor: pointer; clicked => { Nav.navigate(5); Settings.sub-tab = 4; Settings.sub-changed(); } }
             }
         }
     }
 }
+

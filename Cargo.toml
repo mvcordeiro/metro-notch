@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 description = "A minimalist dynamic notch for Windows 11"
 license = "MIT"
-repository = "https://github.com/OWNER/notch"
+repository = "https://github.com/mvcordeiro/metro-notch"
 readme = "README.md"
 keywords = ["windows", "notch", "dynamic-island", "slint"]
 publish = false
@@ -36,3 +36,4 @@ codegen-units = 1
 panic = "abort"
 strip = true
 opt-level = "s"
+

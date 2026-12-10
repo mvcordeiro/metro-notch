@@ -25,7 +25,7 @@ Each page owns a Slint global (`*State`) holding its data and callbacks; the mat
 ## Threads and timers
 
 - The UI thread runs the Slint event loop and sleeps when nothing animates.
-- Worker threads exist only for work that blocks: the media-session worker (waits on a channel), and short-lived threads for weather, lyrics and Google requests.
+- Worker threads exist only for work that blocks: the media-session worker (waits on a channel), and short-lived threads for weather, lyrics and calendar link downloads.
 - Every repeating `slint::Timer` is started and stopped from `Shell::on_view_change`, so nothing repeats while the island is closed. Single-shot timers drive hover delays, the close delay and the next due reminder.
 
 ## Window
@@ -34,7 +34,7 @@ One borderless, per-pixel-alpha, topmost tool window with `WS_EX_NOACTIVATE`. Th
 
 ## Data
 
-Everything lives in `%APPDATA%\Notch` (or `NOTCH_DATA_DIR`): `settings.toml`, `prefs.json`, reminders, weather cache, the DPAPI-encrypted clipboard shelf and Google token. See [PRIVACY-AND-BATTERY.md](PRIVACY-AND-BATTERY.md).
+Everything lives in `%APPDATA%\Notch` (or `NOTCH_DATA_DIR`): `settings.toml`, `prefs.json`, reminders, weather cache, the DPAPI-encrypted clipboard shelf, `calendars.json` (saved calendar links) and `ical-cache.json` (last downloaded ICS). See [PRIVACY-AND-BATTERY.md](PRIVACY-AND-BATTERY.md).
 
 ## Developer environment variables
 
@@ -44,4 +44,5 @@ Everything lives in `%APPDATA%\Notch` (or `NOTCH_DATA_DIR`): `settings.toml`, `p
 | `NOTCH_ALLOW_MULTI=1` | skip the single-instance check |
 | `NOTCH_PAGE=<n>` | open the island on page `n` at startup |
 | `NOTCH_PIN=1` | keep the island open |
-| `NOTCH_DEMO=1` | show a demo agenda (no Google account needed) |
+| `NOTCH_DEMO=1` | show a demo agenda (no calendar link or network needed) |
+

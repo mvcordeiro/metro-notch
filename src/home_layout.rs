@@ -51,7 +51,7 @@ const CAT: [(i32, i32, i32, i32, i32, i32, i32); 18] = [
     (12, 1, 1, 4, 3, 2, 2),  // calendar
     (13, 1, 1, 4, 3, 1, 1),  // world clock
     (14, 1, 1, 4, 2, 2, 1),  // quick actions
-    (15, 1, 1, 4, 3, 1, 1),  // unread mail
+    (15, 1, 1, 4, 3, 1, 1),  // Gmail shortcut
     (16, 1, 1, 4, 3, 2, 1),  // note
     (17, 1, 1, 4, 3, 2, 2),  // agenda
 ];
@@ -512,3 +512,4 @@ mod tests {
         assert_eq!((v[0].kind, v[0].w, v[0].h, v[0].tint), (3, 1, 1, 0));
     }
 }
+

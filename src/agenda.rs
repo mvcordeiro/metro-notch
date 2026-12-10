@@ -1,5 +1,6 @@
-//! Agenda page: Google Calendar (list/create/edit/delete) + unread Gmail inbox (read, mark read, open).
-//! Network only while the island is open on this page or on explicit refresh; last result cached on disk.
+//! Agenda: calendar links (iCal / ICS URLs the user pastes) shown on the Agenda page and the Home widgets.
+//! Network only for the pasted URLs, only while the island is open on Home/Agenda or on explicit refresh; the last
+//! downloaded ICS is cached on disk so everything keeps working offline.
 #[path = "agenda_api.rs"]
 mod api;
 #[path = "agenda_parse.rs"]
@@ -9,40 +10,49 @@ mod time;
 
 use crate::settings::{data_dir, is_pt, t};
 use crate::shell::Shell;
-use crate::{AgendaRow, AgendaState, DayEv, MailRow, MainWindow, Nav};
-use api::{ApiErr, EventInput};
-use parse::{event_day, Event, Mail};
+use crate::{AgendaRow, AgendaState, DayEv, LinkRow, MainWindow, Nav};
+use parse::{event_day, Calendar, Event};
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use time::*;
 
-const STALE_OPEN_SECS: i64 = 60;
-const STALE_LIVE_SECS: i64 = 300;
-static CANCEL: AtomicBool = AtomicBool::new(false);
+/// Minimum age of a downloaded calendar before the next automatic refresh.
+const REFRESH_SECS: i64 = 15 * 60;
+/// Minimum gap between two download attempts (also after a failure).
+const RETRY_SECS: i64 = 60;
+const MAX_LINKS: usize = 3;
+/// How many days ahead occurrences are expanded.
+const WINDOW_DAYS: i64 = 30;
 
 #[derive(Serialize, Deserialize, Default, Clone)]
-struct Cache {
-    events: Vec<Event>,
-    mails: Vec<Mail>,
+struct Link {
+    name: String,
+    url: String,
+}
+
+/// Last downloaded ICS text of one link (cached on disk).
+#[derive(Serialize, Deserialize, Default, Clone)]
+struct Raw {
+    url: String,
     fetched: i64,
+    ics: String,
 }
 
 #[derive(Default)]
 struct St {
-    stage: i32, // 0 setup, 1 waiting for browser, 2 connected
-    cache: Cache,
+    links: Vec<Link>,
+    raw: Vec<Raw>,
+    cals: Vec<(String, Calendar)>,
     inflight: u32,
     err: String,
-    seq: u64,
-    applied: u64,
+    last_attempt: i64,
     was_active: bool,
     last_pt: bool,
     last_render: i64,
     demo: bool,
-    next_demo_id: u32,
+    demo_events: Vec<Event>,
     timer: Timer,
 }
 
@@ -52,12 +62,22 @@ fn st<R>(f: impl FnOnce(&mut St) -> R) -> R {
     ST.with(|s| f(&mut s.borrow_mut()))
 }
 
-fn cache_path() -> std::path::PathBuf {
-    data_dir().join("agenda-cache.json")
+fn links_path() -> std::path::PathBuf {
+    data_dir().join("calendars.json")
 }
 
-fn save_cache(c: &Cache) {
-    if let Ok(j) = serde_json::to_string(c) {
+fn cache_path() -> std::path::PathBuf {
+    data_dir().join("ical-cache.json")
+}
+
+fn save_links(l: &[Link]) {
+    if let Ok(j) = serde_json::to_string_pretty(l) {
+        let _ = std::fs::write(links_path(), j);
+    }
+}
+
+fn save_cache(r: &[Raw]) {
+    if let Ok(j) = serde_json::to_string(r) {
         let _ = std::fs::write(cache_path(), j);
     }
 }
@@ -110,7 +130,6 @@ fn build_rows(events: &[Event], now: i64, off: i64) -> Vec<AgendaRow> {
         };
         rows.push(AgendaRow {
             kind: 1,
-            id: e.id.as_str().into(),
             title: e.title.as_str().into(),
             time: time.into(),
             place: e.place.as_str().into(),
@@ -151,218 +170,117 @@ fn build_day(events: &[Event], now: i64, off: i64) -> Vec<DayEv> {
     out
 }
 
-fn build_mails(mails: &[Mail], now: i64, off: i64) -> Vec<MailRow> {
-    let today = (now + off).div_euclid(86400);
-    mails
-        .iter()
-        .map(|m| {
-            let day = (m.ts + off).div_euclid(86400);
-            let when = if day == today { fmt_hm((m.ts + off).rem_euclid(86400) / 60) } else { short_date(day) };
-            MailRow { id: m.id.as_str().into(), from: m.from.as_str().into(), subject: m.subject.as_str().into(), snippet: m.snippet.as_str().into(), when: when.into() }
-        })
-        .collect()
+/// Occurrences from today on for every link, ready for the views.
+fn collect_events(s: &St, n: i64, off: i64) -> Vec<Event> {
+    if s.demo {
+        return s.demo_events.clone();
+    }
+    let today = (n + off).div_euclid(86400);
+    let (from, to) = (api::local_to_utc(today * 86400), api::local_to_utc((today + WINDOW_DAYS) * 86400));
+    let mut v: Vec<Event> = vec![];
+    for l in &s.links {
+        if let Some((_, c)) = s.cals.iter().find(|(u, _)| *u == l.url) {
+            v.extend(c.expand(from, to, &api::local_to_utc));
+        }
+    }
+    v.retain(|e| if e.all_day { e.end > today * 86400 && e.start < (today + WINDOW_DAYS) * 86400 } else { (e.end > from || (e.end == e.start && e.start >= from)) && e.start < to });
+    v.sort_by_key(|e| (e.start, e.end));
+    v.truncate(400);
+    v
 }
 
 fn render(ui: &MainWindow) {
-    let (stage, busy, err, cache) = st(|s| {
-        s.last_pt = is_pt();
-        s.last_render = api::now();
-        (s.stage, s.inflight > 0, s.err.clone(), s.cache.clone())
-    });
-    let g = ui.global::<AgendaState>();
     let n = api::now();
     let off = api::offset_at(n);
+    let (stage, busy, err, events, links, fetched) = st(|s| {
+        s.last_pt = is_pt();
+        s.last_render = n;
+        let links: Vec<LinkRow> = s
+            .links
+            .iter()
+            .map(|l| {
+                let cal_name = s.cals.iter().find(|(u, _)| *u == l.url).map(|(_, c)| c.name.clone()).unwrap_or_default();
+                let host = api::host_of(&l.url);
+                let name = if !l.name.is_empty() { l.name.clone() } else if !cal_name.is_empty() { cal_name } else { host.clone() };
+                LinkRow { name: name.into(), host: host.into() }
+            })
+            .collect();
+        let fetched = s.raw.iter().filter(|r| s.links.iter().any(|l| l.url == r.url)).map(|r| r.fetched).max().unwrap_or(0);
+        (if s.demo || !s.links.is_empty() { 2 } else { 0 }, s.inflight > 0, s.err.clone(), collect_events(s, n, off), links, fetched)
+    });
+    let g = ui.global::<AgendaState>();
     g.set_stage(stage);
     g.set_busy(busy);
     g.set_error(err.into());
-    g.set_rows(ModelRc::new(VecModel::from(build_rows(&cache.events, n, off))));
-    g.set_day_events(ModelRc::new(VecModel::from(build_day(&cache.events, n, off))));
-    g.set_day_allday(build_day(&cache.events, n, off).iter().filter(|d| d.all_day).count() as i32);
+    g.set_rows(ModelRc::new(VecModel::from(build_rows(&events, n, off))));
+    let day = build_day(&events, n, off);
+    g.set_day_allday(day.iter().filter(|d| d.all_day).count() as i32);
+    g.set_day_events(ModelRc::new(VecModel::from(day)));
     g.set_now_min(((n + off).rem_euclid(86400) / 60) as i32);
-    g.set_mails(ModelRc::new(VecModel::from(build_mails(&cache.mails, n, off))));
-    g.set_unread(cache.mails.len() as i32);
-    g.set_updated_hint(if cache.fetched > 0 { format!("{} {}", t("updated", "atualizado"), fmt_hm((cache.fetched + off).rem_euclid(86400) / 60)) } else { String::new() }.into());
+    g.set_links(ModelRc::new(VecModel::from(links)));
+    g.set_updated_hint(if fetched > 0 { format!("{} {}", t("updated", "atualizado"), fmt_hm((fetched + off).rem_euclid(86400) / 60)) } else { String::new() }.into());
 }
 
-// ---------- jobs ----------
+// ---------- download ----------
 
-#[derive(Clone)]
-enum Job {
-    Fetch,
-    Create(EventInput),
-    Update(String, EventInput),
-    Delete(String),
-    MarkRead(String),
-}
-
-struct Outcome {
-    events: Option<Vec<Event>>,
-    mails: Option<Vec<Mail>>,
-    err: Option<ApiErr>,
-}
-
-fn run_job(job: Job) -> Outcome {
-    let mut err = None;
-    let r = match &job {
-        Job::Fetch => Ok(()),
-        Job::Create(e) => api::create_event(e),
-        Job::Update(id, e) => api::update_event(id, e),
-        Job::Delete(id) => api::delete_event(id),
-        Job::MarkRead(id) => api::mark_read(id),
-    };
-    if let Err(e) = r {
-        err = Some(e);
-    }
-    let (want_events, want_mail) = match job {
-        Job::Fetch => (true, true),
-        Job::MarkRead(_) => (false, true),
-        _ => (true, false),
-    };
-    let keep = |e: ApiErr, err: &mut Option<ApiErr>| {
-        if !matches!(err, Some(ApiErr::Auth(_))) {
-            *err = Some(e);
-        }
-    };
-    let events = if want_events && !matches!(err, Some(ApiErr::Auth(_))) {
-        api::fetch_events().map_err(|e| keep(e, &mut err)).ok()
-    } else {
-        None
-    };
-    let mails = if want_mail && !matches!(err, Some(ApiErr::Auth(_))) {
-        api::fetch_mail().map_err(|e| keep(e, &mut err)).ok()
-    } else {
-        None
-    };
-    Outcome { events, mails, err }
-}
-
-fn input_to_event(id: String, i: &EventInput, old: Option<&Event>) -> Event {
-    let (start, end) = if i.all_day { (i.start * 86400, (i.end + 1) * 86400) } else { (i.start, i.end) };
-    Event { id, title: i.title.clone(), start, end, all_day: i.all_day, place: old.map(|e| e.place.clone()).unwrap_or_default(), link: old.map(|e| e.link.clone()).unwrap_or_default() }
-}
-
-fn demo_job(job: Job) {
-    st(|s| {
-        match job {
-            Job::Fetch => {}
-            Job::Create(i) => {
-                s.next_demo_id += 1;
-                let e = input_to_event(format!("new{}", s.next_demo_id), &i, None);
-                s.cache.events.push(e);
-            }
-            Job::Update(id, i) => {
-                if let Some(e) = s.cache.events.iter_mut().find(|e| e.id == id) {
-                    *e = input_to_event(id, &i, Some(e));
-                }
-            }
-            Job::Delete(id) => s.cache.events.retain(|e| e.id != id),
-            Job::MarkRead(id) => s.cache.mails.retain(|m| m.id != id),
-        }
-        s.cache.fetched = api::now();
-    });
-}
-
-fn spawn(ui: &MainWindow, job: Job) {
-    if st(|s| s.demo) {
-        demo_job(job);
-        render(ui);
+fn fetch_all(ui: &MainWindow) {
+    let urls: Vec<String> = st(|s| s.links.iter().map(|l| l.url.clone()).collect());
+    if urls.is_empty() || st(|s| s.demo) {
         return;
     }
-    let seq = st(|s| {
+    st(|s| {
         s.inflight += 1;
-        s.seq += 1;
+        s.last_attempt = api::now();
         s.err.clear();
-        s.seq
     });
     render(ui);
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let out = run_job(job);
+        let results: Vec<(String, Result<String, String>)> = urls.into_iter().map(|u| { let r = api::fetch_ics(&u); (u, r) }).collect();
         let _ = slint::invoke_from_event_loop(move || {
             let Some(ui) = weak.upgrade() else { return };
-            apply(&ui, seq, out);
+            apply(&ui, results);
         });
     });
 }
 
-fn apply(ui: &MainWindow, seq: u64, out: Outcome) {
-    let auth_lost = matches!(out.err, Some(ApiErr::Auth(_)));
+fn apply(ui: &MainWindow, results: Vec<(String, Result<String, String>)>) {
     st(|s| {
         s.inflight = s.inflight.saturating_sub(1);
-        if seq >= s.applied {
-            s.applied = seq;
-            let mut touched = false;
-            if let Some(e) = out.events {
-                s.cache.events = e;
-                touched = true;
+        let n = api::now();
+        for (url, r) in results {
+            if !s.links.iter().any(|l| l.url == url) {
+                continue; // removed while downloading
             }
-            if let Some(m) = out.mails {
-                s.cache.mails = m;
-                touched = true;
-            }
-            if touched {
-                s.cache.fetched = api::now();
-                save_cache(&s.cache);
+            match r {
+                Ok(ics) => {
+                    let cal = parse::parse_ics(&ics);
+                    s.cals.retain(|(u, _)| *u != url);
+                    s.cals.push((url.clone(), cal));
+                    s.raw.retain(|r| r.url != url);
+                    s.raw.push(Raw { url, fetched: n, ics });
+                }
+                Err(e) => s.err = e,
             }
         }
-        match &out.err {
-            Some(ApiErr::Auth(m)) => {
-                s.stage = 0;
-                s.err = format!("{} ({m})", t("Google session expired. Connect again.", "Sessão do Google expirou. Conecte novamente."));
-            }
-            Some(ApiErr::Net(m)) => s.err = m.clone(),
-            None => {}
-        }
+        save_cache(&s.raw);
     });
-    if auth_lost {
-        api::disconnect();
-    }
     render(ui);
 }
 
 fn maybe_fetch(ui: &MainWindow, max_age: i64) {
-    let go = st(|s| s.stage == 2 && !s.demo && s.inflight == 0 && api::now() - s.cache.fetched >= max_age);
+    let n = api::now();
+    let go = st(|s| {
+        !s.demo && s.inflight == 0 && !s.links.is_empty() && n - s.last_attempt >= RETRY_SECS && s.links.iter().any(|l| s.raw.iter().find(|r| r.url == l.url).is_none_or(|r| n - r.fetched >= max_age))
+    });
     if go {
-        spawn(ui, Job::Fetch);
+        fetch_all(ui);
     }
-}
-
-// ---------- form helpers ----------
-
-/// Validate the event form. `to_utc` converts local wall-clock seconds to unix seconds.
-fn parse_form(title: &str, date: &str, start: &str, end: &str, to_utc: impl Fn(i64) -> i64) -> Result<EventInput, String> {
-    let title = title.trim();
-    if title.is_empty() {
-        return Err(t("Add a title", "Adicione um título").into());
-    }
-    let Some(day) = parse_date(date) else { return Err(t("Date must be YYYY-MM-DD", "Data deve ser AAAA-MM-DD").into()) };
-    let (start, end) = (start.trim(), end.trim());
-    if start.is_empty() && end.is_empty() {
-        return Ok(EventInput { title: title.into(), all_day: true, start: day, end: day });
-    }
-    let bad_time = || -> String { t("Time must be HH:MM", "Hora deve ser HH:MM").into() };
-    let Some(sm) = parse_hm(start) else { return Err(bad_time()) };
-    let em = if end.is_empty() { sm + 60 } else { parse_hm(end).ok_or_else(bad_time)? };
-    if em <= sm {
-        return Err(t("End must be after start", "O fim deve ser depois do início").into());
-    }
-    Ok(EventInput { title: title.into(), all_day: false, start: to_utc(day * 86400 + sm * 60), end: to_utc(day * 86400 + em * 60) })
-}
-
-fn set_form(ui: &MainWindow, id: &str, title: &str, date: &str, start: &str, end: &str) {
-    let g = ui.global::<AgendaState>();
-    g.set_form_id(id.into());
-    g.set_form_title(title.into());
-    g.set_form_date(date.into());
-    g.set_form_start(start.into());
-    g.set_form_end(end.into());
-    g.set_form_error("".into());
-    g.set_form_open(true);
 }
 
 // ---------- demo ----------
 
-fn demo_cache() -> Cache {
+fn demo_events() -> Vec<Event> {
     let n = api::now();
     let off = api::offset_at(n);
     let today = (n + off).div_euclid(86400);
@@ -370,7 +288,7 @@ fn demo_cache() -> Cache {
     let ev = |id: &str, title: &str, a: i64, b: i64, place: &str| Event { id: id.into(), title: title.into(), start: a, end: b, all_day: false, place: place.into(), link: String::new() };
     let allday = |id: &str, title: &str, day: i64| Event { id: id.into(), title: title.into(), start: day * 86400, end: (day + 1) * 86400, all_day: true, ..Default::default() };
     let r5 = n - n.rem_euclid(300);
-    let events = vec![
+    vec![
         ev("d1", t("Standup", "Daily"), r5 - 3 * 3600, r5 - 3 * 3600 + 1200, ""),
         ev("d2", t("Design review", "Revisão de design"), r5 - 1200, r5 + 2400, t("Meet", "Meet")),
         ev("d3", t("Lunch with Ana", "Almoço com a Ana"), r5 + 2 * 3600, r5 + 3 * 3600, "Café Central"),
@@ -380,175 +298,99 @@ fn demo_cache() -> Cache {
         ev("d9", t("Code review", "Revisão de código"), r5 + 4 * 3600, r5 + 5 * 3600, ""),
         allday("d7", t("Home office", "Home office"), today),
         ev("d6", t("Dentist", "Dentista"), at(today + 3, 15, 30), at(today + 3, 16, 15), "Rua Augusta 120"),
-    ];
-    let m = |id: &str, from: &str, subj: &str, snip: &str, ago: i64| Mail { id: id.into(), from: from.into(), subject: subj.into(), snippet: snip.into(), ts: n - ago };
-    let mails = vec![
-        m("m1", "Ada Lovelace", t("Notes from today's call", "Notas da call de hoje"), t("Hi! Attaching the summary and the three open questions we left for Friday.", "Oi! Segue o resumo e as três dúvidas que ficaram para sexta."), 600),
-        m("m2", "GitHub", t("[notch] Pull request merged", "[notch] Pull request mesclado"), t("Your pull request #42 was merged into main by a maintainer.", "Seu pull request #42 foi mesclado na main por um mantenedor."), 3 * 3600),
-        m("m3", "Bruno Costa", t("Invoice for December", "Fatura de dezembro"), t("Hello, the invoice is attached. Let me know if anything looks off.", "Olá, a fatura está em anexo. Me avise se algo estiver errado."), 26 * 3600),
-        m("m4", "Cafe Newsletter", t("Your weekly roast", "Seu café da semana"), t("This week: a washed Ethiopian and a few brewing tips.", "Nesta semana: um etíope lavado e algumas dicas de preparo."), 50 * 3600),
-    ];
-    Cache { events, mails, fetched: n }
+    ]
 }
 
 // ---------- init ----------
 
 pub fn init(ui: &MainWindow, shell: &Shell) {
     let demo = std::env::var("NOTCH_DEMO").is_ok_and(|v| v == "1");
-    let cached: Cache = std::fs::read_to_string(cache_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    let connected = api::has_token();
+    // files of the old Google sign-in integration are no longer used
+    for f in ["google.json", "google-token.bin", "agenda-cache.json"] {
+        let _ = std::fs::remove_file(data_dir().join(f));
+    }
+    let links: Vec<Link> = std::fs::read_to_string(links_path()).ok().and_then(|s| serde_json::from_str(s.trim_start_matches('\u{feff}')).ok()).unwrap_or_default();
+    let raw: Vec<Raw> = std::fs::read_to_string(cache_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
     st(|s| {
         s.demo = demo;
-        s.cache = if demo { demo_cache() } else if connected { cached } else { Cache::default() };
-        s.stage = if demo || connected { 2 } else { 0 };
+        if demo {
+            s.demo_events = demo_events();
+        }
+        s.cals = raw.iter().filter(|r| links.iter().any(|l| l.url == r.url)).map(|r| (r.url.clone(), parse::parse_ics(&r.ics))).collect();
+        s.raw = raw;
+        s.links = links;
     });
-    let creds = api::load_creds();
     let g = ui.global::<AgendaState>();
-    g.set_client_id(creds.client_id.into());
-    g.set_client_secret(creds.client_secret.into());
     render(ui);
 
     let w = ui.as_weak();
     g.on_opened(move || {
         if let Some(ui) = w.upgrade() {
             render(&ui);
-            maybe_fetch(&ui, STALE_OPEN_SECS);
+            maybe_fetch(&ui, REFRESH_SECS);
         }
     });
     let w = ui.as_weak();
     g.on_refresh(move || {
         if let Some(ui) = w.upgrade() {
-            if st(|s| s.stage == 2 && s.inflight == 0) {
-                spawn(&ui, Job::Fetch);
+            if st(|s| s.inflight == 0) {
+                fetch_all(&ui);
             }
         }
     });
 
     let w = ui.as_weak();
-    g.on_connect(move |id, secret| {
+    g.on_add_link(move |url, name| {
         let Some(ui) = w.upgrade() else { return };
-        if id.trim().is_empty() {
-            st(|s| s.err = t("Enter your client ID", "Informe o ID do cliente").into());
-            render(&ui);
-            return;
+        let g = ui.global::<AgendaState>();
+        let fail = |m: &str| g.set_link_error(m.into());
+        let url = match api::normalize_url(&url) {
+            Ok(u) => u,
+            Err(_) => return fail(t("That does not look like a calendar link", "Isso não parece um link de agenda")),
+        };
+        if st(|s| s.links.iter().any(|l| l.url == url)) {
+            return fail(t("This calendar is already added", "Essa agenda já foi adicionada"));
         }
-        CANCEL.store(false, Ordering::SeqCst);
-        st(|s| {
-            s.stage = 1;
-            s.err.clear();
-        });
-        render(&ui);
-        let (id, secret, w2) = (id.to_string(), secret.to_string(), ui.as_weak());
-        std::thread::spawn(move || {
-            let r = api::connect(&id, &secret, &CANCEL);
-            let _ = slint::invoke_from_event_loop(move || {
-                let Some(ui) = w2.upgrade() else { return };
-                match r {
-                    Ok(()) => {
-                        st(|s| s.stage = 2);
-                        spawn(&ui, Job::Fetch);
-                    }
-                    Err(e) => {
-                        st(|s| {
-                            s.stage = 0;
-                            s.err = e.msg().to_string();
-                        });
-                        render(&ui);
-                    }
-                }
-            });
-        });
-    });
-    let w = ui.as_weak();
-    g.on_cancel_connect(move || {
-        CANCEL.store(true, Ordering::SeqCst);
-        if let Some(ui) = w.upgrade() {
-            st(|s| s.stage = 0);
-            render(&ui);
+        if st(|s| s.links.len()) >= MAX_LINKS {
+            return fail(t("You can add up to 3 calendars", "Você pode adicionar até 3 agendas"));
         }
-    });
-    let w = ui.as_weak();
-    g.on_disconnect(move || {
-        let Some(ui) = w.upgrade() else { return };
-        api::disconnect();
-        let _ = std::fs::remove_file(cache_path());
+        let name: String = name.trim().chars().take(40).collect();
         st(|s| {
-            s.cache = Cache::default();
-            s.stage = 0;
-            s.err.clear();
             s.demo = false;
+            s.links.push(Link { name, url });
+            save_links(&s.links);
+            s.last_attempt = 0;
         });
-        ui.global::<AgendaState>().set_form_open(false);
+        g.set_link_error("".into());
+        fetch_all(&ui);
+    });
+    let w = ui.as_weak();
+    g.on_remove_link(move |i| {
+        let Some(ui) = w.upgrade() else { return };
+        st(|s| {
+            if (i as usize) < s.links.len() {
+                let l = s.links.remove(i as usize);
+                s.raw.retain(|r| r.url != l.url);
+                s.cals.retain(|(u, _)| *u != l.url);
+                save_links(&s.links);
+                save_cache(&s.raw);
+            }
+            s.err.clear();
+        });
         render(&ui);
     });
-
-    let w = ui.as_weak();
-    g.on_begin_new(move || {
-        let Some(ui) = w.upgrade() else { return };
-        let n = api::now();
-        let local = n + api::offset_at(n);
-        let (day, h) = (local.div_euclid(86400), local.rem_euclid(86400) / 3600);
-        let (a, b) = if h >= 22 { (22 * 60, 23 * 60) } else { ((h + 1) * 60, (h + 2) * 60) };
-        set_form(&ui, "", "", &fmt_date(day), &fmt_hm(a), &fmt_hm(b));
-    });
-    let w = ui.as_weak();
-    g.on_begin_edit(move |id| {
-        let Some(ui) = w.upgrade() else { return };
-        let Some(e) = st(|s| s.cache.events.iter().find(|e| e.id == id.as_str()).cloned()) else { return };
-        let off = api::offset_at(e.start);
-        if e.all_day {
-            set_form(&ui, &e.id, &e.title, &fmt_date(e.start.div_euclid(86400)), "", "");
-        } else {
-            let l = e.start + off;
-            let end_m = (e.end + api::offset_at(e.end)).rem_euclid(86400) / 60;
-            set_form(&ui, &e.id, &e.title, &fmt_date(l.div_euclid(86400)), &fmt_hm(l.rem_euclid(86400) / 60), &fmt_hm(end_m));
-        }
-    });
-    let w = ui.as_weak();
-    g.on_save_event(move |id, title, date, start, end| {
-        let Some(ui) = w.upgrade() else { return };
-        match parse_form(&title, &date, &start, &end, api::local_to_utc) {
-            Err(m) => ui.global::<AgendaState>().set_form_error(m.into()),
-            Ok(input) => {
-                ui.global::<AgendaState>().set_form_open(false);
-                spawn(&ui, if id.is_empty() { Job::Create(input) } else { Job::Update(id.to_string(), input) });
-            }
-        }
-    });
-    let w = ui.as_weak();
-    g.on_delete_event(move |id| {
-        let Some(ui) = w.upgrade() else { return };
-        ui.global::<AgendaState>().set_form_open(false);
-        st(|s| s.cache.events.retain(|e| e.id != id.as_str()));
-        spawn(&ui, Job::Delete(id.to_string()));
-    });
-    g.on_open_event(move |id| {
-        if let Some(l) = st(|s| s.cache.events.iter().find(|e| e.id == id.as_str()).map(|e| e.link.clone())) {
-            api::open_url(&l);
-        }
-    });
-    let w = ui.as_weak();
-    g.on_mark_read(move |id| {
-        let Some(ui) = w.upgrade() else { return };
-        st(|s| s.cache.mails.retain(|m| m.id != id.as_str()));
-        spawn(&ui, Job::MarkRead(id.to_string()));
-    });
-    g.on_open_mail(move |id| {
-        let safe: String = id.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-        if !safe.is_empty() && !st(|s| s.demo) {
-            api::open_url(&format!("https://mail.google.com/mail/u/0/#inbox/{safe}"));
-        }
-    });
+    g.on_open_mail(|| api::open_url("https://mail.google.com"));
     let sh = shell.clone();
     g.on_focus_input(move |on| sh.set_text_focus(on));
 
-    // Network gate: the 2 s ticker exists only while the island is open on this page (it also keeps
-    // relative text fresh). Closed or on another page it is stopped, so nothing wakes the event loop.
+    // Network gate: the 2 s ticker exists only while the island is open on Home or Agenda (it also keeps the "now" marker
+    // fresh and downloads a link again once it is 15 minutes old). Closed or on another page it is stopped, so nothing wakes
+    // the event loop.
     let w = ui.as_weak();
     st(|s| s.timer = Timer::default());
     shell.on_view_change(move |ui| {
         let nav = ui.global::<Nav>();
-        let active = nav.get_open() && nav.get_page() == 6;
+        let active = nav.get_open() && (nav.get_page() == 6 || nav.get_page() == 0);
         if !active {
             st(|s| {
                 s.timer.stop();
@@ -562,8 +404,8 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
         let w = w.clone();
         let tick = move || {
             let Some(ui) = w.upgrade() else { return };
-            let was = st(|s| std::mem::replace(&mut s.was_active, true));
-            maybe_fetch(&ui, if was { STALE_LIVE_SECS } else { STALE_OPEN_SECS });
+            st(|s| s.was_active = true);
+            maybe_fetch(&ui, REFRESH_SECS);
             if st(|s| s.last_pt != is_pt() || api::now() - s.last_render >= 30) {
                 render(&ui);
             }
@@ -579,29 +421,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn form_validation() {
-        let id = |x: i64| x;
-        let e = parse_form(" Lunch ", "2026-12-09", "12:00", "13:30", id).unwrap();
-        assert_eq!((e.title.as_str(), e.all_day, e.end - e.start), ("Lunch", false, 5400));
-        let e = parse_form("Trip", "2026-12-09", "", "", id).unwrap();
-        assert!(e.all_day);
-        let e = parse_form("Call", "2026-12-09", "9:00", "", id).unwrap();
-        assert_eq!(e.end - e.start, 3600);
-        assert!(parse_form("", "2026-12-09", "", "", id).is_err());
-        assert!(parse_form("x", "09/12/2026", "", "", id).is_err());
-        assert!(parse_form("x", "2026-12-09", "25:00", "", id).is_err());
-        assert!(parse_form("x", "2026-12-09", "10:00", "09:00", id).is_err());
-        assert!(parse_form("x", "2026-12-09", "", "09:00", id).is_err());
-    }
-
-    #[test]
     fn rows_group_by_day() {
         let day = days_from_civil(2026, 12, 9);
         let now = day * 86400 + 12 * 3600;
         let mk = |id: &str, s: i64, e: i64, all: bool| Event { id: id.into(), title: id.into(), start: s, end: e, all_day: all, ..Default::default() };
         let evs = vec![mk("later", now + 7200, now + 9000, false), mk("live", now - 600, now + 600, false), mk("tom", now + 86400, now + 90000, false), mk("ad", (day + 1) * 86400, (day + 2) * 86400, true)];
         let rows = build_rows(&evs, now, 0);
-        let kinds: Vec<(i32, String)> = rows.iter().map(|r| (r.kind, r.id.to_string())).collect();
+        let kinds: Vec<(i32, String)> = rows.iter().map(|r| (r.kind, r.title.to_string())).collect();
         assert_eq!(kinds.iter().map(|k| k.0).collect::<Vec<_>>(), vec![0, 1, 1, 0, 1, 1]);
         assert_eq!(kinds[1].1, "live");
         assert!(rows[1].live);
@@ -610,4 +436,17 @@ mod tests {
         // empty today still gets a header + placeholder
         assert_eq!(build_rows(&[], now, 0).iter().map(|r| r.kind).collect::<Vec<_>>(), vec![0, 2]);
     }
+
+    #[test]
+    fn collects_from_cached_calendar() {
+        let ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;VALUE=DATE:20300101\r\nRRULE:FREQ=DAILY\r\nSUMMARY:Daily all-day\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let url = "https://example.com/a.ics".to_string();
+        let s = St { links: vec![Link { name: String::new(), url: url.clone() }], cals: vec![(url, parse::parse_ics(ics))], ..Default::default() };
+        // far-future start: nothing today
+        assert!(collect_events(&s, 1_800_000_000, 0).is_empty());
+        let started = St { cals: vec![(s.links[0].url.clone(), parse::parse_ics(&ics.replace("20300101", "20200101")))], links: s.links.clone(), ..Default::default() };
+        let ev = collect_events(&started, 1_800_000_000, 0);
+        assert!(ev.len() >= 30 && ev.iter().all(|e| e.all_day));
+    }
 }
+
