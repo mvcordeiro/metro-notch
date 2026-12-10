@@ -16,6 +16,7 @@ export struct HomeCat { kind: int, min-w: int, min-h: int, max-w: int, max-h: in
 export global HomeLayout {
     in-out property <[HomeItem]> items;
     in property <[HomeCat]> catalog;
+    in property <[int]> order;               // widget kinds, alphabetical by name (add-widget list)
     in-out property <bool> editing: false;
     in property <int> rows: 2;               // grid rows shown (2, or 3 while editing / when needed)
     in property <bool> can-add: true;        // a free cell exists

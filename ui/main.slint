@@ -7,6 +7,7 @@ import { RemindersPage } from "reminders.slint";
 import { ShelfPage } from "shelf.slint";
 import { SettingsPage } from "settings.slint";
 import { AgendaPage, AgendaState } from "agenda.slint";
+import { AgendaListW } from "home_widgets.slint";
 import { ControlsPage, ControlsState } from "controls.slint";
 import { OnboardingPage, OnboardState } from "onboarding.slint";
 import { Appearance } from "theme.slint";
@@ -54,11 +55,11 @@ export component MainWindow inherits Window {
     no-frame: true;
     always-on-top: true;
     background: transparent;
-    title: "Notch";
+    title: "Metro Notch";
     default-font-family: Theme.font-family;
 
     property <duration> open-ms: Appearance.open-ms;
-    property <bool> pill: !Nav.open && TimerState.active && Appearance.mode != 3;
+    property <bool> pill: !Nav.open && TimerState.active && Appearance.mode != 3 && !Extras.hide-edge;
 
     // Island (black body). Open/close share one curve for width, height and corner radii so the shape morphs as a unit.
     isl := Rectangle {
@@ -124,7 +125,7 @@ export component MainWindow inherits Window {
                 if Nav.page == 3 : RemindersPage { }
                 if Nav.page == 4 : ShelfPage { }
                 if Nav.page == 5 : SettingsPage { }
-                if Nav.page == 6 : AgendaPage { }
+                if Nav.page == 6 : AgendaPage { AgendaListW { width: parent.width; height: parent.height; tint: 0; } }
                 if Nav.page == 7 : ControlsPage { }
                 if Nav.page == 8 : OnboardingPage { }
             }
@@ -143,7 +144,7 @@ export component MainWindow inherits Window {
         width: 128px; height: 4px;
         border-bottom-left-radius: 2px; border-bottom-right-radius: 2px;
         background: Theme.text.with-alpha(0.6);
-        opacity: (!Nav.open && !TimerState.active && Appearance.mode == 0 && !(Extras.now-playing && MusicState.playing && !Activity.show)) ? 1 : 0;
+        opacity: (!Nav.open && !Extras.hide-edge && !TimerState.active && Appearance.mode == 0 && !(Extras.now-playing && MusicState.playing && !Activity.show)) ? 1 : 0;
         animate opacity { duration: 250ms; }
     }
 

@@ -54,6 +54,7 @@ struct St {
     demo: bool,
     demo_events: Vec<Event>,
     timer: Timer,
+    shift: i64, // day shown by the day view, days after today
 }
 
 thread_local! { static ST: RefCell<St> = RefCell::new(St::default()); }
@@ -141,8 +142,8 @@ fn build_rows(events: &[Event], now: i64, off: i64) -> Vec<AgendaRow> {
 }
 
 /// Today's events for the Home agenda widget: all-day ones first, timed ones with side-by-side column slots for overlaps.
-fn build_day(events: &[Event], now: i64, off: i64) -> Vec<DayEv> {
-    let today = (now + off).div_euclid(86400);
+fn build_day(events: &[Event], now: i64, off: i64, shift: i64) -> Vec<DayEv> {
+    let today = (now + off).div_euclid(86400) + shift;
     let mut out: Vec<DayEv> = vec![];
     for e in events.iter().filter(|e| e.all_day && e.start.div_euclid(86400) <= today && (e.end - 1).div_euclid(86400).max(e.start.div_euclid(86400)) >= today) {
         out.push(DayEv { title: e.title.as_str().into(), place: e.place.as_str().into(), time: t("All day", "Dia todo").into(), all_day: true, ncols: 1, ..Default::default() });
@@ -192,7 +193,7 @@ fn collect_events(s: &St, n: i64, off: i64) -> Vec<Event> {
 fn render(ui: &MainWindow) {
     let n = api::now();
     let off = api::offset_at(n);
-    let (stage, busy, err, events, links, fetched) = st(|s| {
+    let (stage, busy, err, events, links, fetched, shift) = st(|s| {
         s.last_pt = is_pt();
         s.last_render = n;
         let links: Vec<LinkRow> = s
@@ -206,17 +207,19 @@ fn render(ui: &MainWindow) {
             })
             .collect();
         let fetched = s.raw.iter().filter(|r| s.links.iter().any(|l| l.url == r.url)).map(|r| r.fetched).max().unwrap_or(0);
-        (if s.demo || !s.links.is_empty() { 2 } else { 0 }, s.inflight > 0, s.err.clone(), collect_events(s, n, off), links, fetched)
+        (if s.demo || !s.links.is_empty() { 2 } else { 0 }, s.inflight > 0, s.err.clone(), collect_events(s, n, off), links, fetched, s.shift)
     });
     let g = ui.global::<AgendaState>();
     g.set_stage(stage);
     g.set_busy(busy);
     g.set_error(err.into());
     g.set_rows(ModelRc::new(VecModel::from(build_rows(&events, n, off))));
-    let day = build_day(&events, n, off);
+    let day = build_day(&events, n, off, shift);
     g.set_day_allday(day.iter().filter(|d| d.all_day).count() as i32);
     g.set_day_events(ModelRc::new(VecModel::from(day)));
-    g.set_now_min(((n + off).rem_euclid(86400) / 60) as i32);
+    g.set_now_min(if shift == 0 { ((n + off).rem_euclid(86400) / 60) as i32 } else { -1 });
+    g.set_day_offset(shift as i32);
+    g.set_day_title(day_label((n + off).div_euclid(86400) + shift, (n + off).div_euclid(86400)).into());
     g.set_links(ModelRc::new(VecModel::from(links)));
     g.set_updated_hint(if fetched > 0 { format!("{} {}", t("updated", "atualizado"), fmt_hm((fetched + off).rem_euclid(86400) / 60)) } else { String::new() }.into());
 }
@@ -379,6 +382,13 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
         });
         render(&ui);
     });
+    let w = ui.as_weak();
+    g.on_shift_day(move |d| {
+        let Some(ui) = w.upgrade() else { return };
+        st(|s| s.shift = (s.shift + d as i64).clamp(0, WINDOW_DAYS - 1));
+        ui.global::<AgendaState>().set_scroll_h(0);
+        render(&ui);
+    });
     g.on_open_mail(|| api::open_url("https://mail.google.com"));
     let sh = shell.clone();
     g.on_focus_input(move |on| sh.set_text_focus(on));
@@ -391,6 +401,13 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
     shell.on_view_change(move |ui| {
         let nav = ui.global::<Nav>();
         let active = nav.get_open() && (nav.get_page() == 6 || nav.get_page() == 0);
+        if !nav.get_open() {
+            // closing the island puts the day view back on today
+            ui.global::<AgendaState>().set_scroll_h(0);
+            if st(|s| std::mem::replace(&mut s.shift, 0)) != 0 {
+                render(ui);
+            }
+        }
         if !active {
             st(|s| {
                 s.timer.stop();

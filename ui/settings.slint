@@ -6,7 +6,7 @@ import { Switch, Segmented } from "widgets.slint";
 import { ToggleChip, TextLink, SectionTitle, FieldLabel, Swatch, HexField, TextField } from "widgets2.slint";
 import { AppearanceTab } from "appearance.slint";
 import { ControlsState } from "controls.slint";
-import { ExtrasTab } from "hud.slint";
+import { ExtrasTab, Extras } from "hud.slint";
 import { AgendaState } from "agenda.slint";
 
 component Row inherits Rectangle {
@@ -57,7 +57,7 @@ export component SettingsPage inherits Rectangle {
         else { Nav.show-controls = !Nav.show-controls; }
     }
     function reset-behavior() {
-        Settings.open-on-hover = true; Settings.launch-at-startup = false; Settings.hover-delay = 1; Settings.close-after = 0;
+        Settings.open-on-hover = true; Settings.launch-at-startup = false; Settings.hover-delay = 1; Settings.close-after = 0; Extras.hide-edge = false;
         Settings.changed();
     }
     function reset-personal() {
@@ -104,6 +104,12 @@ export component SettingsPage inherits Rectangle {
                     Switch { x: parent.width - 44px; y: 5px; label: @tr("Launch at startup"); checked: Settings.launch-at-startup;
                         toggled(c) => { Settings.launch-at-startup = c; Settings.changed(); } }
                 }
+                Row {
+                    label: @tr("Hide the edge");
+                    Switch { x: parent.width - 44px; y: 5px; label: @tr("Hide the edge, even while music or a timer is active"); checked: Extras.hide-edge;
+                        toggled(c) => { Extras.hide-edge = c; Settings.changed(); } }
+                }
+                Text { text: @tr("No line, timer or music pill while closed. Hover the top edge to open."); font-size: Tokens.fs-micro; color: Theme.faint; wrap: word-wrap; }
                 FieldLabel { text: @tr("Hover delay"); }
                 Segmented { options: [@tr("Instant"), @tr("Short"), @tr("Long")]; current: Settings.hover-delay;
                     picked(i) => { Settings.hover-delay = i; Settings.changed(); } }

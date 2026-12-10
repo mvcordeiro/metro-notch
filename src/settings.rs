@@ -132,6 +132,7 @@ fn apply(ui: &MainWindow, shell: &Shell, c: &Config) {
         crate::weather::rerender(ui);
         crate::reminders::rerender(ui);
         crate::music::rerender(ui);
+        crate::home_layout::sort_picker(ui);
     }
     shell.set_cfg(Cfg {
         open_on_hover: c.open_on_hover,
@@ -139,6 +140,7 @@ fn apply(ui: &MainWindow, shell: &Shell, c: &Config) {
         close_after_ms: [Some(500), Some(2000), None][c.close_after.clamp(0, 2) as usize],
     });
     crate::hud::apply(ui, &c.extras);
+    shell.sync_closed_window();
     crate::appearance::apply(ui, shell, &crate::appearance::read(ui), c.accent);
     // If the current page was hidden, fall back to the first visible one.
     let n = ui.global::<Nav>();

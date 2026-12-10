@@ -1,4 +1,6 @@
 //! Music page backend: SMTC (GlobalSystemMediaTransportControls) -> MusicState.
+#[path = "like.rs"]
+mod like;
 use crate::lyrics::{self, Lyrics};
 use crate::shell::Shell;
 use crate::{LyricLines, MainWindow, MusicState, Nav};
@@ -23,6 +25,7 @@ enum Msg {
     Next,
     Prev,
     Seek(f32),
+    Like,
 }
 
 struct Props {
@@ -79,6 +82,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
     cmd!(on_previous, Msg::Prev);
     {
         let weak = ui.as_weak();
+        let t = tx.clone();
         st.on_toggle_like(move || {
             let Some(ui) = weak.upgrade() else { return };
             let key = LOCAL.with(|l| l.borrow().key.clone());
@@ -90,6 +94,8 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
                 on
             });
             ui.global::<MusicState>().set_liked(on);
+            // Windows media sessions have no "like" command: press the app's own shortcut (Spotify, YouTube Music).
+            let _ = t.send(Msg::Like);
         });
     }
     {
@@ -330,6 +336,26 @@ fn read_playback(s: &Session) -> (bool, u64, u64, f64) {
     (playing, pos, dur, rate)
 }
 
+/// Skip a track. Browsers (YouTube Music) sometimes accept the request and then just stop: when the call fails, or one and a
+/// half seconds later the same title is still there and nothing is playing, press the global media key instead.
+fn skip(s: &Session, next: bool) {
+    let title = |s: &Session| s.TryGetMediaPropertiesAsync().ok().and_then(|o| o.join().ok()).and_then(|p| p.Title().ok()).map(|t| t.to_string()).unwrap_or_default();
+    let before = title(s);
+    let op = if next { s.TrySkipNextAsync() } else { s.TrySkipPreviousAsync() };
+    if !op.and_then(|o| o.join()).unwrap_or(false) {
+        like::media_key(next);
+        return;
+    }
+    let s = s.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(1500));
+        let playing = s.GetPlaybackInfo().ok().and_then(|i| i.PlaybackStatus().ok()) == Some(Status::Playing);
+        if !playing && title(&s) == before {
+            like::media_key(next);
+        }
+    });
+}
+
 struct Subs {
     session: Session,
     tokens: [i64; 3],
@@ -370,8 +396,13 @@ fn worker(rx: Receiver<Msg>, tx: Sender<Msg>, weak: slint::Weak<MainWindow>) {
                 Msg::Props => props = true,
                 Msg::Playback => playback = true,
                 Msg::PlayPause => { if let Some(s) = &subs { let _ = s.session.TryTogglePlayPauseAsync(); } }
-                Msg::Next => { if let Some(s) = &subs { let _ = s.session.TrySkipNextAsync(); } }
-                Msg::Prev => { if let Some(s) = &subs { let _ = s.session.TrySkipPreviousAsync(); } }
+                Msg::Next => { if let Some(s) = &subs { skip(&s.session, true); } }
+                Msg::Prev => { if let Some(s) = &subs { skip(&s.session, false); } }
+                Msg::Like => {
+                    if let Some(s) = &subs {
+                        like::send(&s.session.SourceAppUserModelId().map(|t| t.to_string()).unwrap_or_default());
+                    }
+                }
                 Msg::Seek(f) => {
                     if let Some(s) = &subs {
                         let (_, _, dur, _) = read_playback(&s.session);

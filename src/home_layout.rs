@@ -70,6 +70,30 @@ pub fn page_h() -> f32 {
     if v == 0 { H2 } else { f32::from_bits(v) }
 }
 
+/// Catalogue names (kind, English, Portuguese): the add-widget list is sorted by the one in the current language.
+const NAMES: [(i32, &str, &str); 18] = [
+    (0, "Clock", "Relógio"), (1, "Weather", "Clima"), (2, "Next up", "A seguir"), (3, "Music", "Música"), (4, "Next event", "Próximo evento"),
+    (5, "Timer", "Timer"), (6, "Reminders", "Lembretes"), (7, "Clipboard", "Clipboard"), (8, "Battery", "Bateria"), (9, "Volume", "Volume"),
+    (10, "Brightness", "Brilho"), (11, "System", "Sistema"), (12, "Calendar", "Calendário"), (13, "World clock", "Relógio mundial"),
+    (14, "Quick actions", "Ações rápidas"), (15, "Gmail", "Gmail"), (16, "Note", "Nota"), (17, "Agenda", "Agenda"),
+];
+
+fn fold(s: &str) -> String {
+    s.chars().map(|c| match c { 'á' | 'ã' | 'â' | 'à' => 'a', 'é' | 'ê' => 'e', 'í' => 'i', 'ó' | 'õ' | 'ô' => 'o', 'ú' => 'u', 'ç' => 'c', c => c.to_ascii_lowercase() }).collect()
+}
+
+/// Widget kinds in alphabetical order of their (translated) names.
+pub fn picker_order(pt: bool) -> Vec<i32> {
+    let mut v: Vec<(String, i32)> = NAMES.iter().map(|n| (fold(if pt { n.2 } else { n.1 }), n.0)).collect();
+    v.sort();
+    v.into_iter().map(|(_, k)| k).collect()
+}
+
+/// (Re)fill the add-widget list order; call again after a language change.
+pub fn sort_picker(ui: &MainWindow) {
+    ui.global::<HomeLayout>().set_order(ModelRc::new(VecModel::from(picker_order(crate::settings::is_pt()))));
+}
+
 pub fn default_items() -> Vec<Item> {
     let mk = |kind, col, row, w, h| Item { kind, col, row, w, h, ..Default::default() };
     vec![mk(0, 0, 0, 2, 2), mk(1, 2, 0, 1, 1), mk(2, 3, 0, 1, 1), mk(3, 2, 1, 2, 1)]
@@ -252,6 +276,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
         .map(|c| HomeCat { kind: c.0, min_w: c.1, min_h: c.2, max_w: c.3, max_h: c.4, def_w: c.5, def_h: c.6 })
         .collect();
     g.set_catalog(ModelRc::new(VecModel::from(catalog)));
+    sort_picker(ui);
     PAGE_H.store(0, Ordering::Relaxed);
     ctx.sync();
 

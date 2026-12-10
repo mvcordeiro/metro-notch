@@ -28,11 +28,12 @@ pub struct Cfg {
     pub wifi: bool,
     pub usb: bool,
     pub replace_osd: bool,
+    pub hide_edge: bool,
 }
 
 impl Default for Cfg {
     fn default() -> Self {
-        Cfg { hud: true, charging: true, now_playing: true, wheel_pages: true, wheel_volume: false, bluetooth: true, wifi: true, usb: true, replace_osd: true }
+        Cfg { hud: true, charging: true, now_playing: true, wheel_pages: true, wheel_volume: false, bluetooth: true, wifi: true, usb: true, replace_osd: true, hide_edge: false }
     }
 }
 
@@ -198,11 +199,12 @@ pub fn push(ui: &MainWindow, c: &Cfg) {
     e.set_wifi(c.wifi);
     e.set_usb(c.usb);
     e.set_replace_osd(c.replace_osd);
+    e.set_hide_edge(c.hide_edge);
 }
 
 pub fn read(ui: &MainWindow) -> Cfg {
     let e = ui.global::<Extras>();
-    Cfg { hud: e.get_hud(), charging: e.get_charging(), now_playing: e.get_now_playing(), wheel_pages: e.get_wheel_pages(), wheel_volume: e.get_wheel_volume(), bluetooth: e.get_bluetooth(), wifi: e.get_wifi(), usb: e.get_usb(), replace_osd: e.get_replace_osd() }
+    Cfg { hud: e.get_hud(), charging: e.get_charging(), now_playing: e.get_now_playing(), wheel_pages: e.get_wheel_pages(), wheel_volume: e.get_wheel_volume(), bluetooth: e.get_bluetooth(), wifi: e.get_wifi(), usb: e.get_usb(), replace_osd: e.get_replace_osd(), hide_edge: e.get_hide_edge() }
 }
 
 /// Apply settings: (un)register the volume callback only while it is needed.

@@ -85,7 +85,7 @@ fn emit(e: WinEvent) {
 }
 
 pub fn find_main() -> Option<HWND> {
-    unsafe { FindWindowW(PCWSTR::null(), w!("Notch")).ok() }
+    unsafe { FindWindowW(PCWSTR::null(), w!("Metro Notch")).ok() }
 }
 
 /// Tool window, topmost, never activates, never in the taskbar / Alt-Tab.
@@ -348,6 +348,14 @@ pub fn install(hwnd: HWND, handler: Handler) {
 }
 
 unsafe fn make_icon() -> HICON {
+    // Same icon as the exe (resource 1, see assets/notch.rc).
+    if let Ok(hinst) = GetModuleHandleW(None) {
+        if let Ok(h) = LoadImageW(Some(hinst.into()), PCWSTR(1 as *const u16), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR) {
+            if !h.is_invalid() {
+                return HICON(h.0);
+            }
+        }
+    }
     // 16x16 32bpp: white notch bar on the top edge.
     let (w, h) = (16i32, 16i32);
     let mut xor = vec![0u8; (w * h * 4) as usize];
@@ -376,7 +384,7 @@ unsafe fn add_tray(hwnd: HWND) {
         hIcon: make_icon(),
         ..Default::default()
     };
-    let tip: Vec<u16> = "Notch".encode_utf16().collect();
+    let tip: Vec<u16> = "Metro Notch".encode_utf16().collect();
     nid.szTip[..tip.len()].copy_from_slice(&tip);
     let _ = Shell_NotifyIconW(NIM_ADD, &nid);
 }

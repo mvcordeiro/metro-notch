@@ -154,7 +154,10 @@ export global ShelfState {
     callback toggle-pause();
 }
 
+export struct ForecastDay { label: string, glyph: string, hi: string, lo: string }
+
 export global WeatherState {
+    in-out property <[ForecastDay]> forecast;
     in-out property <bool> has-data;
     in-out property <string> temp-text: "--°";
     in-out property <string> label: "Weather";
