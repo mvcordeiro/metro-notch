@@ -89,7 +89,11 @@ A short animated first-run tour.
 
 ## Install and build
 
-Notch is Windows 11 only (x86_64). There are no prebuilt releases yet, so build it from source.
+Notch is Windows 11 only (x86_64).
+
+**Installer.** Download `MetroNotch-Setup.exe` from the latest release and run it. It installs for your account (no admin rights) into `%LOCALAPPDATA%\Programs\Metro Notch`, adds a Start menu entry and lists Metro Notch under Settings > Apps > Installed apps, where you can uninstall it. Your settings in `%APPDATA%\Notch` are kept. `MetroNotch-Setup.exe --install --quiet` installs without prompts. `notch.exe` is also published as a portable file: quit it from the tray before deleting it.
+
+**Build from source.**
 
 Requirements: [Rust](https://rustup.rs) (stable) and the Visual Studio Build Tools ("Desktop development with C++" workload).
 
