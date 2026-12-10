@@ -1,7 +1,6 @@
 import { Theme } from "globals.slint";
 import { ControlsState } from "controls.slint";
 import { WeatherState, MusicState, TimerState, RemindersState, ShelfState, HomeState } from "globals.slint";
-import { AgendaState } from "agenda.slint";
 import { ZonesState } from "timer.slint";
 
 // Customisable Home: data model + shared helpers. src/home_layout.rs owns the layout rules and persists it in prefs.json.
@@ -59,7 +58,7 @@ export global HomeMeta {
         k == 0 ? @tr("Clock") : k == 1 ? @tr("Weather") : k == 2 ? @tr("Next up") : k == 3 ? @tr("Music")
         : k == 4 ? @tr("Next event") : k == 5 ? @tr("Timer") : k == 6 ? @tr("Reminders") : k == 7 ? @tr("Clipboard")
         : k == 8 ? @tr("Battery") : k == 9 ? @tr("Volume") : k == 10 ? @tr("Brightness") : k == 11 ? @tr("System")
-        : k == 12 ? @tr("Calendar") : k == 13 ? @tr("World clock") : k == 14 ? @tr("Quick actions") : k == 15 ? @tr("Unread mail")
+        : k == 12 ? @tr("Calendar") : k == 13 ? @tr("World clock") : k == 14 ? @tr("Quick actions") : k == 15 ? @tr("Gmail")
         : k == 17 ? @tr("Agenda") : @tr("Note")
     }
     public pure function blurb(k: int) -> string {
@@ -68,7 +67,7 @@ export global HomeMeta {
         : k == 6 ? @tr("Your next to-dos") : k == 7 ? @tr("Latest copied item") : k == 8 ? @tr("Charge level")
         : k == 9 ? @tr("Quick volume slider") : k == 10 ? @tr("Quick brightness slider") : k == 11 ? @tr("CPU and memory load")
         : k == 12 ? @tr("Mini month calendar") : k == 13 ? @tr("Another time zone") : k == 14 ? @tr("Screenshot, lock and more")
-        : k == 15 ? @tr("Unread Gmail count") : k == 17 ? @tr("Your next events at a glance") : @tr("Free text note")
+        : k == 15 ? @tr("Open Gmail in your browser") : k == 17 ? @tr("Your next events at a glance") : @tr("Free text note")
     }
     public pure function glyph(k: int) -> string {
         k == 0 ? "\u{E823}" : k == 1 ? "\u{E753}" : k == 2 ? "\u{E81C}" : k == 3 ? "\u{E8D6}"
@@ -94,6 +93,6 @@ export global HomeMeta {
         : k == 8 ? ControlsState.battery-pct + "%" : k == 9 ? Math.round(ControlsState.volume * 100) + "%"
         : k == 10 ? Math.round(ControlsState.brightness * 100) + "%" : k == 11 ? "CPU" : k == 12 ? HomeData.day + ""
         : k == 13 ? (ZonesState.items.length > 0 ? ZonesState.items[0].time : "--:--") : k == 14 ? "+ + +"
-        : k == 15 ? AgendaState.unread + "" : k == 17 ? "14:30" : "Aa"
+        : k == 15 ? "Gmail" : k == 17 ? "14:30" : "Aa"
     }
 }

@@ -277,7 +277,7 @@ export component AgendaW inherits Rectangle {
     Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E787}"; text: @tr("Next event"); ink: root.ink; }
     if AgendaState.stage != 2 : Text {
         x: 16px; y: 40px; width: parent.width - 32px; height: max(0px, parent.height - 48px);
-        text: @tr("Connect Google Calendar in Agenda"); color: Theme.faint; font-size: Tokens.fs-caption; wrap: word-wrap; overflow: elide;
+        text: @tr("Add your calendar link in Agenda"); color: Theme.faint; font-size: Tokens.fs-caption; wrap: word-wrap; overflow: elide;
     }
     if AgendaState.stage == 2 : Rectangle {
         x: 16px; y: 40px; width: parent.width - 32px; height: Math.floor(root.avail / root.rowh) * root.rowh; clip: true;
@@ -669,42 +669,20 @@ export component QuickW inherits Rectangle {
     }
 }
 
-// ---- 15 Unread mail -------------------------------------------------------------------------------------------------
+// ---- 15 Gmail: a shortcut tile that opens Gmail in the default browser (the click is handled by the Home grid) ------------------
 export component MailW inherits Rectangle {
     in property <int> tint;
     property <color> ink: HomeMeta.ink(15, root.tint);
-    property <bool> wide: root.width >= 250px;
-    property <length> rowh: 40px;
-    property <length> lx: root.wide ? 128px : 16px;
-    property <length> ly: root.wide ? 40px : 40px + clamp(root.height * 0.3, 40px, 80px) + 24px;
     clip: true;
-    Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E715}"; text: @tr("Unread mail"); ink: root.ink; }
-    if AgendaState.stage != 2 : Text {
-        x: 16px; y: 40px; width: parent.width - 32px; height: max(0px, parent.height - 48px);
-        text: @tr("Connect Gmail in Agenda"); color: Theme.faint; font-size: Tokens.fs-caption; wrap: word-wrap; overflow: elide;
+    Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E715}"; text: @tr("Gmail"); ink: root.ink; }
+    Text {
+        x: 16px; y: 40px; width: parent.width - 32px - (root.width >= 140px ? 0px : 0px); height: max(0px, parent.height - 56px);
+        text: @tr("Open Gmail"); color: Theme.text; font-weight: 300; font-family: Theme.font-light;
+        font-size: clamp(root.height * 0.22, 18px, 30px); wrap: word-wrap; overflow: elide; vertical-alignment: center;
     }
-    if AgendaState.stage == 2 : Text {
-        x: 16px; y: 34px; width: root.wide ? 104px : parent.width - 32px; text: AgendaState.unread; color: Theme.text; font-weight: 300; font-family: Theme.font-light;
-        font-size: clamp(root.height * 0.3, 36px, 80px); overflow: elide;
-    }
-    if AgendaState.stage == 2 && (!root.wide || root.height >= 100px) : Text {
-        x: 16px; y: root.wide ? 34px + clamp(root.height * 0.3, 36px, 80px) * 1.3 : parent.height - 28px; width: root.wide ? 104px : parent.width - 32px;
-        visible: root.wide ? root.height >= 120px : root.height < 200px;
-        text: AgendaState.unread == 1 ? @tr("unread message") : @tr("unread messages"); color: Theme.dim; font-size: Tokens.fs-micro; overflow: elide;
-    }
-    if AgendaState.stage == 2 && (root.wide ? root.height >= 100px : root.height >= 200px) : Rectangle {
-        x: root.lx; y: root.ly; width: parent.width - root.lx - 16px; height: max(0px, Math.floor((parent.height - root.ly - 8px) / root.rowh) * root.rowh); clip: true;
-        VerticalLayout {
-            alignment: start; spacing: 0px;
-            for m in AgendaState.mails : Rectangle {
-                height: root.rowh;
-                VerticalLayout {
-                    padding-top: 2px; spacing: 1px;
-                    Text { text: m.from; color: root.ink; font-size: Tokens.fs-micro; font-weight: 600; overflow: elide; }
-                    Text { text: m.subject; color: Theme.text; font-size: Tokens.fs-caption; overflow: elide; }
-                }
-            }
-        }
+    Text {
+        x: parent.width - 16px - self.width; y: parent.height - 12px - self.height; width: 20px; height: 20px;
+        text: "\u{E8A7}"; font-family: "Segoe Fluent Icons"; font-size: Tokens.fs-label; color: root.ink; horizontal-alignment: right; vertical-alignment: bottom;
     }
 }
 
@@ -831,7 +809,7 @@ export component AgendaListW inherits Rectangle {
     Head { x: 16px; y: 14px; width: root.strip ? 90px : parent.width - 32px; glyph: "\u{E787}"; text: @tr("Agenda"); ink: root.ink; }
     if AgendaState.stage != 2 : Text {
         x: 16px; y: 40px; width: parent.width - 32px; height: max(0px, parent.height - 48px);
-        text: @tr("Connect Google Calendar in Agenda"); color: Theme.faint; font-size: Tokens.fs-caption; wrap: word-wrap; overflow: elide;
+        text: @tr("Add your calendar link in Agenda"); color: Theme.faint; font-size: Tokens.fs-caption; wrap: word-wrap; overflow: elide;
     }
     // ---- all-day events: always pinned on top, divided from the grid by a thin line
     if AgendaState.stage == 2 && !root.strip && root.shown-ad > 0 : Rectangle {

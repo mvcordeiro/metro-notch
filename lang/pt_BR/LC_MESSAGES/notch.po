@@ -2,446 +2,601 @@ msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: pt_BR\n"
+
 msgid "Home"
 msgstr "Início"
+
 msgid "Music"
 msgstr "Música"
+
 msgid "Timer"
 msgstr "Timer"
+
 msgid "Reminders"
 msgstr "Lembretes"
+
 msgid "Clipboard"
 msgstr "Clipboard"
+
 msgid "Settings"
 msgstr "Ajustes"
+
 msgid "Open on hover"
 msgstr "Abrir ao passar o mouse"
+
 msgid "Launch at startup"
 msgstr "Iniciar com o Windows"
+
 msgid "Hover delay"
 msgstr "Atraso ao passar o mouse"
+
 msgid "Close after"
 msgstr "Fechar após"
+
 msgid "Instant"
 msgstr "Imediato"
+
 msgid "Short"
 msgstr "Curto"
+
 msgid "Long"
 msgstr "Longo"
+
 msgid "Never"
 msgstr "Nunca"
+
 msgid "Accent"
 msgstr "Cor de destaque"
+
 msgid "Motion"
 msgstr "Movimento"
+
 msgid "Full"
 msgstr "Completo"
+
 msgid "Reduced"
 msgstr "Reduzido"
+
 msgid "Language"
 msgstr "Idioma"
+
 msgid "Open timer"
 msgstr "Abrir timer"
+
 msgid "Pause or resume timer"
 msgstr "Pausar ou retomar o timer"
+
 msgid "Reset timer"
 msgstr "Reiniciar timer"
+
 msgid "Weather"
 msgstr "Clima"
+
 msgid "Set city"
 msgstr "Definir cidade"
+
 msgid "City"
 msgstr "Cidade"
+
 msgid "e.g. Lisbon"
 msgstr "ex.: Lisboa"
+
 msgid "Searching..."
 msgstr "Buscando..."
+
 msgid "Press Enter"
 msgstr "Pressione Enter"
+
 msgid "Toggle Celsius or Fahrenheit"
 msgstr "Alternar Celsius ou Fahrenheit"
+
 msgid "Change city"
 msgstr "Alterar cidade"
+
 msgid "city"
 msgstr "cidade"
+
 msgid "All clear"
 msgstr "Tudo em dia"
+
 msgid "Play something"
 msgstr "Toque algo"
+
 msgid "Previous"
 msgstr "Anterior"
+
 msgid "Next"
 msgstr "Próxima"
+
 msgid "Seek"
 msgstr "Buscar"
+
 msgid "Break"
 msgstr "Pausa"
+
 msgid "Focus"
 msgstr "Foco"
+
 msgid "Next up"
 msgstr "A seguir"
+
 msgid "Running"
 msgstr "Em andamento"
+
 msgid "Paused"
 msgstr "Pausado"
+
 msgid "Pause"
 msgstr "Pausar"
+
 msgid "Play"
 msgstr "Tocar"
+
 msgid "Custom"
 msgstr "Personalizado"
+
 msgid "Local time"
 msgstr "Hora local"
+
 msgid "Decrease {0}"
 msgstr "Diminuir {0}"
+
 msgid "Increase {0}"
 msgstr "Aumentar {0}"
+
 msgid "Time remaining {0}"
 msgstr "Tempo restante {0}"
+
 msgid "Ready"
 msgstr "Pronto"
+
 msgid "Resume"
 msgstr "Retomar"
+
 msgid "Start"
 msgstr "Iniciar"
+
 msgid "{0} min"
 msgstr "{0} min"
+
 msgid "Clear"
 msgstr "Limpar"
+
 msgid "Copy something to see it here"
 msgstr "Copie algo para ver aqui"
+
 msgid "Copy again"
 msgstr "Copiar novamente"
+
 msgid "Pin"
 msgstr "Fixar"
+
 msgid "Remove"
 msgstr "Remover"
+
 msgid "{0} items"
 msgstr "{0} itens"
+
 msgid "Play something to see it here"
 msgstr "Toque algo para ver aqui"
+
 msgid "No synced lyrics"
 msgstr "Sem letra sincronizada"
+
 msgid "Quick note"
 msgstr "Nota rápida"
+
 msgid "Remind me to…"
 msgstr "Lembrar-me de…"
+
 msgid "Add"
 msgstr "Adicionar"
+
 msgid "Custom minutes"
 msgstr "Minutos personalizados"
+
 msgid "custom"
 msgstr "outro"
+
 msgid "Nothing yet. Add a note above."
 msgstr "Nada ainda. Adicione uma nota acima."
+
 msgid "Delete"
 msgstr "Excluir"
+
 msgid "Remind me in…"
 msgstr "Lembrar-me em…"
+
 msgid "min"
 msgstr "min"
+
 msgid "Skip"
 msgstr "Pular"
+
 msgid "Back"
 msgstr "Voltar"
+
 msgid "Done"
 msgstr "Concluir"
+
 msgid "Get started"
 msgstr "Começar"
+
 msgid "A tiny island at the top of your screen. Hover over it and it opens into your clock, music, timers, reminders and more."
 msgstr "Uma pequena ilha no topo da tela. Passe o mouse e ela abre com relógio, música, timers, lembretes e mais."
+
 msgid "Let's set it up in under a minute."
 msgstr "Vamos configurar em menos de um minuto."
+
 msgid "You can change this later in Settings."
 msgstr "Você pode mudar isso depois em Ajustes."
+
 msgid "Open or close Notch any time with"
 msgstr "Abra ou feche o Notch a qualquer momento com"
+
 msgid "Right-click the tray icon for Settings, Pause, or to replay this tour."
 msgstr "Clique com o botão direito no ícone da bandeja para Ajustes, Pausar ou rever este tour."
+
 msgid "Agenda"
 msgstr "Agenda"
+
 msgid "Controls"
 msgstr "Controles"
+
 msgid "Mute"
 msgstr "Silenciar"
+
 msgid "Volume (muted)"
 msgstr "Volume (mudo)"
+
 msgid "Volume"
 msgstr "Volume"
+
 msgid "Brightness"
 msgstr "Brilho"
+
 msgid "Dark mode"
 msgstr "Modo escuro"
+
 msgid "Keep awake"
 msgstr "Manter ativo"
+
 msgid "Battery"
 msgstr "Bateria"
+
 msgid "Screenshot"
 msgstr "Captura"
+
 msgid "Screen record"
 msgstr "Gravar tela"
+
 msgid "Print screen"
 msgstr "Print Screen"
+
 msgid "Lock PC"
 msgstr "Bloquear PC"
+
 msgid "Task Manager"
 msgstr "Gerenciador"
+
 msgid "Calculator"
 msgstr "Calculadora"
+
 msgid "Empty bin"
 msgstr "Esvaziar lixeira"
+
 msgid "Sleep display"
 msgstr "Apagar tela"
-msgid "Connect Google"
-msgstr "Conectar ao Google"
-msgid "Your calendar and unread mail, right here. Notch uses your own Google OAuth client, so nothing is shared with anyone else."
-msgstr "Sua agenda e e-mails não lidos, aqui mesmo. O Notch usa o seu próprio cliente OAuth do Google, então nada é compartilhado com ninguém."
-msgid "In Google Cloud Console, create a project and enable the Google Calendar API and the Gmail API."
-msgstr "No Google Cloud Console, crie um projeto e ative a API do Google Agenda e a API do Gmail."
-msgid "Create credentials: OAuth client ID, application type Desktop app."
-msgstr "Crie as credenciais: ID do cliente OAuth, tipo de aplicativo App para computador."
+
 msgid "Paste the client ID and secret, then connect. Notch only reads mail and marks it as read."
 msgstr "Cole o ID e o segredo do cliente e conecte. O Notch só lê e-mails e os marca como lidos."
-msgid "Client ID"
-msgstr "ID do cliente"
-msgid "Client secret"
-msgstr "Segredo do cliente"
-msgid "Connect"
-msgstr "Conectar"
-msgid "Waiting for your browser…"
-msgstr "Aguardando o navegador…"
-msgid "Approve access in the Google tab that just opened."
-msgstr "Autorize o acesso na aba do Google que acabou de abrir."
+
 msgid "syncing…"
 msgstr "sincronizando…"
+
 msgid "Refresh"
 msgstr "Atualizar"
-msgid "New event"
-msgstr "Novo evento"
+
 msgid "Today"
 msgstr "Hoje"
-msgid "Inbox"
-msgstr "Caixa de entrada"
-msgid "No unread mail"
-msgstr "Nenhum e-mail não lido"
-msgid "Mark as read"
-msgstr "Marcar como lido"
-msgid "Open in browser"
-msgstr "Abrir no navegador"
-msgid "Disconnect"
-msgstr "Desconectar"
-msgid "Title"
-msgstr "Título"
-msgid "YYYY-MM-DD"
-msgstr "AAAA-MM-DD"
-msgid "To"
-msgstr "Até"
-msgid "Empty times = all day"
-msgstr "Sem horário = dia todo"
+
 msgid "Save"
 msgstr "Salvar"
-msgid "Cancel"
-msgstr "Cancelar"
+
 msgid "Open"
 msgstr "Abrir"
-msgid "From"
-msgstr "De"
+
 msgid "General"
 msgstr "Geral"
+
 msgid "Appearance"
 msgstr "Aparência"
+
 msgid "Dark"
 msgstr "Escuro"
+
 msgid "Light"
 msgstr "Claro"
+
 msgid "Follow Windows"
 msgstr "Seguir o Windows"
+
 msgid "Midnight"
 msgstr "Meia-noite"
+
 msgid "Graphite"
 msgstr "Grafite"
+
 msgid "Sakura"
 msgstr "Sakura"
+
 msgid "Terminal"
 msgstr "Terminal"
+
 msgid "Custom accent (hex)"
 msgstr "Cor de destaque (hex)"
+
 msgid "Edge"
 msgstr "Borda"
+
 msgid "Notch"
 msgstr "Notch"
+
 msgid "Island"
 msgstr "Ilha"
+
 msgid "Hidden"
 msgstr "Oculto"
+
 msgid "Position"
 msgstr "Posição"
+
 msgid "Left"
 msgstr "Esquerda"
+
 msgid "Center"
 msgstr "Centro"
+
 msgid "Right"
 msgstr "Direita"
+
 msgid "Horizontal offset"
 msgstr "Deslocamento horizontal"
+
 msgid "Top margin"
 msgstr "Margem superior"
+
 msgid "Closed width"
 msgstr "Largura fechada"
+
 msgid "Width"
 msgstr "Largura"
+
 msgid "Animation"
 msgstr "Animação"
+
 msgid "Spring"
 msgstr "Mola"
+
 msgid "Smooth"
 msgstr "Suave"
+
 msgid "Snappy"
 msgstr "Rápida"
+
 msgid "None"
 msgstr "Nenhuma"
+
 msgid "Font"
 msgstr "Fonte"
+
 msgid "Corner radius"
 msgstr "Raio dos cantos"
+
 msgid "Animation speed"
 msgstr "Velocidade da animação"
+
 msgid "Hidden until you hover the top edge"
 msgstr "Oculto até passar o mouse na borda superior"
+
 msgid "Customize"
 msgstr "Personalizar"
+
 msgid "Lyrics"
 msgstr "Letras"
+
 msgid "Lyrics are off"
 msgstr "Letras desativadas"
+
 msgid "Save this"
 msgstr "Salvar este"
+
 msgid "{0} h"
 msgstr "{0} h"
+
 msgid "Welcome"
 msgstr "Bem-vindo"
+
 msgid "to"
 msgstr "ao"
+
 msgid "Choose"
 msgstr "Escolha"
+
 msgid "your"
 msgstr "seu"
+
 msgid "language"
 msgstr "idioma"
+
 msgid "Your"
 msgstr "Seu"
+
 msgid "style"
 msgstr "estilo"
+
 msgid "Behavior"
 msgstr "Comportamento"
+
 msgid "Pick"
 msgstr "Escolha"
+
 msgid "the"
 msgstr "as"
+
 msgid "pages"
 msgstr "páginas"
+
 msgid "You're"
 msgstr "Tudo"
+
 msgid "set"
 msgstr "pronto"
+
 msgid "Theme"
 msgstr "Tema"
+
 msgid "Display"
 msgstr "Exibição"
+
 msgid "Reset"
 msgstr "Redefinir"
+
 msgid "Personal"
 msgstr "Personalização"
+
 msgid "Pages"
 msgstr "Páginas"
+
 msgid "Quick actions"
 msgstr "Ações rápidas"
+
 msgid "Actions"
 msgstr "Ações"
+
 msgid "Label"
 msgstr "Nome"
+
 msgid "Command or URL"
 msgstr "Comando ou URL"
+
 msgid "Live preview"
 msgstr "Prévia ao vivo"
+
 msgid "Style"
 msgstr "Estilo"
+
 msgid "No quick actions yet"
 msgstr "Nenhuma ação rápida ainda"
+
 msgid "Add up to 6 buttons to the Controls page. Use a web address, a file, or a program, for example notepad or https://github.com."
 msgstr "Adicione até 6 botões à página Controles. Use um endereço da web, um arquivo ou um programa, por exemplo notepad ou https://github.com."
 
 msgid "Extras"
 msgstr "Extras"
+
 msgid "LIVE ACTIVITIES"
 msgstr "ATIVIDADES AO VIVO"
+
 msgid "Volume and brightness HUD"
 msgstr "HUD de volume e brilho"
+
 msgid "Charging and low battery"
 msgstr "Carregando e bateria fraca"
+
 msgid "Now playing in notch"
 msgstr "Tocando agora no notch"
+
 msgid "GESTURES"
 msgstr "GESTOS"
+
 msgid "Scroll over the tabs to switch pages"
 msgstr "Rolar sobre as abas para trocar de página"
+
 msgid "Scroll over the closed notch to change volume"
 msgstr "Rolar sobre o notch fechado para mudar o volume"
+
 msgid "Turn off Open on hover (General) to open on click only. Middle-click the closed notch to play or pause."
 msgstr "Desative Abrir ao passar o mouse (Geral) para abrir só com clique. Clique do meio no notch fechado para tocar ou pausar."
+
 msgid "Files"
 msgstr "Arquivos"
+
 msgid "Drag files from Explorer onto the island"
 msgstr "Arraste arquivos do Explorer para a ilha"
+
 msgid "File not found"
 msgstr "Arquivo não encontrado"
+
 msgid "Show"
 msgstr "Mostrar"
 
 msgid "Add time zone"
 msgstr "Adicionar fuso horário"
+
 msgid "On"
 msgstr "Ligado"
+
 msgid "Off"
 msgstr "Desligado"
+
 msgid "N/A"
 msgstr "Indisponível"
+
 msgid "CPU"
 msgstr "CPU"
+
 msgid "RAM"
 msgstr "RAM"
+
 msgid "GPU"
 msgstr "GPU"
+
 msgid "Disk C:"
 msgstr "Disco C:"
+
 msgid "Network"
 msgstr "Rede"
+
 msgid "Bluetooth"
 msgstr "Bluetooth"
+
 msgid "Wi-Fi"
 msgstr "Wi-Fi"
+
 msgid "Charging"
 msgstr "Carregando"
+
 msgid "Replace Windows volume & brightness popups"
 msgstr "Substituir os pop-ups de volume e brilho do Windows"
+
 msgid "SYSTEM EVENTS"
 msgstr "EVENTOS DO SISTEMA"
+
 msgid "Bluetooth connect and disconnect"
 msgstr "Bluetooth conectar e desconectar"
+
 msgid "Wi-Fi connected"
 msgstr "Wi-Fi conectado"
+
 msgid "USB drive plugged or removed"
 msgstr "Unidade USB conectada ou removida"
+
 msgid "Test"
 msgstr "Testar"
+
 msgid "Good morning"
 msgstr "Bom dia"
+
 msgid "Mon, 9 Dec"
 msgstr "seg., 9 de dez."
+
 msgid "Partly cloudy"
 msgstr "Parcialmente nublado"
+
 msgid "Design review"
 msgstr "Revisão de design"
+
 msgid "in 12 min"
 msgstr "em 12 min"
 
@@ -463,17 +618,8 @@ msgstr "Calendário"
 msgid "Charge level"
 msgstr "Nível da bateria"
 
-msgid "Charging"
-msgstr "Carregando"
-
 msgid "Clock"
 msgstr "Relógio"
-
-msgid "Connect Gmail in Agenda"
-msgstr "Conecte o Gmail na Agenda"
-
-msgid "Connect Google Calendar in Agenda"
-msgstr "Conecte o Google Agenda na Agenda"
 
 msgid "Customize Home"
 msgstr "Personalizar Início"
@@ -559,12 +705,6 @@ msgstr "Hora, saudação e data"
 msgid "Timer or next reminder"
 msgstr "Timer ou próximo lembrete"
 
-msgid "Unread Gmail count"
-msgstr "Quantidade de e-mails não lidos"
-
-msgid "Unread mail"
-msgstr "E-mails não lidos"
-
 msgid "Upcoming calendar events"
 msgstr "Próximos eventos do calendário"
 
@@ -580,13 +720,6 @@ msgstr "Escreva uma nota..."
 msgid "Your next to-dos"
 msgstr "Suas próximas tarefas"
 
-msgid "unread message"
-msgstr "mensagem não lida"
-
-msgid "unread messages"
-msgstr "mensagens não lidas"
-
-
 msgid "Line"
 msgstr "Linha"
 
@@ -601,14 +734,12 @@ msgstr "Barras de estatísticas"
 
 msgid "How percentages are drawn: CPU, battery, music progress"
 msgstr "Como as porcentagens são desenhadas: CPU, bateria, progresso da música"
+
 msgid "Your next events at a glance"
 msgstr "Seus próximos eventos num relance"
 
 msgid "On battery"
 msgstr "Na bateria"
-
-msgid "Custom"
-msgstr "Personalizado"
 
 msgid "Your theme: background and text"
 msgstr "Seu tema: fundo e texto"
@@ -624,6 +755,7 @@ msgstr "Buscar fontes"
 
 msgid "Added to Reminders"
 msgstr "Adicionado aos Lembretes"
+
 msgid "Right-click to remove"
 msgstr "Clique direito para remover"
 
@@ -632,3 +764,47 @@ msgstr "Curtir"
 
 msgid "Unlike"
 msgstr "Descurtir"
+msgid "Add your calendar link"
+msgstr "Adicione o link da sua agenda"
+
+msgid "Paste the private iCal link of your calendar. Notch only downloads that link: no sign-in, nothing else is shared."
+msgstr "Cole o link iCal privado da sua agenda. O Notch só baixa esse link: sem login, nada mais é compartilhado."
+
+msgid "In Google Calendar, open Settings and pick your calendar."
+msgstr "No Google Agenda, abra as Configurações e escolha a sua agenda."
+
+msgid "Under Integrate calendar, copy the Secret address in iCal format."
+msgstr "Em Integrar agenda, copie o Endereço secreto no formato iCal."
+
+msgid "Paste it here. Outlook and iCloud links work too."
+msgstr "Cole aqui. Links do Outlook e do iCloud também funcionam."
+
+msgid "Calendar link (https:// or webcal://)"
+msgstr "Link da agenda (https:// ou webcal://)"
+
+msgid "Name (optional)"
+msgstr "Nome (opcional)"
+
+msgid "Manage calendars"
+msgstr "Gerenciar agendas"
+
+msgid "Calendar links"
+msgstr "Links de agenda"
+
+msgid "Add up to 3 calendars with their private iCal link. In Google Calendar: Settings, Integrate calendar, Secret address in iCal format."
+msgstr "Adicione até 3 agendas com o link iCal privado. No Google Agenda: Configurações, Integrar agenda, Endereço secreto no formato iCal."
+
+msgid "No calendars yet"
+msgstr "Nenhuma agenda ainda"
+
+msgid "Gmail"
+msgstr "Gmail"
+
+msgid "Open Gmail"
+msgstr "Abrir o Gmail"
+
+msgid "Open Gmail in your browser"
+msgstr "Abre o Gmail no navegador"
+
+msgid "Add your calendar link in Agenda"
+msgstr "Adicione o link da agenda em Agenda"

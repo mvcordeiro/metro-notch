@@ -1,6 +1,7 @@
 import { Tokens } from "globals.slint";
 import { Theme, Nav, HomeState, WeatherState, TimerState, ShelfState } from "globals.slint";
 import { ControlsState } from "controls.slint";
+import { AgendaState } from "agenda.slint";
 import { Motion, IconButton, IconGlyph, Button } from "widgets.slint";
 import { HomeLayout, HomeMeta, Tint } from "home_edit.slint";
 import { ClockW, WeatherW, NextW, MusicW, AgendaW, TimerW, RemindersW, ClipW, BatteryW, VolumeW, BrightnessW, StatsW, CalendarW, ZoneW, QuickW, MailW, NoteW, AgendaListW } from "home_widgets.slint";
@@ -166,7 +167,8 @@ export component HomePage inherits Rectangle {
                     if (it.kind == 0 || it.kind == 13) { Nav.navigate(2); }
                     else if (it.kind == 2) { Nav.navigate(TimerState.active ? 2 : 3); }
                     else if (it.kind == 3) { Nav.navigate(1); }
-                    else if (it.kind == 4 || it.kind == 12 || it.kind == 15 || it.kind == 17) { Nav.navigate(6); }
+                    else if (it.kind == 4 || it.kind == 12 || it.kind == 17) { Nav.navigate(6); }
+                    else if (it.kind == 15) { AgendaState.open-mail(); }
                     else if (it.kind == 6) { Nav.navigate(3); }
                     else if (it.kind == 7) { if (ShelfState.clips.length > 0) { ShelfState.copy-again(ShelfState.clips[0].id); } }
                 }
