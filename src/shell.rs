@@ -377,8 +377,8 @@ impl Shell {
             if self.ui().map(|u| u.global::<Nav>().get_page() == 8).unwrap_or(false) {
                 return; // keep the welcome tour open
             }
-            if self.0.borrow().text_focus || self.open_hit() {
-                return;
+            if self.open_hit() {
+                return; // still over the island (focus changes send stray leave messages)
             }
         }
         let (open, open_on_hover, delay, close_after) = {
@@ -532,13 +532,13 @@ impl Shell {
     fn start_poll(&self) {
         let me = self.clone();
         self.0.borrow().poll_t.start(TimerMode::Repeated, Duration::from_millis(100), move || {
-            let (open, hover, paused, focus) = {
+            let (open, hover, paused) = {
                 let i = me.0.borrow();
-                (i.open, i.hover, i.paused, i.text_focus)
+                (i.open, i.hover, i.paused)
             };
             if !open {
                 me.0.borrow().poll_t.stop();
-            } else if hover && !paused && !focus && !me.open_hit() {
+            } else if hover && !paused && !me.open_hit() {
                 me.hover_changed(false);
             }
         });
