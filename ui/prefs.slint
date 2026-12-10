@@ -1,0 +1,18 @@
+// User customisation (src/prefs.rs persists it to prefs.json in the data dir).
+export struct TimerPreset { focus: int, brk: int }
+
+export global Prefs {
+    in-out property <bool> home-weather: true;
+    in-out property <bool> home-next: true;
+    in-out property <bool> home-music: true;
+    in-out property <bool> show-lyrics: true;
+    in-out property <int> stat-style: 0;            // 0 line, 1 fill, 2 segments
+    in-out property <int> shelf-cols: 4;            // 3..5
+    in-out property <[TimerPreset]> timer-presets;  // saved custom focus/break pairs
+    in-out property <[int]> remind-presets: [15, 60, 180]; // minutes
+    callback changed();                             // any toggle/segment changed: persist
+    callback add-timer-preset(int, int);
+    callback remove-timer-preset(int);
+    callback add-remind-preset(int);
+    callback remove-remind-preset(int);
+}

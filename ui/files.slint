@@ -1,0 +1,52 @@
+import { Tokens } from "globals.slint";
+// File shelf: files dropped from Explorer onto the island (Clipboard page, "Files" tab).
+import { Theme } from "globals.slint";
+
+export struct FileItem { id: int, name: string, dir: string, glyph: string, missing: bool }
+
+export global FilesState {
+    in-out property <int> tab: 0; // 0 clipboard, 1 files
+    in-out property <[FileItem]> files;
+    callback open(int);
+    callback reveal(int);
+    callback remove(int);
+    callback clear();
+}
+
+component Mini inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+    width: t.preferred-width + 20px; height: 26px; border-radius: Tokens.r-md;
+    background: ta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-fill);
+    accessible-role: button; accessible-label: root.label;
+    animate background { duration: 150ms; }
+    t := Text { text: root.label; color: Theme.text; font-size: Tokens.fs-caption; horizontal-alignment: center; vertical-alignment: center; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component FilesPane inherits Rectangle {
+    Flickable {
+        x: 30px; width: parent.width - 60px; height: parent.height - 8px;
+        content-height: max(FilesState.files.length * 46px, 1px);
+        if FilesState.files.length == 0 : Text {
+            y: 100px; width: parent.width; text: @tr("Drag files from Explorer onto the island"); color: Theme.faint; font-size: Tokens.fs-body; horizontal-alignment: center;
+        }
+        for f[i] in FilesState.files : Rectangle {
+            y: i * 46px; height: 42px; border-radius: Tokens.r-md; background: Theme.tile;
+            opacity: f.missing ? 0.5 : 1;
+            accessible-role: list-item; accessible-label: f.name;
+            Rectangle {
+                x: 8px; y: 7px; width: 28px; height: 28px; border-radius: Tokens.r-md; background: Theme.accent.with-alpha(0.22);
+                Text { text: f.glyph; color: Theme.accent-text; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            Text { x: 46px; y: 5px; width: parent.width - 46px - 200px; height: 18px; text: f.name; color: Theme.text; font-size: Tokens.fs-label; overflow: elide; }
+            Text { x: 46px; y: 22px; width: parent.width - 46px - 200px; height: 16px; text: f.missing ? @tr("File not found") : f.dir; color: Theme.faint; font-size: Tokens.fs-micro; overflow: elide; }
+            HorizontalLayout {
+                x: parent.width - 190px; width: 184px; alignment: end; spacing: 6px; padding-top: Tokens.s2; padding-bottom: Tokens.s2;
+                Mini { label: @tr("Open"); clicked => { FilesState.open(f.id); } }
+                Mini { label: @tr("Show"); clicked => { FilesState.reveal(f.id); } }
+                Mini { label: @tr("Remove"); clicked => { FilesState.remove(f.id); } }
+            }
+        }
+    }
+}

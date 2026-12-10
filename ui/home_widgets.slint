@@ -1,0 +1,914 @@
+import { Tokens } from "globals.slint";
+import { Theme, Nav, HomeState, WeatherState, TimerState, RemindersState, MusicState, ShelfState } from "globals.slint";
+import { ControlsState } from "controls.slint";
+import { AgendaState } from "agenda.slint";
+import { ZonesState } from "timer.slint";
+import { Prefs } from "prefs.slint";
+import { Motion, Chip, IconButton, IconGlyph } from "widgets.slint";
+import { StatBar } from "widgets2.slint";
+import { HomeLayout, HomeData, HomeMeta, Tint } from "home_edit.slint";
+
+// Home widgets. Every widget fills the tile it is given (root.width / root.height come from the grid cell)
+// and picks a layout from that size: compact (1 cell), wide (2+ columns) and tall (2+ rows). Nothing may overflow:
+// lists show only the rows that fully fit and text elides.
+
+component Bar inherits Rectangle {
+    in property <float> value;
+    in property <color> ink: Theme.accent;
+    in property <bool> enabled: true;
+    in property <string> label;
+    in property <length> tile-x: 0px;
+    in property <length> tile-y: 0px;
+    in property <length> tile-w: 0px;
+    in property <length> tile-h: 0px;
+    callback changed(float);
+    height: 24px;
+    accessible-role: slider; accessible-label: root.label;
+    opacity: root.enabled ? 1 : 0.4;
+    StatBar {
+        x: 0px; y: 0px; width: parent.width; height: parent.height; fraction: root.value; tint: root.ink; thick: 8px;
+        tile-x: root.tile-x - root.x; tile-y: root.tile-y - root.y; tile-w: root.tile-w; tile-h: root.tile-h;
+    }
+    if Prefs.stat-style == 0 : Rectangle {
+        x: (parent.width - 14px) * clamp(root.value, 0, 1); y: (parent.height - 14px) / 2; width: 14px; height: 14px; border-radius: 7px;
+        background: Theme.text; transform-scale: ta.pressed ? 1.15 : 1.0;
+        animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
+    }
+    ta := TouchArea {
+        enabled: root.enabled; mouse-cursor: pointer;
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.changed(clamp(self.mouse-x / self.width, 0, 1)); } }
+        moved => { root.changed(clamp(self.mouse-x / self.width, 0, 1)); }
+    }
+}
+
+component Head inherits Rectangle {
+    in property <string> glyph;
+    in property <string> text;
+    in property <color> ink;
+    height: 20px;
+    IconGlyph { x: 0; width: 18px; height: parent.height; text: root.glyph; color: root.ink; font-size: Tokens.fs-body; }
+    Text { x: 22px; width: parent.width - 22px; height: parent.height; text: root.text; color: root.ink; font-size: Tokens.fs-caption; font-weight: 600; vertical-alignment: center; overflow: elide; }
+}
+
+// ---- 0 Clock ---------------------------------------------------------------------------------
+export component ClockW inherits Rectangle {
+    in property <int> tint;
+    property <color> fg: HomeMeta.fg(0, root.tint);
+    property <length> ts: root.height < 200px ? clamp(min(root.width * 0.27, (root.height - 62px) / 1.4), 28px, 88px) : clamp(min(root.width * 0.27, root.height * 0.45), 28px, 88px);
+    property <length> room: root.height - 40px - root.ts * 1.4;
+    property <bool> side: root.width >= 450px && root.height < 200px;
+    clip: true;
+    VerticalLayout {
+        padding-left: 22px; padding-right: 18px; padding-top: 20px; padding-bottom: 18px; spacing: 0px;
+        if root.room >= 50px && !root.side : Text { text: HomeState.greeting; color: root.fg.with-alpha(0.75); font-size: Tokens.fs-lead; overflow: elide; }
+        Text {
+            text: HomeState.clock-text; color: root.fg; font-size: root.ts; font-weight: 300; font-family: Theme.font-light; overflow: elide;
+        }
+        Rectangle { vertical-stretch: 1; }
+        if root.room >= 22px && !root.side : Text {
+            text: root.width >= 300px ? HomeState.date-text : HomeData.date-short;
+            color: root.fg.with-alpha(0.75); font-size: Tokens.fs-lead; overflow: elide;
+        }
+    }
+    if root.side : Text {
+        x: parent.width * 0.5; width: parent.width * 0.5 - 22px; y: parent.height / 2 - 24px; height: 22px;
+        text: HomeState.greeting; color: root.fg.with-alpha(0.75); font-size: Tokens.fs-lead; horizontal-alignment: right; overflow: elide;
+    }
+    if root.side : Text {
+        x: parent.width * 0.5; width: parent.width * 0.5 - 22px; y: parent.height / 2 + 2px; height: 22px;
+        text: HomeState.date-text; color: root.fg.with-alpha(0.75); font-size: Tokens.fs-lead; horizontal-alignment: right; overflow: elide;
+    }
+}
+
+// ---- 1 Weather -------------------------------------------------------------------------------
+export component WeatherW inherits Rectangle {
+    in property <int> tint;
+    property <color> ink: HomeMeta.ink(1, root.tint);
+    property <bool> editing-city: false;
+    property <bool> wide: root.width >= 2 * root.height && root.height < 250px;
+    property <length> ts: root.height >= 250px ? 64px : (root.wide && root.width >= 450px ? 48px : (root.height >= 120px ? 38px : 30px));
+    // vertical stack (compact / tall): icon row, temperature, label, then the high/low line; a line is only drawn when it fits whole
+    property <length> ly: 36px + root.ts * 1.3;
+    property <bool> show-label: !root.wide && root.ly + 18px + 6px <= root.height;
+    property <bool> show-hilo: !root.wide && root.ly + 18px + 15px + 6px <= root.height;
+    // wide: label + high/low block on the right, centred in the area under the buttons
+    property <length> wy: max(40px, (root.height - 38px) / 2 + 12px);
+    clip: true;
+    if WeatherState.city == "" || root.editing-city : Rectangle {
+        Text { x: 16px; y: 14px; text: @tr("Set city"); color: root.ink; font-size: Tokens.fs-label; font-weight: 600; }
+        Rectangle {
+            x: 12px; y: 38px; width: parent.width - 24px; height: 30px;
+            border-radius: Tokens.r-lg; background: Theme.text.with-alpha(Tokens.a-fill);
+            border-width: ti.has-focus ? 1px : 0px; border-color: root.ink;
+            ti := TextInput {
+                x: 8px; width: parent.width - 16px; height: parent.height;
+                vertical-alignment: center; font-size: Tokens.fs-label; color: Theme.text;
+                single-line: true; accessible-label: @tr("City");
+                accepted => { if (self.text != "") { WeatherState.search-city(self.text); root.editing-city = false; } }
+                changed has-focus => { WeatherState.focus-input(self.has-focus); }
+            }
+            if ti.text == "" : Text {
+                x: 8px; height: parent.height; text: @tr("e.g. Lisbon"); color: Theme.faint;
+                font-size: Tokens.fs-label; vertical-alignment: center;
+            }
+        }
+        Text {
+            x: 16px; y: 76px; width: parent.width - 32px; height: max(0px, parent.height - 84px);
+            text: WeatherState.searching ? @tr("Searching...") : (WeatherState.error != "" ? WeatherState.error : @tr("Press Enter"));
+            color: WeatherState.error != "" ? Theme.pink : Theme.faint; font-size: Tokens.fs-micro; wrap: word-wrap; overflow: elide;
+        }
+    }
+    if WeatherState.city != "" && !root.editing-city : Rectangle {
+        Text { x: 16px; y: 10px; text: WeatherState.glyph; color: root.ink; font-size: root.ts >= 64px ? 34px : 24px; }
+        Rectangle {
+            x: parent.width - 12px - self.width; y: 10px; width: root.width >= 200px ? 50px : 36px; height: 22px; border-radius: 11px; background: Theme.text.with-alpha(Tokens.a-fill);
+            accessible-role: button; accessible-label: @tr("Toggle Celsius or Fahrenheit");
+            Text { text: WeatherState.fahrenheit ? "°F" : "°C"; color: Theme.dim; font-size: Tokens.fs-caption; horizontal-alignment: center; vertical-alignment: center; }
+            TouchArea { mouse-cursor: pointer; clicked => { WeatherState.set-fahrenheit(!WeatherState.fahrenheit); } }
+        }
+        Rectangle {
+            x: parent.width - 12px - (root.width >= 200px ? 50px : 36px) - 4px - (root.width >= 200px ? 50px : 26px); y: 10px;
+            width: root.width >= 200px ? 50px : 26px; height: 22px; border-radius: 11px; background: Theme.text.with-alpha(Tokens.a-fill);
+            accessible-role: button; accessible-label: @tr("Change city");
+            if root.width >= 200px : Text { text: @tr("city"); color: Theme.dim; font-size: Tokens.fs-micro; horizontal-alignment: center; vertical-alignment: center; }
+            if root.width < 200px : Path {
+                x: 7px; y: 5px; width: 12px; height: 12px; viewbox-width: 24; viewbox-height: 24;
+                commands: "M4 20h4L19 9l-4-4L4 16z"; stroke: Theme.dim; stroke-width: 2.4px; fill: transparent; stroke-line-join: round;
+            }
+            TouchArea { mouse-cursor: pointer; clicked => { root.editing-city = true; } }
+        }
+        Text {
+            x: 16px; y: 36px; width: root.wide ? parent.width * 0.45 : parent.width - 32px; height: root.ts * 1.3; text: WeatherState.temp-text; color: Theme.text;
+            font-size: root.ts; font-weight: 300; font-family: Theme.font-light; overflow: elide; vertical-alignment: center;
+        }
+        if root.wide || root.show-label : Text {
+            x: root.wide ? parent.width * 0.5 : 16px; y: root.wide ? root.wy : root.ly; width: (root.wide ? parent.width * 0.5 : parent.width) - 32px; height: 18px;
+            text: WeatherState.label; color: Theme.text; font-size: Tokens.fs-label; overflow: elide;
+        }
+        if (root.wide && root.wy + 38px <= root.height) || root.show-hilo : Text {
+            x: root.wide ? parent.width * 0.5 : 16px; y: (root.wide ? root.wy : root.ly) + 19px; width: (root.wide ? parent.width * 0.5 : parent.width) - 32px; height: 15px;
+            text: WeatherState.hi-lo != "" ? WeatherState.hi-lo : WeatherState.updated-hint; color: Theme.faint; font-size: Tokens.fs-micro; overflow: elide;
+        }
+    }
+}
+
+// ---- 2 Next up (running timer, else next reminder) ---------------------------------------------
+export component NextW inherits Rectangle {
+    in property <int> tint;
+    property <color> ink: HomeMeta.ink(2, root.tint);
+    property <color> phase: TimerState.active ? (TimerState.on-break ? Theme.amber : root.ink) : Theme.dim;
+    clip: true;
+    VerticalLayout {
+        padding: Tokens.s4; spacing: Tokens.s1;
+        Text {
+            text: TimerState.active ? (TimerState.on-break ? @tr("Break") : @tr("Focus")) : @tr("Next up");
+            color: root.phase; font-size: Tokens.fs-caption; font-weight: 600; overflow: elide;
+        }
+        if TimerState.active : Text {
+            text: TimerState.time-text; color: Theme.text; font-weight: 300; font-family: Theme.font-light; overflow: elide;
+            font-size: clamp(min(root.width * 0.2, root.height * 0.3), 28px, 64px);
+        }
+        if TimerState.active : Text { text: TimerState.running ? @tr("Running") : @tr("Paused"); color: Theme.faint; font-size: Tokens.fs-caption; }
+        if !TimerState.active && RemindersState.has-next-up : Rectangle {
+            vertical-stretch: 1; clip: true;
+            Text {
+                width: parent.width; height: parent.height; text: RemindersState.next-up-text; color: Theme.text;
+                font-size: root.width >= 300px ? 20px : 16px; font-weight: 600; wrap: word-wrap; overflow: elide;
+            }
+        }
+        if !TimerState.active && RemindersState.has-next-up : Text { text: RemindersState.next-up-when; color: root.ink; font-size: Tokens.fs-caption; overflow: elide; }
+        if !TimerState.active && !RemindersState.has-next-up : Text { text: @tr("All clear"); color: Theme.dim; font-size: Tokens.fs-lead; }
+        if TimerState.active || !RemindersState.has-next-up : Rectangle { vertical-stretch: 1; }
+    }
+}
+
+// ---- 3 Music -----------------------------------------------------------------------------------
+export component MusicW inherits Rectangle {
+    in property <int> tint;
+    property <color> ink: HomeMeta.ink(3, root.tint);
+    property <bool> narrow: root.width < 250px;
+    property <bool> tall: root.height >= 250px;
+    property <length> art: root.narrow ? (root.tall ? min(root.width - 32px, 124px) : 44px) : (root.tall ? 96px : 56px);
+    property <length> tx: root.narrow ? 16px : 26px + root.art;
+    property <length> tw: root.narrow ? root.width - 32px : root.width - root.tx - (root.tall ? 16px : 112px);
+    // lyrics block: from ly0 down to the seek bar; fewer than two lines that fit means none at all
+    property <length> ly0: root.tall ? root.art + 30px : 78px;
+    property <int> nl: !root.narrow && Prefs.show-lyrics && MusicState.has-lyrics ? (Math.floor((root.height - 28px - root.ly0) / 22px) >= 2 ? min(4, Math.floor((root.height - 28px - root.ly0) / 22px)) : 0) : 0;
+    clip: true;
+    StatBar {
+        x: 16px; y: parent.height - 18px; width: parent.width - 32px; height: 14px; fraction: MusicState.progress; tint: root.ink;
+        tile-x: 0px; tile-y: 0px; tile-w: root.width; tile-h: root.height;
+    }
+    Rectangle {
+        x: 16px; y: root.narrow && !root.tall ? 12px : 16px; width: root.art; height: root.art; border-radius: 3px; clip: true;
+        background: root.ink.with-alpha(0.2);
+        if MusicState.has-art : Image { source: MusicState.art; width: 100%; height: 100%; image-fit: cover; }
+        if !MusicState.has-art : Path {
+            width: 22px; height: 22px; viewbox-width: 24; viewbox-height: 24;
+            commands: "M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z";
+            stroke: root.ink; stroke-width: 1.5px; fill: transparent;
+        }
+    }
+    // title block
+    Text {
+        x: root.tx; y: root.narrow ? (root.tall ? root.art + 26px : root.art + 20px) : 16px; width: root.tw;
+        text: MusicState.title; color: MusicState.has-session ? Theme.text : Theme.dim; font-size: root.narrow ? 13px : 15px; font-weight: 600; overflow: elide;
+    }
+    Text {
+        x: root.tx; y: root.narrow ? (root.tall ? root.art + 46px : root.art + 38px) : 38px; width: root.tw;
+        text: MusicState.has-session ? MusicState.artist : @tr("Play something"); color: Theme.dim; font-size: Tokens.fs-caption; overflow: elide;
+    }
+    if !root.narrow : Text {
+        x: root.tx; y: 56px; width: root.tw;
+        text: MusicState.has-session ? MusicState.app-name : ""; color: Theme.faint; font-size: Tokens.fs-micro; overflow: elide;
+    }
+    // controls: full row on wide tiles / tall columns, a single play button on 1x1
+    if root.narrow && !root.tall : IconButton { circle: true;
+        x: parent.width - 44px; y: 14px; size: 28px; label: MusicState.playing ? @tr("Pause") : @tr("Play"); fill: root.ink; ink: Theme.island-bg;
+        path: MusicState.playing ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4.5v15l13-7.5z";
+        clicked => { MusicState.play-pause(); }
+    }
+    if !(root.narrow && !root.tall) : HorizontalLayout {
+        x: root.narrow ? (parent.width - 88px) / 2 : (root.tall ? root.tx : parent.width - 100px); y: root.narrow ? parent.height - 58px : (root.tall ? 78px : 22px); width: 88px; height: 28px; spacing: 0px; alignment: space-between;
+        IconButton { circle: true; size: 26px; label: @tr("Previous"); path: "M6 5h2v14H6zM20 5v14L9 12z"; fill: transparent; hover-fill: Theme.text.with-alpha(Tokens.a-fill); clicked => { MusicState.previous(); } }
+        IconButton { circle: true;
+            size: 28px; label: MusicState.playing ? @tr("Pause") : @tr("Play"); fill: root.ink; ink: Theme.island-bg;
+            path: MusicState.playing ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4.5v15l13-7.5z";
+            clicked => { MusicState.play-pause(); }
+        }
+        IconButton { circle: true; size: 26px; label: @tr("Next"); path: "M16 5h2v14h-2zM4 5v14l11-7z"; fill: transparent; hover-fill: Theme.text.with-alpha(Tokens.a-fill); clicked => { MusicState.next(); } }
+    }
+    // synced lyrics (wide tiles only): always two or more lines (current + next, then previous / next-next as space allows)
+    if root.nl >= 2 : Text {
+        x: 16px; y: root.ly0 + (root.nl >= 3 ? 1 : 0) * 22px; width: parent.width - 32px; height: 22px;
+        text: MusicState.lyrics.cur; color: Theme.text; font-size: root.tall ? 16px : 14px; font-weight: 600; overflow: elide;
+    }
+    if root.nl >= 3 : Text {
+        x: 16px; y: root.ly0; width: parent.width - 32px; height: 22px;
+        text: MusicState.lyrics.prev; color: Theme.faint; font-size: Tokens.fs-caption; overflow: elide; vertical-alignment: center;
+    }
+    if root.nl >= 2 : Text {
+        x: 16px; y: root.ly0 + (root.nl >= 3 ? 2 : 1) * 22px; width: parent.width - 32px; height: 22px;
+        text: MusicState.lyrics.next; color: Theme.dim; font-size: Tokens.fs-caption; overflow: elide; vertical-alignment: center;
+    }
+    if root.nl >= 4 : Text {
+        x: 16px; y: root.ly0 + 3 * 22px; width: parent.width - 32px; height: 22px;
+        text: MusicState.lyrics.next2; color: Theme.faint; font-size: Tokens.fs-caption; overflow: elide; vertical-alignment: center;
+    }
+    // seek
+    Rectangle {
+        x: 16px; y: parent.height - 18px; width: parent.width - 32px; height: 14px;
+        accessible-role: slider; accessible-label: @tr("Seek");
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { MusicState.seek(clamp(self.mouse-x / self.width, 0, 1)); }
+        }
+    }
+}
+
+// ---- 4 Next event ---------------------------------------------------------------------------------
+export component AgendaW inherits Rectangle {
+    in property <int> tint;
+    property <color> ink: HomeMeta.ink(4, root.tint);
+    property <bool> wide: root.width >= 250px;
+    property <length> rowh: 42px;
+    property <length> avail: root.height - 46px;
+    clip: true;
+    Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E787}"; text: @tr("Next event"); ink: root.ink; }
+    if AgendaState.stage != 2 : Text {
+        x: 16px; y: 40px; width: parent.width - 32px; height: max(0px, parent.height - 48px);
+        text: @tr("Connect Google Calendar in Agenda"); color: Theme.faint; font-size: Tokens.fs-caption; wrap: word-wrap; overflow: elide;
+    }
+    if AgendaState.stage == 2 : Rectangle {
+        x: 16px; y: 40px; width: parent.width - 32px; height: Math.floor(root.avail / root.rowh) * root.rowh; clip: true;
+        VerticalLayout {
+            alignment: start; spacing: 0px;
+            for r in AgendaState.rows : Rectangle {
+                height: r.kind == 1 && !r.past ? root.rowh : (r.kind == 2 ? root.rowh : 0px);
+                visible: (r.kind == 1 && !r.past) || r.kind == 2;
+                if r.kind == 2 : Text { y: 4px; width: parent.width; text: @tr("Nothing scheduled"); color: Theme.dim; font-size: Tokens.fs-label; overflow: elide; }
+                if r.kind == 1 && !root.wide : VerticalLayout {
+                    padding-top: 2px; spacing: 1px;
+                    Text { text: r.live ? @tr("Now") : r.time; color: r.live ? Theme.green : root.ink; font-size: Tokens.fs-micro; font-weight: 600; overflow: elide; }
+                    Text { text: r.title; color: Theme.text; font-size: Tokens.fs-label; font-weight: 600; overflow: elide; }
+                }
+                if r.kind == 1 && root.wide : HorizontalLayout {
+                    padding-top: 2px; spacing: 10px;
+                    Text { width: 84px; text: r.live ? @tr("Now") : r.time; color: r.live ? Theme.green : root.ink; font-size: Tokens.fs-caption; font-weight: 600; overflow: elide; vertical-alignment: top; }
+                    VerticalLayout {
+                        spacing: 1px;
+                        Text { text: r.title; color: Theme.text; font-size: Tokens.fs-label; font-weight: 600; overflow: elide; }
+                        Text { text: r.place; color: Theme.faint; font-size: Tokens.fs-micro; overflow: elide; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---- 5 Timer ---------------------------------------------------------------------------------------
+export component TimerW inherits Rectangle {
+    in property <int> tint;
+    property <color> ink: HomeMeta.ink(5, root.tint);
+    property <color> phase: TimerState.on-break ? Theme.amber : root.ink;
+    property <bool> wide: root.width >= 250px;
+    // compact: time, then a row of buttons, then the bar along the bottom. wide: buttons sit right of the time.
+    property <length> ts: clamp(min(root.width * (root.wide ? 0.2 : 0.27), root.wide ? (root.height - 84px) / 1.3 : (root.height - 100px) / 1.3), 22px, 72px);
+    clip: true;
+    StatBar {
+        x: 16px; y: parent.height - 18px; width: parent.width - 32px; height: 10px; fraction: TimerState.progress; tint: root.phase;
+        tile-x: 0px; tile-y: 0px; tile-w: root.width; tile-h: root.height;
+    }
+    Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E916}"; text: TimerState.on-break ? @tr("Break") : @tr("Focus"); ink: root.phase; }
+    Text {
+        x: 16px; y: 36px; width: root.wide ? parent.width - 150px : parent.width - 32px; height: root.ts * 1.3; text: TimerState.time-text; color: Theme.text;
+        font-size: root.ts; font-weight: 300; font-family: Theme.font-light; overflow: elide; vertical-alignment: center;
+    }
+    HorizontalLayout {
+        x: root.wide ? parent.width - 100px : parent.width - 92px; y: root.wide ? (parent.height - 18px - 36px) / 2 + 8px : parent.height - 18px - 8px - 36px; height: 36px; width: 84px; spacing: Tokens.s2; alignment: end;
+        IconButton { circle: true;
+            size: 36px; label: TimerState.running ? @tr("Pause") : @tr("Start"); fill: root.phase; ink: Theme.on-accent;
+            path: TimerState.running ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4.5v15l13-7.5z";
+            clicked => { TimerState.toggle(); }
+        }
+        if TimerState.active : Rectangle {
+            width: 36px; height: 36px; border-radius: 18px; background: rta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-fill);
+            transform-scale: rta.pressed ? Tokens.press-scale : 1.0;
+            accessible-role: button; accessible-label: @tr("Reset timer");
+            animate background { duration: Motion.fast; }
+            animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
+            Path {
+                x: 9px; y: 9px; width: 18px; height: 18px; viewbox-width: 24; viewbox-height: 24;
+                commands: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5"; stroke: Theme.text.with-alpha(0.85); stroke-width: 2px; fill: transparent;
+            }
+            rta := TouchArea { mouse-cursor: pointer; clicked => { TimerState.reset(); } }
+        }
+    }
+}
+
+// ---- 6 Reminders -------------------------------------------------------------------------------------
+export component RemindersW inherits Rectangle {
+    in property <int> tint;
+    property <color> ink: HomeMeta.ink(6, root.tint);
+    property <length> rowh: 30px;
+    property <length> avail: root.height - 46px;
+    clip: true;
+    Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E8FD}"; text: @tr("Reminders"); ink: root.ink; }
+    Rectangle {
+        x: 16px; y: 40px; width: parent.width - 32px; height: Math.floor(root.avail / root.rowh) * root.rowh; clip: true;
+        VerticalLayout {
+            alignment: start; spacing: 0px;
+            for t in RemindersState.items : Rectangle {
+                height: t.done ? 0px : root.rowh; visible: !t.done;
+                Rectangle {
+                    x: 0; y: (root.rowh - 16px) / 2; width: 16px; height: 16px; border-radius: Tokens.r-lg; border-width: 2px; border-color: root.ink;
+                    accessible-role: checkbox; accessible-label: t.text; accessible-checked: false;
+                    TouchArea { mouse-cursor: pointer; clicked => { RemindersState.toggle(t.id); } }
+                }
+                Text {
+                    x: 26px; width: parent.width - 26px - (root.width >= 300px ? 90px : 0px); height: root.rowh; text: t.text; color: Theme.text; font-size: Tokens.fs-label;
+                    vertical-alignment: center; overflow: elide;
+                }
+                if root.width >= 300px : Text {
+                    x: parent.width - 86px; width: 86px; height: root.rowh; text: t.due-text; color: Theme.faint; font-size: Tokens.fs-micro;
+                    horizontal-alignment: right; vertical-alignment: center; overflow: elide;
+                }
+            }
+        }
+    }
+    if !RemindersState.has-next-up && RemindersState.items.length == 0 : Text {
+        x: 16px; y: 40px; width: parent.width - 32px; text: @tr("All clear"); color: Theme.dim; font-size: Tokens.fs-body;
+    }
+}
+
+// ---- 7 Clipboard ---------------------------------------------------------------------------------------
+export component ClipW inherits Rectangle {
+    in property <int> tint;
+    property <color> ink: HomeMeta.ink(7, root.tint);
+    property <bool> has: ShelfState.clips.length > 0;
+    property <string> kind: root.has ? ShelfState.clips[0].kind : "";
+    clip: true;
+    Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E8C8}"; text: @tr("Clipboard"); ink: root.ink; }
+    if !root.has : Text {
+        x: 16px; y: 40px; width: parent.width - 32px; height: max(0px, parent.height - 48px);
+        text: @tr("Nothing copied yet"); color: Theme.faint; font-size: Tokens.fs-caption; wrap: word-wrap; overflow: elide;
+    }
+    if root.has && (root.kind == "text" || root.kind == "link" || root.kind == "file") : Text {
+        x: 16px; y: 40px; width: parent.width - 32px; height: max(0px, parent.height - 52px);
+        text: ShelfState.clips[0].text; color: root.kind == "link" ? root.ink : Theme.text;
+        font-size: root.height >= 250px ? 16px : 13px; wrap: word-wrap; overflow: elide;
+    }
+    if root.has && root.kind == "color" : Rectangle {
+        x: 16px; y: 40px; width: parent.width - 32px; height: max(0px, parent.height - 56px); border-radius: Tokens.r-sm;
+        background: ShelfState.clips[0].color;
+        Text { text: ShelfState.clips[0].text; color: ShelfState.clips[0].color.brighter(1.4); font-size: Tokens.fs-caption; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+    }
+    if root.has && root.kind == "image" : Rectangle {
+        x: 16px; y: 40px; width: parent.width - 32px; height: max(0px, parent.height - 56px); border-radius: Tokens.r-sm; clip: true;
+        Image { source: ShelfState.clips[0].image; width: 100%; height: 100%; image-fit: contain; }
+    }
+}
+
+// ---- 8 Battery ---------------------------------------------------------------------------------------
+export component BatteryW inherits Rectangle {
+    in property <int> tint;
+    property <color> ink: ControlsState.charging ? Theme.green : (ControlsState.battery-pct <= 20 ? #ff6b6b : HomeMeta.ink(8, root.tint));
+    property <length> avail: root.height - 36px - 26px;   // between the heading and the bar
+    property <bool> detail: root.avail >= 62px;
+    property <length> fs: clamp(min((root.avail - (root.detail ? 20px : 0px)) / 1.3, root.width * 0.3), 22px, 64px);
+    clip: true;
+    if ControlsState.has-battery : StatBar {
+        x: 16px; y: parent.height - 24px; width: parent.width - 32px; height: 10px; fraction: ControlsState.battery-pct / 100; tint: root.ink;
+        tile-x: 0px; tile-y: 0px; tile-w: root.width; tile-h: root.height;
+    }
+    Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: ControlsState.charging ? "\u{EA93}" : "\u{EBAA}"; text: ControlsState.charging ? @tr("Charging") : @tr("Battery"); ink: root.ink; }
+    if !ControlsState.has-battery : Text {
+        x: 16px; y: 40px; width: parent.width - 32px; text: @tr("No battery"); color: Theme.faint; font-size: Tokens.fs-caption; overflow: elide;
+    }
+    pct := Text {
+        visible: ControlsState.has-battery;
+        x: 16px; y: 34px; width: min(self.preferred-width, parent.width - 32px); height: root.fs * 1.3; text: ControlsState.battery-pct + "%";
+        color: Theme.text; font-size: root.fs; font-weight: 300; font-family: Theme.font-light; overflow: elide; vertical-alignment: center;
+    }
+    if ControlsState.has-battery && ControlsState.charging : Path {
+        x: 16px + pct.width + 8px; y: 34px + (root.fs * 1.3 - self.height) / 2; width: root.fs * 0.45; height: root.fs * 0.75;
+        viewbox-width: 24; viewbox-height: 24; commands: "M13 2L4 14h6l-1 8 9-12h-6z"; fill: Theme.green;
+    }
+    if ControlsState.has-battery && root.detail : Text {
+        x: 16px; y: 34px + root.fs * 1.3 + 2px; width: parent.width - 32px; height: 16px;
+        text: ControlsState.charging ? @tr("Charging") : @tr("On battery"); color: Theme.dim; font-size: Tokens.fs-caption; overflow: elide;
+    }
+}
+
+// ---- 9 / 10 Volume and brightness sliders -------------------------------------------------------------------
+component SliderW inherits Rectangle {
+    in property <int> kind;
+    in property <int> tint;
+    in property <string> glyph;
+    in property <string> title;
+    in property <float> value;
+    in property <bool> enabled: true;
+    in property <string> note;
+    callback changed(float);
+    callback glyph-clicked();
+    property <color> ink: HomeMeta.ink(root.kind, root.tint);
+    property <bool> narrow: root.width < 200px;
+    property <bool> big: root.height >= 190px;
+    property <string> pct: root.enabled ? Math.round(root.value * 100) + "%" : "--";
+    clip: true;
+    Rectangle {
+        x: 12px; y: 10px; width: 30px; height: 30px; border-radius: Tokens.r-sm;
+        background: gta.has-hover && gta.enabled ? Theme.text.with-alpha(Tokens.a-fill) : transparent;
+        accessible-role: button; accessible-label: root.title;
+        IconGlyph { text: root.glyph; font-size: 18px; color: root.ink; width: 100%; height: 100%; }
+        gta := TouchArea { enabled: root.kind == 9; mouse-cursor: pointer; clicked => { root.glyph-clicked(); } }
+    }
+    if !root.narrow : Text { x: 46px; y: 10px; width: parent.width - 46px - 80px; height: 30px; text: root.title; color: Theme.dim; font-size: Tokens.fs-caption; font-weight: 600; vertical-alignment: center; overflow: elide; }
+    if root.narrow : Text { x: 16px; y: 44px; width: parent.width - 32px; text: root.title; color: Theme.dim; font-size: Tokens.fs-caption; font-weight: 600; overflow: elide; }
+    if !root.big : Text {
+        x: parent.width - 84px; y: 10px; width: 72px; height: 30px; horizontal-alignment: right; vertical-alignment: center;
+        text: root.pct; color: Theme.text; font-size: Tokens.fs-lead; font-weight: 600;
+    }
+    if root.big : Text {
+        x: 16px; y: root.narrow ? 64px : 56px; width: parent.width - 32px; text: root.pct; color: Theme.text;
+        font-size: clamp(root.height * 0.2, 36px, 64px); font-weight: 300; font-family: Theme.font-light; overflow: elide;
+    }
+    if !root.enabled : Text {
+        x: 16px; y: parent.height - 56px; width: parent.width - 32px; height: 16px; text: root.note; color: Theme.faint; font-size: Tokens.fs-micro; overflow: elide;
+    }
+    Bar {
+        x: 14px; y: parent.height - 36px; width: parent.width - 28px; enabled: root.enabled; value: root.enabled ? root.value : 0; ink: root.ink; label: root.title;
+        tile-x: 0px; tile-y: 0px; tile-w: root.width; tile-h: root.height;
+        changed(v) => { root.changed(v); }
+    }
+}
+
+export component VolumeW inherits SliderW {
+    kind: 9;
+    title: ControlsState.muted ? @tr("Volume (muted)") : @tr("Volume");
+    glyph: ControlsState.muted || ControlsState.volume < 0.005 ? "\u{E74F}" : (ControlsState.volume < 0.34 ? "\u{E993}" : (ControlsState.volume < 0.67 ? "\u{E994}" : "\u{E995}"));
+    value: ControlsState.muted ? 0 : ControlsState.volume;
+    enabled: ControlsState.has-volume;
+    glyph-clicked => { ControlsState.toggle-mute(); }
+    changed(v) => { ControlsState.volume = v; ControlsState.muted = false; ControlsState.set-volume(v); }
+}
+
+export component BrightnessW inherits SliderW {
+    kind: 10;
+    title: @tr("Brightness");
+    glyph: "\u{E706}";
+    value: ControlsState.brightness;
+    enabled: ControlsState.has-brightness;
+    note: @tr("Not available on this display");
+    changed(v) => { ControlsState.brightness = v; ControlsState.set-brightness(v); }
+}
+
+// ---- 11 System ----------------------------------------------------------------------------------------------
+export component StatsW inherits Rectangle {
+    in property <int> tint;
+    in property <bool> active: true;
+    property <color> ink: HomeMeta.ink(11, root.tint);
+    property <bool> vert: root.height > root.width * 1.25;
+    property <bool> head: root.height >= 150px;
+    property <length> top: root.head ? 48px : 8px;
+    property <length> gap: 6px;
+    property <length> cellw: root.vert ? root.width - 24px : (root.width - 24px - root.gap) / 2;
+    property <length> cellh: root.vert ? (root.height - root.top - 8px - root.gap) / 2 : root.height - root.top - 8px;
+    property <length> fs: clamp(min((root.cellh - 52px) / 1.3, root.cellw * 0.34), 16px, 44px);
+    clip: true;
+    Timer { interval: 2s; running: Nav.open && root.active; triggered => { HomeData.sample(); } }
+    init => { HomeData.sample(); }
+    if root.head : Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E950}"; text: @tr("System"); ink: root.ink; }
+    for k in 2 : Rectangle {
+        x: 12px + (root.vert ? 0px : k * (root.cellw + root.gap)); y: root.top + (root.vert ? k * (root.cellh + root.gap) : 0px); width: root.cellw; height: root.cellh;
+        border-radius: Tokens.r-sm; background: Theme.text.with-alpha(Tokens.a-wash);
+        StatBar {
+            x: 10px; y: parent.height - 20px; width: parent.width - 20px; height: 10px; fraction: k == 0 ? HomeData.cpu : HomeData.ram; tint: k == 0 ? root.ink : Theme.pink;
+            tile-x: 0px; tile-y: 0px; tile-w: parent.width; tile-h: parent.height; tile-radius: 4px;
+        }
+        Text { x: 10px; y: 8px; width: parent.width - 20px; height: 14px; text: k == 0 ? "CPU" : @tr("Memory"); color: Theme.dim; font-size: Tokens.fs-micro; overflow: elide; }
+        Text {
+            x: 10px; y: 22px; width: parent.width - 20px; height: max(0px, parent.height - 22px - 22px);
+            text: Math.round((k == 0 ? HomeData.cpu : HomeData.ram) * 100) + "%"; color: Theme.text; font-size: root.fs; font-weight: 300; font-family: Theme.font-light;
+            overflow: elide; vertical-alignment: center;
+        }
+    }
+}
+
+// ---- 12 Calendar ----------------------------------------------------------------------------------------------
+export component CalendarW inherits Rectangle {
+    in property <int> tint;
+    property <color> ink: HomeMeta.ink(12, root.tint);
+    property <bool> full: root.height >= 200px && root.width >= 150px;
+    property <bool> strip: !root.full && root.width >= 250px;
+    property <length> cw: (root.width - 24px) / 7;
+    property <length> grid-top: 62px;
+    property <length> ch: min(root.cw, (root.height - root.grid-top - 10px) / 6);
+    property <int> week: (HomeData.first-dow + HomeData.day - 1) / 7;
+    clip: true;
+    if !root.full && !root.strip : Rectangle {
+        Text { x: 16px; y: 12px; width: parent.width - 32px; text: HomeData.weekday-name; color: root.ink; font-size: Tokens.fs-caption; font-weight: 600; overflow: elide; }
+        Text {
+            x: 14px; y: 28px; text: HomeData.day; color: Theme.text; font-weight: 300; font-family: Theme.font-light;
+            font-size: clamp(root.height * 0.44, 36px, 84px);
+        }
+        Text { x: 16px; y: parent.height - 28px; width: parent.width - 32px; text: HomeData.month-title; color: Theme.dim; font-size: Tokens.fs-caption; overflow: elide; }
+    }
+    if root.full || root.strip : Rectangle {
+        Text { x: 16px; y: 12px; width: parent.width - 32px; text: HomeData.month-title; color: root.ink; font-size: Tokens.fs-label; font-weight: 600; overflow: elide; }
+        for c in 7 : Text {
+            x: 12px + c * root.cw; y: 36px; width: root.cw; height: 16px; text: HomeData.dow-letters[c]; color: Theme.faint; font-size: 10px;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+        if root.full : Rectangle {
+            for i in 42 : Rectangle {
+                property <int> d: i - HomeData.first-dow + 1;
+                x: 12px + Math.mod(i, 7) * root.cw; y: root.grid-top - 4px + Math.floor(i / 7) * root.ch; width: root.cw; height: root.ch;
+                visible: self.d >= 1 && self.d <= HomeData.month-days;
+                Rectangle {
+                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                    width: min(parent.width, parent.height) - 4px; height: self.width; border-radius: self.width / 2;
+                    background: parent.d == HomeData.day ? root.ink : transparent;
+                }
+                Text {
+                    width: 100%; height: 100%; text: parent.d; font-size: clamp(root.cw * 0.4, 9px, 14px); horizontal-alignment: center; vertical-alignment: center;
+                    color: parent.d == HomeData.day ? Theme.on-accent : Theme.text; font-weight: parent.d == HomeData.day ? 700 : 400;
+                }
+            }
+        }
+        if root.strip : Rectangle {
+            for c in 7 : Rectangle {
+                property <int> d: root.week * 7 + c - HomeData.first-dow + 1;
+                x: 12px + c * root.cw; y: 56px; width: root.cw; height: min(44px, root.cw, max(0px, root.height - 62px));
+                visible: self.d >= 1 && self.d <= HomeData.month-days;
+                Rectangle {
+                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                    width: min(parent.width, parent.height) - 4px; height: self.width; border-radius: self.width / 2;
+                    background: parent.d == HomeData.day ? root.ink : transparent;
+                }
+                Text {
+                    width: 100%; height: 100%; text: parent.d; font-size: Tokens.fs-body; horizontal-alignment: center; vertical-alignment: center;
+                    color: parent.d == HomeData.day ? Theme.on-accent : Theme.text; font-weight: parent.d == HomeData.day ? 700 : 400;
+                }
+            }
+        }
+    }
+}
+
+// ---- 13 World clock --------------------------------------------------------------------------------------------
+export component ZoneW inherits Rectangle {
+    in property <int> tint;
+    property <color> ink: HomeMeta.ink(13, root.tint);
+    property <bool> wide: root.width >= 250px;
+    property <length> rowh: root.wide ? 38px : 56px;
+    property <length> avail: root.height - 46px;
+    clip: true;
+    Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E909}"; text: @tr("World clock"); ink: root.ink; }
+    if ZonesState.items.length == 0 : Text {
+        x: 16px; y: 40px; width: parent.width - 32px; height: max(0px, parent.height - 48px);
+        text: @tr("Add a time zone on the Timer page"); color: Theme.faint; font-size: Tokens.fs-caption; wrap: word-wrap; overflow: elide;
+    }
+    Rectangle {
+        x: 16px; y: 40px; width: parent.width - 32px; height: Math.floor(root.avail / root.rowh) * root.rowh; clip: true;
+        VerticalLayout {
+            alignment: start; spacing: 0px;
+            for z in ZonesState.items : Rectangle {
+                height: root.rowh;
+                if !root.wide : VerticalLayout {
+                    spacing: 0px;
+                    Text { text: z.name; color: Theme.dim; font-size: Tokens.fs-micro; overflow: elide; }
+                    Text { text: z.time; color: Theme.text; font-size: Tokens.fs-display; font-weight: 300; font-family: Theme.font-light; overflow: elide; }
+                }
+                if root.wide : Text { x: 0; width: parent.width - 100px; height: parent.height; text: z.name; color: Theme.dim; font-size: Tokens.fs-label; vertical-alignment: center; overflow: elide; }
+                if root.wide : Text {
+                    x: parent.width - 96px; width: 96px; height: parent.height; text: z.time; color: Theme.text; font-size: 24px; font-weight: 300; font-family: Theme.font-light;
+                    horizontal-alignment: right; vertical-alignment: center; overflow: elide;
+                }
+            }
+        }
+    }
+}
+
+// ---- 14 Quick actions ---------------------------------------------------------------------------------------------
+export component QuickW inherits Rectangle {
+    in property <int> tint;
+    property <color> ink: HomeMeta.ink(14, root.tint);
+    property <bool> head: root.height >= 140px;
+    property <length> btn: root.height >= 250px && root.width >= 250px ? 56px : 40px;
+    property <length> step: root.btn + 8px;
+    property <int> ncols: max(1, Math.floor((root.width - 24px + 8px) / root.step));
+    property <int> nrows: max(1, Math.floor((root.height - (root.head ? 40px : 16px) - 8px + 8px) / root.step));
+    property <[{ glyph: string, id: int, label: string }]> actions: [
+        { glyph: "\u{E7C5}", id: 0, label: @tr("Screenshot") },
+        { glyph: "\u{E72E}", id: 3, label: @tr("Lock PC") },
+        { glyph: "\u{E714}", id: 1, label: @tr("Screen record") },
+        { glyph: "\u{E7F4}", id: 8, label: @tr("Sleep display") },
+        { glyph: "\u{E708}", id: 100, label: @tr("Dark mode") },
+        { glyph: "\u{E8EF}", id: 6, label: @tr("Calculator") },
+        { glyph: "\u{E9D9}", id: 5, label: @tr("Task Manager") },
+        { glyph: "\u{E713}", id: 4, label: @tr("Settings") },
+    ];
+    clip: true;
+    if root.head : Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E7C5}"; text: @tr("Quick actions"); ink: root.ink; }
+    for a[i] in root.actions : Rectangle {
+        property <int> cols: root.ncols;
+        visible: i < root.ncols * root.nrows;
+        x: (root.width - (min(root.ncols, 8) * root.step - 8px)) / 2 + Math.mod(i, root.ncols) * root.step;
+        y: (root.head ? 40px : 12px) + Math.floor(i / root.ncols) * root.step;
+        width: root.btn; height: root.btn; border-radius: Tokens.r-md;
+        background: bta.has-hover ? root.ink.with-alpha(0.34) : root.ink.with-alpha(0.2);
+        transform-scale: bta.pressed ? Tokens.press-scale : 1.0;
+        accessible-role: button; accessible-label: a.label;
+        animate background { duration: Motion.fast; }
+        animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
+        IconGlyph { text: a.glyph; font-size: root.btn * 0.45; color: Theme.text; width: 100%; height: 100%; }
+        bta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { if (a.id == 100) { ControlsState.toggle-dark(); } else { ControlsState.tool(a.id); } }
+        }
+    }
+}
+
+// ---- 15 Unread mail -------------------------------------------------------------------------------------------------
+export component MailW inherits Rectangle {
+    in property <int> tint;
+    property <color> ink: HomeMeta.ink(15, root.tint);
+    property <bool> wide: root.width >= 250px;
+    property <length> rowh: 40px;
+    property <length> lx: root.wide ? 128px : 16px;
+    property <length> ly: root.wide ? 40px : 40px + clamp(root.height * 0.3, 40px, 80px) + 24px;
+    clip: true;
+    Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E715}"; text: @tr("Unread mail"); ink: root.ink; }
+    if AgendaState.stage != 2 : Text {
+        x: 16px; y: 40px; width: parent.width - 32px; height: max(0px, parent.height - 48px);
+        text: @tr("Connect Gmail in Agenda"); color: Theme.faint; font-size: Tokens.fs-caption; wrap: word-wrap; overflow: elide;
+    }
+    if AgendaState.stage == 2 : Text {
+        x: 16px; y: 34px; width: root.wide ? 104px : parent.width - 32px; text: AgendaState.unread; color: Theme.text; font-weight: 300; font-family: Theme.font-light;
+        font-size: clamp(root.height * 0.3, 36px, 80px); overflow: elide;
+    }
+    if AgendaState.stage == 2 && (!root.wide || root.height >= 100px) : Text {
+        x: 16px; y: root.wide ? 34px + clamp(root.height * 0.3, 36px, 80px) * 1.3 : parent.height - 28px; width: root.wide ? 104px : parent.width - 32px;
+        visible: root.wide ? root.height >= 120px : root.height < 200px;
+        text: AgendaState.unread == 1 ? @tr("unread message") : @tr("unread messages"); color: Theme.dim; font-size: Tokens.fs-micro; overflow: elide;
+    }
+    if AgendaState.stage == 2 && (root.wide ? root.height >= 100px : root.height >= 200px) : Rectangle {
+        x: root.lx; y: root.ly; width: parent.width - root.lx - 16px; height: max(0px, Math.floor((parent.height - root.ly - 8px) / root.rowh) * root.rowh); clip: true;
+        VerticalLayout {
+            alignment: start; spacing: 0px;
+            for m in AgendaState.mails : Rectangle {
+                height: root.rowh;
+                VerticalLayout {
+                    padding-top: 2px; spacing: 1px;
+                    Text { text: m.from; color: root.ink; font-size: Tokens.fs-micro; font-weight: 600; overflow: elide; }
+                    Text { text: m.subject; color: Theme.text; font-size: Tokens.fs-caption; overflow: elide; }
+                }
+            }
+        }
+    }
+}
+
+export component NoteW inherits Rectangle {
+    in property <int> tint;
+    in property <string> value;
+    callback edited(string);
+    callback focus-input(bool);
+    property <color> ink: HomeMeta.ink(16, root.tint);
+    property <bool> pick-open: false;
+    property <int> mins: 0;
+    property <bool> custom: false;
+    property <string> ctext: "";
+    property <bool> sent: false;
+    property <bool> chips-fit: root.width >= 300px;
+    property <length> row-h: 32px;
+    clip: true;
+
+    function send() {
+        if (ti.text != "") {
+            RemindersState.add(ti.text, root.mins);
+            ti.text = "";
+            root.edited("");
+            root.mins = 0;
+            root.custom = false;
+            root.ctext = "";
+            root.pick-open = false;
+            root.sent = true;
+        }
+    }
+    function pick(m: int) {
+        root.custom = false;
+        root.mins = root.mins == m ? 0 : m;
+    }
+    Timer { interval: 1500ms; running: root.sent; triggered => { root.sent = false; } }
+
+    Rectangle { x: 0; y: 14px; width: 3px; height: 22px; background: root.ink; }
+    ti := TextInput {
+        x: 16px; y: 12px; width: parent.width - 32px; height: max(0px, parent.height - 24px - root.row-h);
+        text: root.value; wrap: word-wrap; color: Theme.text; selection-background-color: root.ink.with-alpha(0.5);
+        font-size: root.height >= 250px ? 18px : (root.width >= 300px ? 15px : 14px);
+        accessible-label: @tr("Note");
+        edited => { root.edited(self.text); }
+        changed has-focus => { root.focus-input(self.has-focus); }
+        key-pressed(e) => {
+            if (e.text == Key.Return && e.modifiers.control) { root.send(); return accept; }
+            reject
+        }
+    }
+    if ti.text == "" && !ti.has-focus : Text {
+        x: 16px; y: 12px; width: parent.width - 32px; text: @tr("Write a note..."); color: Theme.faint; font-size: Tokens.fs-body; overflow: elide;
+    }
+    // action row: remind-in chips (when wide enough), bell toggle and send
+    Rectangle {
+        x: 12px; y: parent.height - root.row-h - 6px; width: parent.width - 24px; height: root.row-h;
+        if root.sent : Text {
+            x: 4px; width: parent.width - 80px; text: @tr("Added to Reminders"); font-size: Tokens.fs-caption; color: root.ink;
+            vertical-alignment: center; overflow: elide;
+        }
+        if root.pick-open && root.chips-fit && !root.sent : HorizontalLayout {
+            x: 0px; width: parent.width - 68px; y: 2px; height: 28px; spacing: 6px; alignment: start;
+            for m[i] in Prefs.remind-presets : Chip {
+                label: m < 60 ? @tr("{0} min", m) : (Math.mod(m, 60) == 0 ? @tr("{0} h", Math.floor(m / 60)) : @tr("{0} min", m));
+                on: !root.custom && root.mins == m;
+                clicked => { root.pick(m); }
+            }
+            Rectangle {
+                width: 84px; border-radius: 14px;
+                background: root.custom ? Theme.accent : Theme.text.with-alpha(Tokens.a-fill);
+                cmin := TextInput {
+                    text <=> root.ctext;
+                    x: 10px; width: 36px; height: 18px; y: 5px;
+                    font-size: Tokens.fs-caption; single-line: true; input-type: number;
+                    color: root.custom ? Theme.on-accent : Theme.text;
+                    accessible-label: @tr("Custom minutes");
+                    edited => {
+                        root.custom = true;
+                        root.mins = self.text.to-float() > 0 ? self.text.to-float() : 0;
+                    }
+                    accepted => { root.send(); }
+                    changed has-focus => { root.focus-input(self.has-focus); }
+                }
+                if cmin.text == "" : Text { x: 10px; y: 6px; text: @tr("custom"); font-size: Tokens.fs-caption; color: Theme.faint; }
+                Text { x: 48px; y: 6px; text: @tr("min"); font-size: Tokens.fs-caption; color: root.custom ? Theme.on-accent : Theme.dim; }
+            }
+        }
+        IconButton { circle: true; size: 28px; stroke-icon: true;
+            x: parent.width - 64px; y: 2px; label: @tr("Remind me in…"); fill: (root.mins > 0 || root.pick-open) ? root.ink : Theme.text.with-alpha(Tokens.a-wash); hover-fill: (root.mins > 0 || root.pick-open) ? root.ink : Theme.text.with-alpha(Tokens.a-fill); ink: (root.mins > 0 || root.pick-open) ? Theme.on-accent : Theme.text;
+            path: "M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM10 19a2 2 0 0 0 4 0";
+            clicked => { root.pick-open = !root.pick-open; }
+        }
+        IconButton { circle: true; size: 28px; stroke-icon: true;
+            x: parent.width - 30px; y: 2px; label: @tr("Add"); fill: (ti.text != "") ? root.ink : Theme.text.with-alpha(Tokens.a-wash); hover-fill: (ti.text != "") ? root.ink : Theme.text.with-alpha(Tokens.a-fill); ink: (ti.text != "") ? Theme.on-accent : Theme.text;
+            path: "M22 2L11 13M22 2l-7 20-4-9-9-4z";
+            clicked => { root.send(); }
+        }
+    }
+}
+
+// ---- 17 Agenda: a day view like a calendar app (all-day strip, hour grid with event blocks, "now" marker) -----------------------------
+// Tall/compact tiles draw hours down the left; wide, short tiles (4x1) lay the hours out across with events as horizontal bars.
+export component AgendaListW inherits Rectangle {
+    in property <int> tint;
+    property <color> ink: HomeMeta.ink(17, root.tint);
+    property <bool> strip: root.width >= 2.5 * root.height && root.height < 200px;
+    property <int> nad: AgendaState.day-allday;
+    property <int> shown-ad: root.height < 150px && !root.strip ? min(root.nad, 1) : min(root.nad, 2);
+    property <length> adh: root.strip || root.shown-ad == 0 ? 0px : root.shown-ad * 22px + 6px;
+    // vertical grid
+    property <length> gy: 44px + root.adh;
+    property <length> gh: root.height - root.gy - 10px;
+    property <int> hrs: clamp(Math.floor(root.gh / 28px), 2, 8);
+    property <length> hh: root.gh / root.hrs;
+    property <length> gx: 32px;
+    property <length> gw: root.width - 16px - root.gx;
+    // horizontal grid (strip)
+    property <int> hrs-h: clamp(Math.floor((root.width - 32px) / 62px), 3, 12);
+    property <length> ww: (root.width - 32px) / root.hrs-h;
+    property <length> ly0: 58px;
+    property <length> lh: root.height - root.ly0 - 10px;
+    property <int> nowh: Math.floor(AgendaState.now-min / 60);
+    property <int> ws: clamp(root.nowh - 1, 0, 24 - (root.strip ? root.hrs-h : root.hrs));
+    clip: true;
+    Head { x: 16px; y: 14px; width: root.strip ? 90px : parent.width - 32px; glyph: "\u{E787}"; text: @tr("Agenda"); ink: root.ink; }
+    if AgendaState.stage != 2 : Text {
+        x: 16px; y: 40px; width: parent.width - 32px; height: max(0px, parent.height - 48px);
+        text: @tr("Connect Google Calendar in Agenda"); color: Theme.faint; font-size: Tokens.fs-caption; wrap: word-wrap; overflow: elide;
+    }
+    // ---- all-day events: always pinned on top, divided from the grid by a thin line
+    if AgendaState.stage == 2 && !root.strip && root.shown-ad > 0 : Rectangle {
+        x: 16px; y: 38px; width: parent.width - 32px; height: root.shown-ad * 22px; clip: true;
+        VerticalLayout {
+            alignment: start; spacing: 2px;
+            for e in AgendaState.day-events : Rectangle {
+                height: e.all-day ? 20px : 0px; visible: e.all-day; border-radius: Tokens.r-sm; background: root.ink.with-alpha(0.22);
+                Rectangle { x: 0px; y: 0px; width: 3px; height: parent.height; background: root.ink; }
+                Text { x: 9px; width: parent.width - 14px; height: parent.height; text: e.title; color: Theme.text; font-size: Tokens.fs-micro; font-weight: 600; vertical-alignment: center; overflow: elide; }
+            }
+        }
+    }
+    if AgendaState.stage == 2 && !root.strip && root.shown-ad > 0 : Rectangle {
+        x: 16px; y: root.gy - 4px; width: parent.width - 32px; height: 1px; background: Theme.text.with-alpha(Tokens.a-strong);
+    }
+    if AgendaState.stage == 2 && root.strip : Rectangle {
+        x: 100px; y: 14px; width: parent.width - 116px; height: 20px; clip: true;
+        HorizontalLayout {
+            alignment: start; spacing: 6px;
+            for e in AgendaState.day-events : Rectangle {
+                width: e.all-day ? min(150px, (parent.width - 6px) / 2) : 0px; visible: e.all-day; border-radius: Tokens.r-sm; background: root.ink.with-alpha(0.22);
+                Rectangle { x: 0px; y: 0px; width: 3px; height: parent.height; background: root.ink; }
+                Text { x: 9px; width: parent.width - 14px; height: parent.height; text: e.title; color: Theme.text; font-size: Tokens.fs-micro; font-weight: 600; vertical-alignment: center; overflow: elide; }
+            }
+        }
+    }
+    if AgendaState.stage == 2 && root.strip : Rectangle { x: 16px; y: 38px; width: parent.width - 32px; height: 1px; background: Theme.text.with-alpha(Tokens.a-strong); }
+    // ---- vertical time grid
+    if AgendaState.stage == 2 && !root.strip : Rectangle {
+        x: 0px; y: root.gy; width: parent.width; height: root.gh; clip: true;
+        for i in root.hrs : Rectangle {
+            x: root.gx; y: i * root.hh; width: root.gw; height: 1px; background: Theme.text.with-alpha(Tokens.a-fill);
+            Text { x: -root.gx + 16px; y: -6px; width: 14px; height: 12px; text: root.ws + i; color: Theme.faint; font-size: 9px; vertical-alignment: center; }
+        }
+        for e in AgendaState.day-events : Rectangle {
+            property <length> y0: (e.start - root.ws * 60) / 60 * root.hh;
+            property <length> y1: (e.end - root.ws * 60) / 60 * root.hh;
+            visible: !e.all-day && e.end > root.ws * 60 && e.start < (root.ws + root.hrs) * 60;
+            x: root.gx + 2px + (root.gw - 2px) / e.ncols * e.col; y: max(0px, self.y0) + 1px;
+            width: (root.gw - 2px) / e.ncols - 2px; height: max(18px, min(root.gh, self.y1) - max(0px, self.y0) - 2px);
+            border-radius: Tokens.r-sm; clip: true; opacity: e.past ? 0.55 : 1;
+            background: root.ink.with-alpha(e.live ? 0.42 : 0.26);
+            Rectangle { x: 0px; y: 0px; width: 3px; height: parent.height; background: root.ink; }
+            Text { x: 8px; y: 2px; width: parent.width - 12px; height: 14px; text: e.title; color: Theme.text; font-size: Tokens.fs-micro; font-weight: 600; overflow: elide; }
+            if parent.height >= 34px : Text { x: 8px; y: 16px; width: parent.width - 12px; height: 13px; text: e.time; color: Theme.dim; font-size: 10px; overflow: elide; }
+        }
+        if AgendaState.now-min >= root.ws * 60 && AgendaState.now-min < (root.ws + root.hrs) * 60 : Rectangle {
+            x: root.gx - 3px; y: (AgendaState.now-min - root.ws * 60) / 60 * root.hh - 3px; width: root.gw + 3px; height: 7px;
+            Rectangle { x: 3px; y: 3px; width: parent.width - 3px; height: 1.5px; background: Theme.pink; }
+            Rectangle { x: 0px; y: 0px; width: 7px; height: 7px; border-radius: 3.5px; background: Theme.pink; }
+        }
+    }
+    // ---- horizontal timeline (4x1)
+    if AgendaState.stage == 2 && root.strip : Rectangle {
+        x: 16px; y: 42px; width: parent.width - 32px; height: root.height - 42px - 6px; clip: true;
+        for i in root.hrs-h : Rectangle {
+            x: i * root.ww; y: 14px; width: 1px; height: parent.height - 14px; background: Theme.text.with-alpha(Tokens.a-fill);
+            Text { x: 3px; y: -14px; width: root.ww - 4px; height: 12px; text: root.ws + i; color: Theme.faint; font-size: 9px; vertical-alignment: center; }
+        }
+        for e in AgendaState.day-events : Rectangle {
+            property <length> x0: (e.start - root.ws * 60) / 60 * root.ww;
+            property <length> x1: (e.end - root.ws * 60) / 60 * root.ww;
+            property <length> lane: (root.lh - 2px) / e.ncols;
+            visible: !e.all-day && e.end > root.ws * 60 && e.start < (root.ws + root.hrs-h) * 60;
+            x: max(0px, self.x0) + 1px; y: 16px + e.col * self.lane;
+            width: max(30px, min(root.hrs-h * root.ww, self.x1) - max(0px, self.x0) - 2px); height: self.lane - 2px;
+            border-radius: Tokens.r-sm; clip: true; opacity: e.past ? 0.55 : 1;
+            background: root.ink.with-alpha(e.live ? 0.42 : 0.26);
+            Rectangle { x: 0px; y: 0px; width: 3px; height: parent.height; background: root.ink; }
+            if parent.height >= 15px : Text { x: 8px; y: parent.height >= 32px ? 2px : (parent.height - 14px) / 2; width: parent.width - 12px; height: 14px; text: e.title; color: Theme.text; font-size: Tokens.fs-micro; font-weight: 600; overflow: elide; }
+            if parent.height >= 32px : Text { x: 8px; y: 16px; width: parent.width - 12px; height: 13px; text: e.time; color: Theme.dim; font-size: 10px; overflow: elide; }
+        }
+        if AgendaState.now-min >= root.ws * 60 && AgendaState.now-min < (root.ws + root.hrs-h) * 60 : Rectangle {
+            x: (AgendaState.now-min - root.ws * 60) / 60 * root.ww - 3px; y: 10px; width: 7px; height: parent.height - 10px;
+            Rectangle { x: 3px; y: 3px; width: 1.5px; height: parent.height - 3px; background: Theme.pink; }
+            Rectangle { x: 0px; y: 0px; width: 7px; height: 7px; border-radius: 3.5px; background: Theme.pink; }
+        }
+    }
+}

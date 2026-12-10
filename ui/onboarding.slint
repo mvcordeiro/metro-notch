@@ -1,0 +1,492 @@
+import { Tokens } from "globals.slint";
+import { Motion, Button } from "widgets.slint";
+import { Theme, Nav, Settings } from "globals.slint";
+import { Appearance } from "theme.slint";
+import { Switch, Segmented } from "widgets.slint";
+import { MTile, ToggleChip, LabeledSlider, HexField, ThemeCard, Swatch, MiniIsland, FieldLabel } from "widgets2.slint";
+
+export global OnboardState {
+    in-out property <int> step: 0;
+    in-out property <int> dir: 1; // 1 forward, -1 back: which side content slides in from
+    out property <int> steps: 6;
+}
+
+// Slides + fades its content in once when created (new step). Stagger with `delay`.
+component Rise inherits Rectangle {
+    x: 0px; y: 0px;
+    in property <duration> delay: 0ms;
+    property <bool> on: false;
+    Timer { interval: 24ms; running: !root.on; triggered => { root.on = true; } }
+    Rectangle {
+        opacity: root.on ? 1 : 0;
+        x: root.on ? 0px : 22px * OnboardState.dir;
+        animate opacity { duration: Motion.slower; delay: Theme.reduced-motion ? 0ms : root.delay; easing: Tokens.ease; }
+        animate x { duration: Motion.slower; delay: Theme.reduced-motion ? 0ms : root.delay; easing: Tokens.ease; }
+        @children
+    }
+}
+
+// Headline revealed word by word: each word rises out of a clip mask, 70ms apart.
+component Words inherits Rectangle {
+    x: 0px; y: 0px;
+    in property <[string]> words;
+    in property <length> size: 40px;
+    in property <duration> delay: 0ms;
+    property <bool> on: false;
+    Timer { interval: 24ms; running: !root.on; triggered => { root.on = true; } }
+    height: root.size * 1.3;
+    HorizontalLayout {
+        spacing: root.size * 0.26; alignment: start;
+        for w[i] in root.words : Rectangle {
+            width: wt.preferred-width; height: root.height; clip: true;
+            wt := Text {
+                text: w; font-size: root.size; font-weight: 300; color: Theme.text; vertical-alignment: center;
+                y: root.on ? 0px : root.size * 0.75; opacity: root.on ? 1 : 0;
+                animate y { duration: Theme.reduced-motion ? 0ms : 520ms; delay: Theme.reduced-motion ? 0ms : root.delay + i * 70ms; easing: Tokens.ease; }
+                animate opacity { duration: Motion.slow; delay: Theme.reduced-motion ? 0ms : root.delay + i * 70ms; easing: Tokens.ease; }
+            }
+        }
+    }
+}
+
+component Sub inherits Text {
+    font-size: Tokens.fs-body; color: Theme.dim; wrap: word-wrap; horizontal-alignment: left; x: 0px;
+}
+
+component Cap inherits Rectangle {
+    in property <string> label;
+    height: 36px; width: max(36px, t.preferred-width + 24px);
+    border-radius: Tokens.r-sm; background: Theme.text.with-alpha(Tokens.a-fill);
+    t := Text { text: root.label; font-size: 15px; font-weight: 600; color: Theme.text; horizontal-alignment: center; vertical-alignment: center; }
+}
+
+// Welcome hero: a faithful mini replica of the real island (scale k) with fake data and a looping demo.
+// The notch line springs into a pill, the pill opens into the island, a cursor clicks Music, Timer, then Home.
+// `p` is the position in a 100ms tick cycle, `t` the unbounded tick count (for the music progress).
+component MiniBtn inherits Rectangle {
+    in property <length> d: 16px;
+    in property <string> path;
+    in property <brush> fill: transparent;
+    in property <brush> ink: Theme.text;
+    width: root.d; height: root.d; border-radius: root.d / 2; background: root.fill;
+    Path {
+        width: root.d * 0.5; height: root.d * 0.5; viewbox-width: 24; viewbox-height: 24;
+        commands: root.path; fill: root.ink;
+    }
+}
+
+component Hero inherits Rectangle {
+    in property <int> p;
+    in property <int> t;
+    property <float> k: 0.52 * root.width / 392px;
+    property <bool> pill: root.p >= 1;
+    property <bool> open: root.p >= 5;
+    property <duration> spring: Theme.reduced-motion ? 0ms : 520ms;
+    property <length> iw: 700px * root.k;
+    property <length> ih: 376px * root.k;
+    property <length> pw: 700px * root.k;
+    property <length> ph: 332px * root.k;
+    property <length> pad: 24px * root.k;
+    property <length> gap: 8px * root.k;
+    property <length> cw: (root.pw - 2 * root.pad - 3 * root.gap) / 4;
+    property <length> rh: (root.ph - 16px * root.k - root.gap) / 2;
+    property <length> rx: root.pad + 2 * (root.cw + root.gap);
+    property <length> rw: 2 * root.cw + root.gap;
+    property <length> tabw: 46px;
+    property <length> tab0: 22px * root.k;
+    property <int> tab: root.p < 21 ? 0 : (root.p < 34 ? 1 : (root.p < 49 ? 2 : 0));
+    property <int> stage: (root.p == 20 || root.p == 33 || root.p == 48) ? 1 : ((root.p == 21 || root.p == 22 || root.p == 34 || root.p == 35 || root.p == 49 || root.p == 50) ? 2 : 0);
+    property <int> aim: root.p < 28 ? 1 : (root.p < 43 ? 2 : (root.p < 52 ? 0 : 3));
+    property <int> secs: 1500 - max(0, root.p - 33);
+    property <float> prog: 0.3 + mod(root.t, 100) * 0.006;
+    pure function fs(v: length) -> length { return max(7px, v * root.k); }
+    background: Theme.text.with-alpha(Tokens.a-wash);
+    border-radius: Tokens.r-md;
+    clip: true;
+
+    isl := Rectangle {
+        x: (parent.width - self.width) / 2; y: 0;
+        width: !root.pill ? 72px : (!root.open ? 112px : root.iw);
+        height: root.p < 1 ? 3px : (!root.open ? 22px : root.ih);
+        background: !root.pill ? Theme.text.with-alpha(0.7) : Theme.island-bg;
+        border-bottom-left-radius: !root.pill ? 2px : (!root.open ? 11px : min(Theme.corner * 0.8, 20px));
+        border-bottom-right-radius: self.border-bottom-left-radius;
+        clip: true;
+        animate width, height { duration: root.spring; easing: cubic-bezier(0.3, 1.3, 0.5, 1); }
+        animate background, border-bottom-left-radius, border-bottom-right-radius { duration: Motion.slow; easing: Tokens.ease; }
+
+        Text {
+            text: "9:41"; font-size: Tokens.fs-caption; font-weight: 600; color: Theme.text; horizontal-alignment: center;
+            y: 0px; height: 22px; vertical-alignment: center;
+            opacity: root.p >= 2 && !root.open ? 1 : 0;
+            animate opacity { duration: Motion.base; }
+        }
+
+        cont := Rectangle {
+            x: (parent.width - self.width) / 2; y: 0; width: root.iw; height: root.ih;
+            opacity: root.open ? 1 : 0;
+            animate opacity { duration: Motion.slow; delay: 120ms; }
+
+            // Tabs
+            for n[i] in [@tr("Home"), @tr("Music"), @tr("Timer"), @tr("Reminders")] : Text {
+                x: root.tab0 + i * (root.tabw + 6px); y: 3px; width: root.tabw; height: 16px;
+                text: n; font-size: 9px; font-weight: 300; horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+                color: i == root.tab ? Theme.text : Theme.text.with-alpha(0.5);
+                animate color { duration: Motion.base; }
+            }
+            Rectangle {
+                x: root.tab0 + root.tab * (root.tabw + 6px) + 8px; y: 19px; width: root.tabw - 16px; height: 2px; background: Theme.accent;
+                animate x { duration: Motion.slower; easing: Tokens.ease; }
+            }
+
+            // Home page
+            Rectangle {
+                y: 44px * root.k; width: root.pw; height: root.ph;
+                opacity: root.tab == 0 ? 1 : 0; visible: self.opacity > 0.01;
+                animate opacity { duration: Motion.base; }
+                Rectangle {
+                    x: root.pad; y: 0; width: 2 * root.cw + root.gap; height: 2 * root.rh + root.gap; border-radius: 6px * root.k;
+                    background: Theme.accent;
+                    opacity: root.p >= 8 ? 1 : 0;
+                    animate opacity { duration: Motion.slow; easing: Tokens.ease; }
+                    Text { x: 24px * root.k; y: 24px * root.k; text: @tr("Good morning"); color: Theme.on-accent.with-alpha(0.75); font-size: root.fs(16px); }
+                    Text { x: 20px * root.k; y: 44px * root.k; text: "9:41"; color: Theme.on-accent; font-size: 88px * root.k; font-weight: 300; font-family: Theme.font-light; }
+                    Text { x: 24px * root.k; y: parent.height - 40px * root.k; text: @tr("Mon, 9 Dec"); color: Theme.on-accent.with-alpha(0.75); font-size: root.fs(16px); }
+                }
+                Rectangle {
+                    x: root.rx; y: 0; width: root.cw; height: root.rh; border-radius: 6px * root.k; background: Theme.amber.with-alpha(0.2);
+                    opacity: root.p >= 9 ? 1 : 0;
+                    animate opacity { duration: Motion.slow; easing: Tokens.ease; }
+                    Text { x: 14px * root.k; y: 10px * root.k; text: "\u{26C5}"; color: Theme.amber; font-size: 24px * root.k; }
+                    Text { x: 14px * root.k; y: 34px * root.k; text: "18°"; color: Theme.text; font-size: 38px * root.k; font-weight: 300; font-family: Theme.font-light; }
+                    Text { x: 14px * root.k; y: parent.height - 24px * root.k; width: parent.width - 16px * root.k; text: @tr("Partly cloudy"); color: Theme.text; font-size: root.fs(13px); overflow: elide; }
+                }
+                Rectangle {
+                    x: root.rx + root.cw + root.gap; y: 0; width: root.cw; height: root.rh; border-radius: 6px * root.k; background: Theme.tile;
+                    opacity: root.p >= 10 ? 1 : 0;
+                    animate opacity { duration: Motion.slow; easing: Tokens.ease; }
+                    Text { x: 14px * root.k; y: 14px * root.k; text: @tr("Next up"); color: Theme.dim; font-size: root.fs(12px); font-weight: 600; }
+                    Text { x: 14px * root.k; y: 36px * root.k; width: parent.width - 20px * root.k; height: 44px * root.k; text: @tr("Design review"); color: Theme.text; font-size: root.fs(16px); font-weight: 600; wrap: word-wrap; overflow: elide; }
+                    Text { x: 14px * root.k; y: parent.height - 24px * root.k; width: parent.width - 16px * root.k; text: @tr("in 12 min"); color: Theme.green; font-size: root.fs(12px); overflow: elide; }
+                }
+                Rectangle {
+                    x: root.rx; y: root.rh + root.gap; width: root.rw; height: root.rh; border-radius: 6px * root.k; background: Theme.pink.with-alpha(0.18);
+                    opacity: root.p >= 11 ? 1 : 0;
+                    animate opacity { duration: Motion.slow; easing: Tokens.ease; }
+                    Rectangle {
+                        x: 14px * root.k; y: 14px * root.k; width: 56px * root.k; height: 56px * root.k; border-radius: 3px * root.k; background: Theme.pink.with-alpha(0.2);
+                        Path {
+                            width: parent.width * 0.45; height: self.width; viewbox-width: 24; viewbox-height: 24;
+                            commands: "M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z";
+                            stroke: Theme.pink; stroke-width: 1.5px; fill: transparent;
+                        }
+                    }
+                    Text { x: 78px * root.k; y: 14px * root.k; width: parent.width - 78px * root.k - 100px * root.k; text: "Midnight City"; color: Theme.text; font-size: root.fs(15px); font-weight: 600; overflow: elide; }
+                    Text { x: 78px * root.k; y: 36px * root.k; text: "M83"; color: Theme.dim; font-size: root.fs(12px); }
+                    MiniBtn { x: parent.width - 96px * root.k; y: 18px * root.k; d: 22px * root.k; path: "M6 5h2v14H6zM20 5v14L9 12z"; }
+                    MiniBtn { x: parent.width - 66px * root.k; y: 16px * root.k; d: 26px * root.k; fill: Theme.pink; ink: #2a0012; path: "M6 4h4v16H6zM14 4h4v16h-4z"; }
+                    MiniBtn { x: parent.width - 32px * root.k; y: 18px * root.k; d: 22px * root.k; path: "M16 5h2v14h-2zM4 5v14l11-7z"; }
+                    Rectangle {
+                        x: 14px * root.k; y: parent.height - 16px * root.k; width: parent.width - 28px * root.k; height: 3px; border-radius: 1.5px; background: Theme.text.with-alpha(Tokens.a-fill);
+                        Rectangle { x: 0; y: 0; height: parent.height; width: parent.width * root.prog; border-radius: 1.5px; background: Theme.pink; animate width { duration: 100ms; } }
+                    }
+                }
+            }
+
+            // Music page
+            Rectangle {
+                y: 44px * root.k; width: root.pw; height: root.ph;
+                opacity: root.tab == 1 ? 1 : 0; visible: self.opacity > 0.01;
+                animate opacity { duration: Motion.base; }
+                Rectangle {
+                    x: root.pad; y: 16px; width: 84px; height: 84px; border-radius: Tokens.r-sm; background: Theme.pink.with-alpha(0.22);
+                    Path {
+                        width: 34px; height: 34px; x: 25px; y: 25px; viewbox-width: 24; viewbox-height: 24;
+                        commands: "M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z";
+                        stroke: Theme.pink; stroke-width: 1.5px; fill: transparent;
+                    }
+                }
+                Text { x: root.pad + 98px; y: 18px; text: "Midnight City"; color: Theme.text; font-size: 15px; font-weight: 600; }
+                Text { x: root.pad + 98px; y: 38px; text: "M83"; color: Theme.dim; font-size: Tokens.fs-micro; }
+                Rectangle {
+                    x: root.pad + 98px; y: 64px; width: 190px; height: 4px; border-radius: 2px; background: Theme.text.with-alpha(Tokens.a-fill);
+                    Rectangle { x: 0; y: 0; height: parent.height; width: parent.width * root.prog; border-radius: 2px; background: Theme.pink; animate width { duration: 100ms; } }
+                }
+                MiniBtn { x: root.pad + 98px; y: 78px; d: 24px; path: "M6 5h2v14H6zM20 5v14L9 12z"; }
+                MiniBtn { x: root.pad + 128px; y: 76px; d: 28px; fill: Theme.pink; ink: #2a0012; path: "M6 4h4v16H6zM14 4h4v16h-4z"; }
+                MiniBtn { x: root.pad + 162px; y: 78px; d: 24px; path: "M16 5h2v14h-2zM4 5v14l11-7z"; }
+            }
+
+            // Timer page
+            Rectangle {
+                y: 44px * root.k; width: root.pw; height: root.ph;
+                opacity: root.tab == 2 ? 1 : 0; visible: self.opacity > 0.01;
+                animate opacity { duration: Motion.base; }
+                Text { x: root.pad; y: 12px; text: (root.secs >= 1500 ? "25" : "24") + ":" + (mod(root.secs, 60) < 10 ? "0" : "") + mod(root.secs, 60);
+                    color: Theme.text; font-size: 54px; font-weight: 300; font-family: Theme.font-light; }
+                Text { x: root.pad + 2px; y: 78px; text: @tr("Focus"); color: Theme.green; font-size: Tokens.fs-micro; font-weight: 600; }
+                Rectangle {
+                    x: root.pad + 2px; y: 100px; width: 150px; height: 3px; border-radius: 1.5px; background: Theme.text.with-alpha(Tokens.a-fill);
+                    Rectangle { x: 0; y: 0; height: parent.height; width: parent.width * min(1.0, max(0, root.p - 33) * 0.04 + 0.02); border-radius: 1.5px; background: Theme.green; animate width { duration: 100ms; } }
+                }
+                Rectangle {
+                    x: root.pad + 190px; y: 22px; width: 74px; height: 26px; border-radius: 3px; background: Theme.accent;
+                    Text { text: @tr("Pause"); font-size: Tokens.fs-micro; font-weight: 600; color: Theme.on-accent; horizontal-alignment: center; vertical-alignment: center; }
+                }
+                Rectangle {
+                    x: root.pad + 190px; y: 54px; width: 74px; height: 26px; border-radius: 3px; background: Theme.text.with-alpha(Tokens.a-fill);
+                    Text { text: "25 / 5"; font-size: Tokens.fs-micro; color: Theme.text; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+        }
+
+        // Cursor with click ripple
+        cur := Rectangle {
+            width: 1px; height: 1px;
+            property <length> tx: root.aim == 3 ? root.iw - 40px : root.tab0 + root.aim * (root.tabw + 6px) + root.tabw / 2 - 2px;
+            property <length> ty: root.aim == 3 ? root.ih - 30px : 7px;
+            x: root.p < 14 ? root.iw - 24px : self.tx;
+            y: root.p < 14 ? root.ih - 24px : self.ty;
+            opacity: root.p >= 13 && root.p < 54 && root.open ? 1 : 0;
+            animate x, y { duration: Theme.reduced-motion ? 0ms : 520ms; easing: cubic-bezier(0.77, 0, 0.175, 1); }
+            animate opacity { duration: Motion.base; }
+            Rectangle {
+                x: -9px; y: -9px; width: 18px; height: 18px; border-radius: 9px; background: Theme.accent;
+                opacity: root.stage == 1 ? 0.55 : 0;
+                transform-scale: root.stage == 1 ? 0.3 : 1.8;
+                animate opacity { duration: root.stage == 1 ? 50ms : 380ms; }
+                animate transform-scale { duration: root.stage == 1 ? 50ms : 380ms; easing: Tokens.ease; }
+            }
+            Path {
+                width: 11px; height: 16px; viewbox-width: 12; viewbox-height: 18;
+                commands: "M0 0 L0 14 L3.5 10.8 L6 17 L8.4 16 L5.9 9.9 L10.8 9.9 Z";
+                fill: Theme.text; stroke: Theme.island-bg; stroke-width: 0.8px;
+                transform-scale: root.stage == 1 ? 0.85 : 1.0;
+                animate transform-scale { duration: 80ms; }
+            }
+        }
+    }
+}
+
+export component OnboardingPage inherits Rectangle {
+    property <int> step: OnboardState.step;
+    property <int> phase: 0;
+    property <[color]> accents: [#4cc2ff, #7ee0a6, #ffb454, #ff7aa8, #a99bff];
+    property <int> radius-live: Appearance.radius;
+
+    // Hero demo clock: ticks 0..59 play once (open, then the click tour), then 12..59 loops.
+    property <int> cycle: root.phase < 60 ? root.phase : 12 + mod(root.phase - 12, 48);
+
+    init => {
+        OnboardState.step = 0;
+        OnboardState.dir = 1;
+        if (Theme.reduced-motion) { root.phase = 13; }
+    }
+
+    // Extra page width beyond 700px (Settings > Appearance > Width); step content takes a share of it.
+    property <length> ex: max(0px, root.width - 700px);
+
+    function finish() {
+        Settings.onboarded = true;
+        Settings.changed();
+        OnboardState.step = 0;
+        Nav.navigate(0);
+        Nav.request-close();
+    }
+    function go(d: int) {
+        OnboardState.dir = d;
+        OnboardState.step = root.step + d;
+        if (root.step == 0 && !Theme.reduced-motion) { root.phase = 0; }
+    }
+
+    Timer {
+        interval: 100ms;
+        running: root.step == 0 && Nav.open && Nav.page == 8 && !Theme.reduced-motion;
+        triggered => { root.phase += 1; }
+    }
+
+    // Skip
+    Rectangle {
+        x: parent.width - self.width - 40px; y: 8px; width: st.preferred-width + 24px; height: 32px;
+        visible: root.step < 5;
+        accessible-role: button; accessible-label: @tr("Skip");
+        st := Text { text: @tr("Skip"); font-size: Tokens.fs-label; color: skip-ta.has-hover ? Theme.text : Theme.faint; horizontal-alignment: center; vertical-alignment: center;
+            animate color { duration: Motion.fast; } }
+        skip-ta := TouchArea { mouse-cursor: pointer; clicked => { root.finish(); } }
+    }
+
+    // Step body
+    Rectangle {
+        x: 48px; y: 40px; width: parent.width - 96px; height: 300px;
+
+        if root.step == 0 : Rectangle {
+            Words { y: 0; size: 34px; delay: 100ms; words: [@tr("Welcome")]; }
+            Words { y: 44px; size: 34px; delay: 240ms; words: [@tr("to"), "Notch"]; }
+            Rise { x: 0px; delay: 380ms; y: 104px; height: 112px;
+                Sub { text: @tr("A tiny island at the top of your screen. Hover over it and it opens into your clock, music, timers, reminders and more."); width: 184px + root.ex / 4; } }
+            Rise { x: 0px; delay: 480ms; y: 224px; height: 40px;
+                Sub { text: @tr("Let's set it up in under a minute."); color: Theme.faint; width: 184px + root.ex / 4; } }
+            Rise { delay: 200ms; x: parent.width - self.width; y: 0; width: 392px + root.ex / 2; height: 208px * self.width / 392px;
+                Hero {
+                    p: root.cycle; t: root.phase;
+                    TouchArea { mouse-cursor: pointer; clicked => { if (!Theme.reduced-motion) { root.phase = 0; } } }
+                }
+            }
+        }
+
+        if root.step == 1 : Rectangle {
+            Words { size: 40px; words: [@tr("Choose"), @tr("your"), @tr("language")]; }
+            Rise { x: 0px; delay: 200ms; y: 58px; height: 24px; Sub { text: @tr("You can change this later in Settings."); } }
+            for lang[i] in ["English", "Português"] : Rise {
+                delay: 280ms + i * 90ms; x: i * (248px + root.ex / 2); y: 112px; width: 240px + root.ex / 2; height: 112px;
+                MTile {
+                    label: lang; label-size: 26px; sub: i == 0 ? "EN" : "PT"; on: Settings.language == i;
+                    clicked => { Settings.language = i; Settings.changed(); }
+                }
+            }
+        }
+
+        if root.step == 2 : Rectangle {
+            Words { size: 36px; words: [@tr("Your"), @tr("style")]; }
+            // Controls (left)
+            Rise { x: 0px; delay: 160ms; y: 56px; width: 340px + root.ex / 2; height: 100px;
+                FieldLabel { y: 0; text: @tr("Theme"); }
+                for t[i] in [
+                    { n: 0, l: @tr("Dark"), bg: #000000, ink: #ffffff, ac: #4cc2ff },
+                    { n: 1, l: @tr("Light"), bg: #f6f6f8, ink: #14151a, ac: #4cc2ff },
+                    { n: 3, l: @tr("Midnight"), bg: #0b1230, ink: #e8ecff, ac: #7aa2ff },
+                    { n: 4, l: @tr("Graphite"), bg: #26282c, ink: #f0f0f2, ac: #b8c0d0 },
+                    { n: 5, l: @tr("Sakura"), bg: #fbe3ec, ink: #3a1a28, ac: #e0517f },
+                    { n: 6, l: @tr("Terminal"), bg: #030d06, ink: #8affa8, ac: #33ff77 }
+                ] : ThemeCard {
+                    x: mod(i, 3) * (parent.width - 16px) / 3 + mod(i, 3) * 8px; y: 24px + floor(i / 3) * 44px; width: (parent.width - 16px) / 3; height: 36px;
+                    label: t.l; bg: t.bg; ink: t.ink; acc: t.ac; on: Appearance.theme == t.n;
+                    clicked => { Appearance.theme = t.n; Settings.changed(); }
+                }
+            }
+            Rise { x: 0px; delay: 230ms; y: 164px; width: 340px + root.ex / 2; height: 56px;
+                FieldLabel { y: 0; text: @tr("Accent"); }
+                for c[i] in root.accents : Swatch {
+                    x: i * 40px; y: 24px; c: c; label: "Accent " + (i + 1);
+                    on: Appearance.accent-hex == "" && Settings.accent-index == i;
+                    clicked => { Appearance.accent-hex = ""; Settings.accent-index = i; Settings.changed(); }
+                }
+                HexField {
+                    x: parent.width - 132px; y: 24px; width: 132px; height: 32px; label: @tr("Custom accent (hex)");
+                    text: Appearance.accent-hex;
+                    edited(s) => { Appearance.accent-hex = s; Settings.changed(); }
+                    focus-changed(f) => { Appearance.focus-input(f); }
+                }
+            }
+            Rise { x: 0px; delay: 300ms; y: 232px; width: 340px + root.ex / 2; height: 40px;
+                rad := LabeledSlider { min: 0; max: 48; changed shown => { root.radius-live = self.shown; } value: Appearance.radius; suffix: " px"; label: @tr("Corner radius");
+                    committed(v) => { Appearance.radius = v; Settings.changed(); } }
+            }
+            // Live preview + display mode (right)
+            Rise { delay: 240ms; x: 372px + root.ex / 2; y: 56px; width: 232px + root.ex / 2; height: 120px;
+                MiniIsland { radius: root.radius-live * 1px; }
+            }
+            Rise { delay: 320ms; x: 372px + root.ex / 2; y: 180px; width: 232px + root.ex / 2; height: 16px;
+                Text { text: @tr("Live preview"); font-size: Tokens.fs-caption; color: Theme.faint; vertical-alignment: center; }
+            }
+            Rise { x: 372px + root.ex / 2; delay: 370ms; y: 208px; width: 232px + root.ex / 2; height: 64px;
+                FieldLabel { y: 0; text: @tr("Display"); }
+                Segmented { y: 24px; options: [@tr("Edge"), @tr("Notch"), @tr("Island")]; current: Appearance.mode;
+                    picked(i) => { Appearance.mode = i; Settings.changed(); } }
+            }
+        }
+
+        if root.step == 3 : Rectangle {
+            Words { size: 40px; words: [@tr("Behavior")]; }
+            Rise { x: 0px; delay: 160ms; y: 72px; width: 280px + root.ex / 2; height: 40px;
+                Text { x: 0px; width: parent.width - 54px; text: @tr("Open on hover"); font-size: 15px; color: Theme.text; vertical-alignment: center; }
+                Switch { x: parent.width - 44px; y: 8px; label: @tr("Open on hover"); checked: Settings.open-on-hover;
+                    toggled(c) => { Settings.open-on-hover = c; Settings.changed(); } }
+            }
+            Rise { x: 0px; delay: 230ms; y: 120px; width: 280px + root.ex / 2; height: 40px;
+                Text { x: 0px; width: parent.width - 54px; text: @tr("Launch at startup"); font-size: 15px; color: Theme.text; vertical-alignment: center; }
+                Switch { x: parent.width - 44px; y: 8px; label: @tr("Launch at startup"); checked: Settings.launch-at-startup;
+                    toggled(c) => { Settings.launch-at-startup = c; Settings.changed(); } }
+            }
+            Rise { delay: 300ms; x: 340px + root.ex / 2; y: 68px; width: 264px + root.ex / 2; height: 60px;
+                FieldLabel { y: 0; text: @tr("Hover delay"); }
+                Segmented { y: 26px; options: [@tr("Instant"), @tr("Short"), @tr("Long")]; current: Settings.hover-delay;
+                    picked(i) => { Settings.hover-delay = i; Settings.changed(); } }
+            }
+            Rise { delay: 370ms; x: 340px + root.ex / 2; y: 144px; width: 264px + root.ex / 2; height: 60px;
+                FieldLabel { y: 0; text: @tr("Close after"); }
+                Segmented { y: 26px; options: ["0.5 s", "2 s", @tr("Never")]; current: Settings.close-after;
+                    picked(i) => { Settings.close-after = i; Settings.changed(); } }
+            }
+        }
+
+        if root.step == 4 : Rectangle {
+            Words { size: 40px; words: [@tr("Pick"), @tr("the"), @tr("pages")]; }
+            for pg[i] in [
+                { l: @tr("Home"), n: 0 }, { l: @tr("Music"), n: 1 }, { l: @tr("Timer"), n: 2 }, { l: @tr("Reminders"), n: 3 },
+                { l: @tr("Clipboard"), n: 4 }, { l: @tr("Agenda"), n: 5 }, { l: @tr("Controls"), n: 6 }
+            ] : Rise {
+                delay: 160ms + i * 60ms; x: mod(i, 4) * (152px + root.ex / 4); y: 80px + floor(i / 4) * 52px; width: 144px + root.ex / 4; height: 44px;
+                ToggleChip {
+                    label: pg.l;
+                    on: pg.n == 0 ? Nav.show-home : (pg.n == 1 ? Nav.show-music : (pg.n == 2 ? Nav.show-timer : (pg.n == 3 ? Nav.show-reminders : (pg.n == 4 ? Nav.show-shelf : (pg.n == 5 ? Nav.show-agenda : Nav.show-controls)))));
+                    clicked => {
+                        if (pg.n == 0) { Nav.show-home = !Nav.show-home; }
+                        else if (pg.n == 1) { Nav.show-music = !Nav.show-music; }
+                        else if (pg.n == 2) { Nav.show-timer = !Nav.show-timer; }
+                        else if (pg.n == 3) { Nav.show-reminders = !Nav.show-reminders; }
+                        else if (pg.n == 4) { Nav.show-shelf = !Nav.show-shelf; }
+                        else if (pg.n == 5) { Nav.show-agenda = !Nav.show-agenda; }
+                        else { Nav.show-controls = !Nav.show-controls; }
+                        Settings.changed();
+                    }
+                }
+            }
+        }
+
+        if root.step == 5 : Rectangle {
+            Words { size: 56px; words: [@tr("You're"), @tr("set")]; }
+            Rise { x: 0px; delay: 260ms; y: 92px; height: 24px; Sub { text: @tr("Open or close Notch any time with"); } }
+            Rise { x: 0px; delay: 340ms; y: 128px; height: 36px;
+                HorizontalLayout {
+                    spacing: Tokens.s2; alignment: start;
+                    Cap { label: "Win"; }
+                    Text { text: "+"; color: Theme.faint; vertical-alignment: center; }
+                    Cap { label: "Alt"; }
+                    Text { text: "+"; color: Theme.faint; vertical-alignment: center; }
+                    Cap { label: "N"; }
+                }
+            }
+            Rise { x: 0px; delay: 440ms; y: 184px; height: 44px;
+                Sub { text: @tr("Right-click the tray icon for Settings, Pause, or to replay this tour."); width: min(parent.width, 520px); } }
+        }
+    }
+
+    // Footer: Back, counter, Next
+    Button {
+        x: 48px; y: parent.height - 64px;
+        label: @tr("Back");
+        visible: root.step > 0;
+        clicked => { root.go(-1); }
+    }
+    Text {
+        x: (parent.width - self.width) / 2; y: parent.height - 64px; height: 34px; width: 80px;
+        text: (root.step + 1) + " / " + OnboardState.steps; font-size: Tokens.fs-caption; color: Theme.faint;
+        horizontal-alignment: center; vertical-alignment: center;
+    }
+    Button {
+        x: parent.width - self.width - 48px; y: parent.height - 64px;
+        primary: true;
+        label: root.step == 0 ? @tr("Get started") : (root.step == 5 ? @tr("Done") : @tr("Next"));
+        clicked => {
+            if (root.step == 5) { root.finish(); } else { root.go(1); }
+        }
+    }
+    // Metro progress bar along the bottom edge
+    Rectangle { y: parent.height - 3px; height: 3px; background: Theme.text.with-alpha(Tokens.a-fill); }
+    Rectangle {
+        y: parent.height - 3px; height: 3px; background: Theme.accent;
+        x: 0px; width: parent.width * (root.step + 1) / OnboardState.steps;
+        animate width { duration: Motion.slower; easing: Tokens.ease; }
+    }
+}

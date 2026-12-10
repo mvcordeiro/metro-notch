@@ -1,0 +1,260 @@
+import { Tokens } from "globals.slint";
+import { Theme } from "globals.slint";
+import { Appearance } from "theme.slint";
+
+// Shared controls. Flat, Metro-style: no gradients or glows, 8px rhythm, press scale 0.96.
+// Motion is fully gated by Theme.reduced-motion / Appearance.anim == 3 (None), and nothing here animates at rest.
+
+export global Motion {
+    out property <bool> off: Theme.reduced-motion || Appearance.anim == 3;
+    out property <duration> fast: self.off ? 0ms : 120ms;   // press, hover
+    out property <duration> base: self.off ? 0ms : 180ms;   // toggles, state changes
+    out property <duration> slow: self.off ? 0ms : 260ms;   // layout / reveal
+    out property <duration> slower: self.off ? 0ms : 400ms; // bars, progress
+    out property <duration> enter: Theme.reduced-motion ? 120ms : (Appearance.anim == 3 ? 0ms : 260ms);
+}
+
+// Entrance wrapper: fades and slides in from the right (turnstile-like) after index * 70ms.
+// Plays once when the page is created, a one-shot timer, so nothing runs at rest.
+export component Enter inherits Rectangle {
+    in property <int> index: 0;
+    in property <length> dist: 20px;
+    property <bool> entered: Motion.enter == 0ms;
+    opacity: root.entered ? 1 : 0;
+    animate opacity { duration: Motion.enter; easing: Tokens.ease; }
+    vis := Rectangle {
+        x: root.entered || Theme.reduced-motion ? 0px : root.dist;
+        width: parent.width; height: parent.height;
+        animate x { duration: Motion.enter; easing: Tokens.ease; }
+        @children
+    }
+    Timer {
+        interval: 16ms + root.index * 70ms;
+        running: !root.entered;
+        triggered => { root.entered = true; }
+    }
+}
+
+export component Press inherits Rectangle {
+    // Press feedback wrapper: scales to 0.96 while pressed.
+    in property <bool> enabled: true;
+    callback clicked();
+    transform-scale: ta.pressed && root.enabled ? Tokens.press-scale : 1.0;
+    animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    @children
+}
+
+export component Switch inherits Rectangle {
+    in-out property <bool> checked;
+    in property <string> label;
+    callback toggled(bool);
+    height: 24px; width: 44px;
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checked: root.checked;
+    border-radius: Tokens.r-xl;
+    background: root.checked ? Theme.accent : transparent;
+    border-width: root.checked ? 0px : 2px;
+    border-color: Theme.text.with-alpha(ta.has-hover ? 0.8 : 0.6);
+    animate background { duration: Motion.base; }
+    animate border-color { duration: Motion.base; }
+    knob := Rectangle {
+        y: (parent.height - self.height) / 2;
+        width: ta.pressed ? 16px : 12px; height: 12px; border-radius: Tokens.r-md;
+        x: root.checked ? parent.width - self.width - 6px : 6px;
+        background: root.checked ? Theme.on-accent : Theme.text.with-alpha(0.85);
+        animate x { duration: Motion.base; easing: Tokens.ease; }
+        animate width { duration: Motion.fast; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.checked = !root.checked; root.toggled(root.checked); }
+    }
+}
+
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in-out property <int> current;
+    callback picked(int);
+    height: 32px;
+    border-radius: Tokens.r-lg;
+    background: Theme.text.with-alpha(Tokens.a-wash);
+    property <length> seg: (self.width - 4px) / max(1, root.options.length);
+    // sliding indicator (inner radius = outer 8 - padding 2)
+    Rectangle {
+        x: 2px + root.current * root.seg; y: 2px; width: root.seg; height: parent.height - 4px;
+        border-radius: Tokens.r-md; background: Theme.accent;
+        animate x { duration: Motion.base; easing: Tokens.ease; }
+    }
+    for opt[i] in root.options : Rectangle {
+        x: 2px + i * root.seg; y: 2px; width: root.seg; height: parent.height - 4px;
+        border-radius: Tokens.r-md;
+        background: ta.has-hover && i != root.current ? Theme.text.with-alpha(Tokens.a-wash) : transparent;
+        accessible-role: button;
+        accessible-label: opt;
+        accessible-checkable: true;
+        accessible-checked: i == root.current;
+        animate background { duration: Motion.fast; }
+        Text {
+            text: opt; font-size: root.options.length > 3 ? 11px : 12px; font-weight: i == root.current ? 600 : 400;
+            color: i == root.current ? Theme.on-accent : Theme.text.with-alpha(0.85);
+            horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+            animate color { duration: Motion.base; }
+        }
+        ta := TouchArea { mouse-cursor: pointer; clicked => { root.current = i; root.picked(i); } }
+    }
+}
+
+// Horizontal slider: thin flat track, accent fill, thumb that grows while dragged. value is 0..1.
+// `value` is one-way (so bindings survive); while dragging the slider shows the pointer position.
+export component Slider inherits Rectangle {
+    in property <float> value;
+    in property <string> label;
+    in property <brush> tint: Theme.accent;
+    callback moved(float);     // continuously while dragging, and on click
+    callback released(float);  // once, when the pointer is lifted
+    out property <bool> pressed: ta.pressed;
+    height: Tokens.s6;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: Math.round(root.v * 100) + "%";
+    accessible-action-increment => { root.moved(min(1, root.value + 0.05)); root.released(min(1, root.value + 0.05)); }
+    accessible-action-decrement => { root.moved(max(0, root.value - 0.05)); root.released(max(0, root.value - 0.05)); }
+    property <float> drag: 0;
+    property <float> v: ta.pressed ? root.drag : clamp(root.value, 0, 1);
+    Rectangle {
+        x: 0px; width: parent.width; y: (parent.height - self.height) / 2; height: 4px; border-radius: 2px;
+        background: Theme.text.with-alpha(Tokens.a-strong);
+        Rectangle { x: 0px; y: 0px; width: parent.width * root.v; height: parent.height; border-radius: 2px; background: root.tint; }
+    }
+    Rectangle {
+        property <length> d: ta.pressed ? 16px : (ta.has-hover ? 14px : 12px);
+        width: self.d; height: self.d; border-radius: self.d / 2;
+        x: (parent.width - self.d) * root.v; y: (parent.height - self.d) / 2;
+        background: root.tint;
+        animate width, height { duration: Motion.fast; easing: Tokens.ease; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                root.drag = clamp(self.mouse-x / self.width, 0, 1);
+                root.moved(root.drag);
+            } else if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) {
+                root.drag = clamp(self.mouse-x / self.width, 0, 1);
+                root.released(root.drag);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.drag = clamp(self.mouse-x / self.width, 0, 1);
+                root.moved(root.drag);
+            }
+        }
+    }
+}
+
+// Small pill used for presets and options.
+export component Chip inherits Rectangle {
+    in property <string> label;
+    in property <bool> on;
+    in property <length> pad: 12px;
+    callback clicked();
+    callback secondary();      // right click
+    height: 28px; width: t.preferred-width + 2 * root.pad;
+    border-radius: 14px;
+    background: root.on ? Theme.accent : (ta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-fill));
+    transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
+    accessible-role: button;
+    accessible-label: root.label;
+    animate background { duration: Motion.fast; }
+    animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
+    t := Text {
+        text: root.label; font-size: Tokens.fs-caption;
+        color: root.on ? Theme.on-accent : Theme.text.with-alpha(0.85);
+        horizontal-alignment: center; vertical-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.up) {
+                if (e.button == PointerEventButton.right) { root.secondary(); }
+                else if (e.button == PointerEventButton.left) { root.clicked(); }
+            }
+        }
+    }
+}
+
+// Segoe Fluent Icons glyph (one icon family everywhere; colour via `color`).
+export component IconGlyph inherits Text {
+    font-family: "Segoe Fluent Icons";
+    horizontal-alignment: center; vertical-alignment: center;
+}
+
+// The one text button. primary = accent fill, danger = pink wash; optional leading glyph.
+export component Button inherits Rectangle {
+    in property <string> label;
+    in property <string> glyph;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    in property <length> pad: root.glyph != "" ? Tokens.s3 : Tokens.s4;
+    callback clicked();
+    property <length> gw: root.glyph != "" ? 26px : 0px;
+    height: Tokens.hit-md; width: max(72px, t.preferred-width + root.gw + 2 * root.pad);
+    border-radius: Tokens.r-md;
+    background: root.primary ? (ta.has-hover && root.enabled ? Theme.accent.brighter(0.15) : Theme.accent)
+        : (root.danger ? Theme.pink.with-alpha(ta.has-hover && root.enabled ? 0.32 : Tokens.a-strong)
+        : Theme.text.with-alpha(ta.has-hover && root.enabled ? Tokens.a-strong : Tokens.a-fill));
+    opacity: root.enabled ? 1 : Tokens.a-disabled;
+    transform-scale: ta.pressed && root.enabled ? Tokens.press-scale : 1.0;
+    accessible-role: button; accessible-label: root.label;
+    animate background { duration: Motion.fast; }
+    animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
+    property <color> ink: root.primary ? Theme.on-accent : (root.danger ? Theme.pink : Theme.text);
+    if root.glyph != "" : IconGlyph { x: (parent.width - t.preferred-width - root.gw) / 2; width: 22px; height: parent.height; text: root.glyph; font-size: Tokens.fs-body; color: root.ink; }
+    t := Text {
+        x: (parent.width - self.preferred-width + root.gw) / 2; width: self.preferred-width; height: parent.height;
+        text: root.label; font-size: Tokens.fs-label; font-weight: root.primary || root.glyph != "" ? 600 : 400;
+        color: root.ink; vertical-alignment: center;
+    }
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// The one icon button: square (radius md) or `round`. Content is either `path` (24x24, filled or stroked),
+// `glyph`, or @children. quiet = `fill: transparent`.
+export component IconButton inherits Rectangle {
+    in property <string> label;
+    in property <length> size: 30px;
+    in property <brush> fill: Theme.text.with-alpha(Tokens.a-fill);
+    in property <brush> hover-fill: root.fill.brighter(0.2);
+    in property <brush> ink: Theme.text;
+    in property <bool> circle: false;
+    in property <string> path;
+    in property <bool> stroke-icon: false;
+    in property <string> glyph;
+    in property <bool> enabled: true;
+    callback clicked();
+    width: root.size; height: root.size;
+    border-radius: root.circle ? root.size / 2 : Tokens.r-md;
+    background: ta.has-hover && root.enabled ? root.hover-fill : root.fill;
+    transform-scale: ta.pressed && root.enabled ? Tokens.press-scale : 1.0;
+    accessible-role: button;
+    accessible-label: root.label;
+    animate background { duration: Motion.fast; }
+    animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
+    if root.path != "" : Path {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: root.size * 0.5; height: root.size * 0.5; viewbox-width: 24; viewbox-height: 24; commands: root.path;
+        fill: root.stroke-icon ? transparent : root.ink; stroke: root.stroke-icon ? root.ink : transparent; stroke-width: 2px;
+        stroke-line-cap: round; stroke-line-join: round;
+    }
+    if root.glyph != "" : IconGlyph { text: root.glyph; font-size: root.size * 0.5; color: root.ink; width: 100%; height: 100%; }
+    @children
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}

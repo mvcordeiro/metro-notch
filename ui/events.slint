@@ -1,0 +1,60 @@
+import { Tokens } from "globals.slint";
+import { Motion } from "widgets.slint";
+// System-event pills (Bluetooth, Wi-Fi, USB) shown from the closed notch. Driven by src/events.rs.
+import { Theme, Nav } from "globals.slint";
+import { Appearance } from "theme.slint";
+
+export global EventPill {
+    in-out property <bool> show: false;
+    in-out property <int> icon: 0;     // 0 headphones, 1 speaker, 2 mouse, 3 keyboard, 4 bluetooth, 5 wifi, 6 drive
+    in-out property <bool> off: false; // struck-through icon (disconnected / removed)
+    in-out property <string> title;
+    in-out property <string> status;
+    in-out property <length> pill-w: 260px;
+    // Settings > Extras "Test" buttons: 0 bluetooth, 1 wi-fi, 2 usb.
+    callback test(int);
+}
+
+component EventIcon inherits Rectangle {
+    in property <int> icon;
+    in property <bool> off;
+    width: 20px; height: 20px;
+    property <string> d: icon == 0 ? "M4 15v-3a8 8 0 0116 0v3M4 14h3v6H4zM17 14h3v6h-3z"
+        : icon == 1 ? "M7 3h10v18H7zM12 15a2.5 2.5 0 100 .01M12 7.5v.01"
+        : icon == 2 ? "M12 3a5 5 0 015 5v8a5 5 0 01-10 0V8a5 5 0 015-5zM12 3v6"
+        : icon == 3 ? "M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"
+        : icon == 4 ? "M7 7l10 10-5 4V3l5 4L7 17"
+        : icon == 5 ? "M2 9a15 15 0 0120 0M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0M12 19.5v.01"
+        : "M3 14h18v6H3zM3 14l3-9h12l3 9M17 17v.01";
+    Path {
+        width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24; commands: root.d;
+        stroke: root.off ? Theme.text.with-alpha(0.55) : Theme.text; stroke-width: 2px; fill: transparent;
+        stroke-line-cap: round; stroke-line-join: round;
+    }
+    if root.off : Path {
+        width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24; commands: "M4 4l16 16";
+        stroke: Theme.pink; stroke-width: 2px; fill: transparent; stroke-line-cap: round;
+    }
+}
+
+// Placed in ActivityOverlay. Hidden while a volume/charging pill (`busy`) or the open island owns the surface.
+export component EventPillView inherits Rectangle {
+    in property <bool> busy;
+    property <bool> on: EventPill.show && !Nav.open && !root.busy;
+    width: root.on ? EventPill.pill-w : Nav.target-w;
+    height: root.on ? 34px : Nav.target-h;
+    background: Theme.island-bg;
+    border-bottom-left-radius: root.on ? 17px : 4px; border-bottom-right-radius: self.border-bottom-left-radius;
+    border-top-left-radius: Appearance.mode == 2 ? self.border-bottom-left-radius : 0px; border-top-right-radius: self.border-top-left-radius;
+    opacity: root.on ? 1 : 0; visible: self.opacity > 0.01;
+    clip: true;
+    animate width, height, border-bottom-left-radius { duration: Motion.slower; easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
+    animate opacity { duration: Theme.reduced-motion ? 0ms : (root.on ? 90ms : 220ms); }
+    accessible-role: text; accessible-label: EventPill.title + " " + EventPill.status;
+    HorizontalLayout {
+        padding-left: 14px; padding-right: 14px; spacing: 9px; alignment: start;
+        EventIcon { icon: EventPill.icon; off: EventPill.off; y: 7px; }
+        Text { text: EventPill.title; color: Theme.text; font-size: Tokens.fs-body; font-weight: 600; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        Text { text: EventPill.status; color: EventPill.off ? Theme.faint : Theme.green; font-size: Tokens.fs-label; vertical-alignment: center; overflow: elide; horizontal-stretch: 0; }
+    }
+}

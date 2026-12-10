@@ -1,0 +1,6 @@
+/target
+/target-*
+/.claude
+/.wt
+*.log
+/scratch

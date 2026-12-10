@@ -1,0 +1,222 @@
+import { Tokens } from "globals.slint";
+import { Theme, Settings } from "globals.slint";
+import { Appearance } from "theme.slint";
+import { Segmented } from "widgets.slint";
+import { Prefs } from "prefs.slint";
+import { FlarePair } from "flare.slint";
+import { LabeledSlider, ThemeCard, HexField, TextLink, SectionTitle, FieldLabel } from "widgets2.slint";
+
+// Scaled-down live preview of the island reflecting theme, mode, radius, width, accent and font.
+component Preview inherits Rectangle {
+    property <float> k: 0.3;
+    property <length> iw: 700px * (Appearance.width-scale / 100.0) * root.k;
+    property <length> ih: 44px;
+    property <length> r: Appearance.mode == 2 ? min(root.ih / 2, max(Theme.corner * root.k * 1.6, 12px)) : Theme.corner * root.k * 1.6;
+    background: #4a505c; border-radius: Tokens.r-lg; clip: true;
+    // desktop-ish backdrop hint
+    Rectangle { y: parent.height - 14px; height: 14px; background: #00000030; }
+    isl := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: Appearance.mode == 2 ? 5px : 0px;
+        width: root.iw; height: Appearance.mode == 3 ? 0px : root.ih;
+        background: Theme.island-bg;
+        border-bottom-left-radius: root.r; border-bottom-right-radius: root.r;
+        border-top-left-radius: Appearance.mode == 2 ? root.r : 0px; border-top-right-radius: self.border-top-left-radius;
+        clip: true;
+        HorizontalLayout {
+            x: 10px; y: 4px; height: 14px; spacing: 9px; alignment: start;
+            for n[i] in ["Home", "Music", "Timer", "Settings"] : Text {
+                text: n; font-size: 8px; vertical-alignment: center;
+                color: i == 3 ? Theme.accent : Theme.faint; font-weight: i == 3 ? 700 : 400;
+            }
+        }
+        Rectangle { x: 10px; y: 22px; width: parent.width * 0.4; height: 5px; border-radius: 2px; background: Theme.tile; }
+        Rectangle { x: 10px; y: 31px; width: parent.width * 0.25; height: 5px; border-radius: 2px; background: Theme.accent; }
+        Text { x: parent.width - 62px; y: 22px; text: "12:34"; font-size: Tokens.fs-caption; color: Theme.text; }
+    }
+    if Appearance.mode == 0 : Rectangle { x: (parent.width - 38px) / 2; width: 38px; height: 2px; background: Theme.text.with-alpha(0.6); }
+    FlarePair { bx: isl.x; bw: isl.width; by: isl.y; r: 6px; }
+    if Appearance.mode == 3 : Text { text: @tr("Hidden until you hover the top edge"); color: #ffffffb0; font-size: Tokens.fs-micro; horizontal-alignment: center; vertical-alignment: center; }
+}
+
+// Mini preview tile showing how a stat (CPU, battery, music progress...) is drawn in one bar style.
+component StatStyleCard inherits Rectangle {
+    in property <int> kind;
+    in property <string> label;
+    in property <bool> on;
+    callback clicked();
+    height: 64px; border-radius: Tokens.r-md;
+    background: Theme.text.with-alpha(Tokens.a-wash);
+    border-width: root.on ? 2px : 1px; border-color: root.on ? Theme.accent : Theme.text.with-alpha(Tokens.a-strong);
+    transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
+    animate transform-scale { duration: 120ms; easing: Tokens.ease; }
+    accessible-role: button; accessible-label: root.label; accessible-checkable: true; accessible-checked: root.on;
+    // sample tile at 62 %
+    if root.kind == 1 : Rectangle {
+        x: 6px; y: 6px + (parent.height - 12px) * 0.38; width: parent.width - 12px; height: (parent.height - 12px) * 0.62 - 0px;
+        background: Theme.accent.with-alpha(0.32); border-radius: 3px;
+    }
+    Text { x: 12px; y: 9px; text: "62%"; font-size: Tokens.fs-lead; font-weight: 300; color: Theme.text; }
+    Text { x: 12px; y: 30px; text: root.label; font-size: Tokens.fs-micro; color: root.on ? Theme.accent : Theme.dim; }
+    if root.kind == 0 : Rectangle {
+        x: 12px; y: parent.height - 12px; width: parent.width - 24px; height: 3px; background: Theme.text.with-alpha(Tokens.a-strong);
+        Rectangle { x: 0px; y: 0px; width: parent.width * 0.62; height: 3px; background: Theme.accent; }
+    }
+    if root.kind == 2 : HorizontalLayout {
+        x: 12px; y: parent.height - 14px; width: parent.width - 24px; height: 5px; spacing: 2px;
+        for k in 10 : Rectangle { border-radius: 1px; background: k < 6 ? Theme.accent : Theme.text.with-alpha(Tokens.a-strong); }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component AppearanceTab inherits Rectangle {
+    property <bool> fonts-open: false;
+    function reset-theme() { Appearance.theme = 0; Appearance.accent-hex = ""; Appearance.custom-bg = ""; Appearance.custom-ink = ""; Settings.accent-index = 0; Settings.changed(); }
+    function reset-display() {
+        Appearance.mode = 0; Appearance.h-align = 1; Appearance.h-offset = 0; Appearance.top-margin = 0; Appearance.closed-w = 200;
+        Settings.changed();
+    }
+    function reset-style() {
+        Appearance.width-scale = 100; Appearance.radius = 24; Appearance.anim = 0; Appearance.anim-speed = 100; Appearance.font-name = "Segoe UI";
+        Settings.changed();
+    }
+    Preview { x: 22px; y: 0; width: parent.width - 44px; height: 54px; }
+    HorizontalLayout {
+        y: 62px; height: Appearance.theme == 7 ? 388px : 316px;
+        padding-left: 22px; padding-right: 22px; spacing: Tokens.s6;
+        // --- Theme cards + custom accent
+        Rectangle {
+            SectionTitle { x: 0; y: 0; text: @tr("Theme"); }
+            TextLink { x: parent.width - self.width; y: 3px; label: @tr("Reset"); clicked => { root.reset-theme(); } }
+            for t[i] in [
+                { n: 0, l: @tr("Dark"), bg: #000000, ink: #ffffff, ac: #4cc2ff },
+                { n: 1, l: @tr("Light"), bg: #f6f6f8, ink: #14151a, ac: #4cc2ff },
+                { n: 2, l: @tr("Follow Windows"), bg: #7a7a80, ink: #ffffff, ac: #ffffff },
+                { n: 3, l: @tr("Midnight"), bg: #0b1230, ink: #e8ecff, ac: #7aa2ff },
+                { n: 4, l: @tr("Graphite"), bg: #26282c, ink: #f0f0f2, ac: #b8c0d0 },
+                { n: 5, l: @tr("Sakura"), bg: #fbe3ec, ink: #3a1a28, ac: #e0517f },
+                { n: 6, l: @tr("Terminal"), bg: #030d06, ink: #8affa8, ac: #33ff77 }
+            ] : ThemeCard {
+                x: mod(i, 2) * (parent.width / 2 + 3px); y: 40px + floor(i / 2) * 50px; width: parent.width / 2 - 3px; height: 44px;
+                label: t.l; bg: t.bg; ink: t.ink; acc: t.ac; on: Appearance.theme == t.n;
+                clicked => { Appearance.theme = t.n; Settings.changed(); }
+            }
+            ThemeCard {
+                x: parent.width / 2 + 3px; y: 40px + 3 * 50px; width: parent.width / 2 - 3px; height: 44px;
+                label: @tr("Custom"); bg: #2b2f3a; ink: #ffffff; acc: Theme.accent; on: Appearance.theme == 7;
+                clicked => { Appearance.theme = 7; Settings.changed(); }
+            }
+            FieldLabel { y: 248px; text: @tr("Custom accent (hex)"); }
+            HexField {
+                y: 274px; label: @tr("Custom accent (hex)"); text: Appearance.accent-hex;
+                edited(s) => { Appearance.accent-hex = s; Settings.changed(); }
+                focus-changed(f) => { Appearance.focus-input(f); }
+            }
+            if Appearance.theme == 7 : Rectangle {
+                y: 316px; height: 64px;
+                FieldLabel { x: 0; y: 0; text: @tr("Your theme: background and text"); }
+                HexField {
+                    x: 0; y: 26px; width: parent.width / 2 - 4px; label: @tr("Background (hex)"); placeholder: "14161c"; text: Appearance.custom-bg;
+                    swatch: Theme.island-bg;
+                    edited(s) => { Appearance.custom-bg = s; Settings.changed(); }
+                    focus-changed(f) => { Appearance.focus-input(f); }
+                }
+                HexField {
+                    x: parent.width / 2 + 4px; y: 26px; width: parent.width / 2 - 4px; label: @tr("Text (hex)"); placeholder: "f2f2f4"; text: Appearance.custom-ink;
+                    swatch: Theme.text;
+                    edited(s) => { Appearance.custom-ink = s; Settings.changed(); }
+                    focus-changed(f) => { Appearance.focus-input(f); }
+                }
+            }
+        }
+        // --- Display, position
+        Rectangle {
+            SectionTitle { x: 0; y: 0; text: @tr("Display"); }
+            TextLink { x: parent.width - self.width; y: 3px; label: @tr("Reset"); clicked => { root.reset-display(); } }
+            VerticalLayout {
+                y: 40px; spacing: 6px; alignment: start;
+                Segmented { options: [@tr("Edge"), @tr("Notch"), @tr("Island"), @tr("Hidden")]; current: Appearance.mode;
+                    picked(i) => { Appearance.mode = i; Settings.changed(); } }
+                FieldLabel { text: @tr("Position"); }
+                Segmented { options: [@tr("Left"), @tr("Center"), @tr("Right")]; current: Appearance.h-align;
+                    picked(i) => { Appearance.h-align = i; Settings.changed(); } }
+                LabeledSlider { min: -400; max: 400; value: Appearance.h-offset; suffix: " px"; label: @tr("Horizontal offset");
+                    committed(v) => { Appearance.h-offset = v; Settings.changed(); } }
+                LabeledSlider { min: 0; max: 60; value: Appearance.top-margin; suffix: " px"; label: @tr("Top margin");
+                    committed(v) => { Appearance.top-margin = v; Settings.changed(); } }
+                LabeledSlider { min: 120; max: 320; value: Appearance.closed-w; suffix: " px"; label: @tr("Closed width");
+                    committed(v) => { Appearance.closed-w = v; Settings.changed(); } }
+            }
+        }
+        // --- Size, animation, font
+        Rectangle {
+            SectionTitle { x: 0; y: 0; text: @tr("Style"); }
+            TextLink { x: parent.width - self.width; y: 3px; label: @tr("Reset"); clicked => { root.reset-style(); } }
+            VerticalLayout {
+                y: 40px; spacing: 6px; alignment: start;
+                LabeledSlider { min: 100; max: 140; value: Appearance.width-scale; suffix: " %"; label: @tr("Width");
+                    committed(v) => { Appearance.width-scale = v; Settings.changed(); } }
+                LabeledSlider { min: 0; max: 48; value: Appearance.radius; suffix: " px"; label: @tr("Corner radius");
+                    committed(v) => { Appearance.radius = v; Settings.changed(); } }
+                FieldLabel { text: @tr("Animation"); }
+                Segmented { options: [@tr("Spring"), @tr("Smooth"), @tr("Snappy"), @tr("None")]; current: Appearance.anim;
+                    picked(i) => { Appearance.anim = i; Settings.changed(); } }
+                LabeledSlider { min: 50; max: 200; value: Appearance.anim-speed; suffix: " %"; label: @tr("Animation speed");
+                    committed(v) => { Appearance.anim-speed = v; Settings.changed(); } }
+                FieldLabel { text: @tr("Font"); }
+                Rectangle {
+                    height: 40px; border-radius: Tokens.r-md; background: Theme.text.with-alpha(Tokens.a-wash);
+                    accessible-role: button; accessible-label: @tr("Font");
+                    Text { x: 12px; width: 36px; height: parent.height; text: "Aa"; font-family: Appearance.font-name; font-size: Tokens.fs-title; vertical-alignment: center; color: Theme.text; }
+                    Text { x: 52px; width: parent.width - 80px; height: parent.height; text: Appearance.font-name; font-family: Appearance.font-name; font-size: Tokens.fs-label; vertical-alignment: center; overflow: elide; color: Theme.dim; }
+                    Path { x: parent.width - 24px; y: 16px; width: 10px; height: 8px; viewbox-width: 10; viewbox-height: 8;
+                        commands: root.fonts-open ? "M1 6l4-4 4 4" : "M1 2l4 4 4-4"; stroke: Theme.dim; stroke-width: 1.5px; fill: transparent; }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.fonts-open = !root.fonts-open; } }
+                    if root.fonts-open : Rectangle {
+                        x: 0; y: -258px; width: parent.width; height: 250px; border-radius: Tokens.r-md; clip: true;
+                        background: Theme.island-bg; border-width: 1px; border-color: Theme.text.with-alpha(0.25);
+                        Rectangle {
+                            x: 6px; y: 6px; width: parent.width - 12px; height: 30px; border-radius: Tokens.r-sm; background: Theme.text.with-alpha(Tokens.a-fill);
+                            border-width: fq.has-focus ? 1px : 0px; border-color: Theme.accent;
+                            Path { x: 9px; y: 9px; width: 12px; height: 12px; viewbox-width: 24; viewbox-height: 24;
+                                commands: "M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM16 16l5 5"; stroke: Theme.dim; stroke-width: 2.4px; fill: transparent; stroke-line-cap: round; }
+                            fq := TextInput {
+                                x: 30px; width: parent.width - 38px; height: 18px; y: 6px; font-size: Tokens.fs-label; color: Theme.text; single-line: true;
+                                accessible-label: @tr("Search fonts");
+                                edited => { Appearance.filter-fonts(self.text); }
+                                changed has-focus => { Appearance.focus-input(self.has-focus); }
+                            }
+                            if fq.text == "" : Text { x: 30px; y: 6px; text: @tr("Search fonts"); font-size: Tokens.fs-label; color: Theme.faint; }
+                        }
+                        Flickable {
+                            y: 42px; height: parent.height - 42px;
+                            content-height: Appearance.fonts.length * 40px;
+                            for f[i] in Appearance.fonts : Rectangle {
+                                y: i * 40px; height: 40px; width: parent.width;
+                                property <bool> sel: f == Appearance.font-name;
+                                background: sel ? Theme.accent : (fa.has-hover ? Theme.text.with-alpha(Tokens.a-fill) : transparent);
+                                accessible-role: button; accessible-label: f;
+                                Text { x: 12px; width: 36px; height: parent.height; text: "Aa"; font-family: f; font-size: Tokens.fs-title;
+                                    vertical-alignment: center; color: sel ? Theme.on-accent : Theme.text; }
+                                Text { x: 52px; width: parent.width - 62px; height: parent.height; text: f; font-family: f; font-size: Tokens.fs-label;
+                                    vertical-alignment: center; overflow: elide; color: sel ? Theme.on-accent : Theme.dim; }
+                                fa := TouchArea { mouse-cursor: pointer; clicked => { Appearance.font-name = f; Settings.changed(); root.fonts-open = false; Appearance.filter-fonts(""); } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // --- Bars: how percentages are drawn across Controls and Home
+    Rectangle {
+        x: 22px; y: 62px + (Appearance.theme == 7 ? 388px : 316px) + 16px; width: parent.width - 44px; height: 118px;
+        SectionTitle { x: 0; y: 0; text: @tr("Stat bars"); }
+        Text { x: 0; y: 28px; text: @tr("How percentages are drawn: CPU, battery, music progress"); font-size: Tokens.fs-caption; color: Theme.faint; }
+        for k[i] in [@tr("Line"), @tr("Fill"), @tr("Segments")] : StatStyleCard {
+            x: i * ((parent.width - 16px) / 3 + 8px); y: 54px; width: (parent.width - 16px) / 3;
+            kind: i; label: k; on: Prefs.stat-style == i;
+            clicked => { Prefs.stat-style = i; Prefs.changed(); }
+        }
+    }
+}

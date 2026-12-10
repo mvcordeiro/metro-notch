@@ -1,0 +1,80 @@
+import { Tokens } from "globals.slint";
+import { Theme, ShelfState } from "globals.slint";
+import { Button, Segmented, Enter, Motion } from "widgets.slint";
+import { Prefs } from "prefs.slint";
+import { FilesState, FilesPane } from "files.slint";
+
+export component ShelfPage inherits Rectangle {
+    property <bool> has-sel: ShelfState.selected >= 0;
+    property <bool> clip-tab: FilesState.tab == 0;
+    Enter {
+    index: 0; width: parent.width; height: parent.height;
+    VerticalLayout {
+        padding-left: 30px; padding-right: 30px; spacing: 0px;
+        Rectangle {
+            height: 40px;
+            Text { x: 0; text: @tr("Clipboard"); color: Theme.text; font-size: 24px; font-weight: 300; font-family: Theme.font-light; vertical-alignment: center; }
+            Text { x: 124px; text: ShelfState.paused ? @tr("Paused") : @tr("{0} items", ShelfState.clips.length); color: Theme.faint; font-size: Tokens.fs-caption; vertical-alignment: center; }
+            HorizontalLayout {
+                alignment: end; spacing: Tokens.s2; padding-top: Tokens.s1; padding-bottom: Tokens.s1;
+                Segmented {
+                    width: 96px; options: ["3", "4", "5"];
+                    current: Prefs.shelf-cols - 3;
+                    picked(i) => { Prefs.shelf-cols = i + 3; Prefs.changed(); }
+                }
+                Button { label: ShelfState.paused ? @tr("Resume") : @tr("Pause"); clicked => { ShelfState.toggle-pause(); } }
+                Button { label: @tr("Clear"); enabled: ShelfState.clips.length > 0; clicked => { ShelfState.clear-all(); } }
+            }
+        }
+        Rectangle { height: 14px; }
+        Flickable {
+            visible: root.clip-tab;
+            height: 337px;
+            content-height: max(ShelfState.content-h, 1px);
+            content-width: self.width;
+            init => { ShelfState.view-w = self.width; ShelfState.resized(); }
+            changed width => { ShelfState.view-w = self.width; ShelfState.resized(); }
+            if ShelfState.clips.length == 0 : Text {
+                y: 140px; width: parent.width; text: @tr("Copy something to see it here"); color: Theme.faint; font-size: Tokens.fs-body; horizontal-alignment: center;
+            }
+            for c in ShelfState.clips : Rectangle {
+                x: c.x; y: c.y; width: c.w; height: c.h;
+                animate x, y, width, height { duration: Motion.slower; easing: Tokens.ease; }
+                border-radius: Tokens.r-sm;
+                border-width: 1px; border-color: Theme.text.with-alpha(Tokens.a-strong);
+                background: c.kind == "color" ? c.color : Theme.tile;
+                clip: true;
+                accessible-role: button;
+                accessible-label: c.kind + ": " + c.text;
+                if c.kind == "image" : Image { source: c.image; width: parent.width; height: parent.height; image-fit: cover; }
+                if c.kind != "image" && c.kind != "color" : Text {
+                    x: 10px; y: 10px; width: parent.width - 20px; height: parent.height - 20px;
+                    text: c.text; wrap: word-wrap; overflow: elide;
+                    color: c.kind == "link" ? Theme.accent-text : Theme.text; font-size: Tokens.fs-caption;
+                }
+                if c.kind == "color" : Text {
+                    x: 10px; y: parent.height - 26px; text: c.text; font-size: Tokens.fs-caption;
+                    color: (c.color.red * 0.3 + c.color.green * 0.6 + c.color.blue * 0.1) > 140 ? #000000cc : #ffffffee;
+                }
+                if c.pinned : Rectangle { x: parent.width - 16px; y: 8px; width: 8px; height: 8px; border-radius: Tokens.r-sm; background: Theme.accent; }
+                Rectangle {
+                    border-width: ShelfState.selected == c.id ? 2px : 0px;
+                    border-color: Theme.accent; border-radius: Tokens.r-sm;
+                }
+                Rectangle { background: ca.has-hover && ShelfState.selected != c.id ? Theme.text.with-alpha(Tokens.a-wash) : transparent; animate background { duration: Motion.fast; } }
+                ca := TouchArea { mouse-cursor: pointer; clicked => { ShelfState.select(ShelfState.selected == c.id ? -1 : c.id); } }
+            }
+        }
+        Rectangle {
+            visible: root.clip-tab;
+            height: 52px;
+            HorizontalLayout {
+                alignment: center; spacing: Tokens.s2; padding-top: 10px; padding-bottom: 10px;
+                Button { label: @tr("Copy again"); enabled: root.has-sel; clicked => { ShelfState.copy-again(ShelfState.selected); } }
+                Button { label: @tr("Pin"); enabled: root.has-sel; clicked => { ShelfState.pin(ShelfState.selected); } }
+                Button { label: @tr("Remove"); enabled: root.has-sel; clicked => { ShelfState.remove(ShelfState.selected); } }
+            }
+        }
+    }
+    }
+}

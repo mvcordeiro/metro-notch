@@ -1,0 +1,497 @@
+//! Thin Win32 helpers: window styles, positioning, mouse tracking, tray, hotkey, hooks.
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use windows::core::{w, PCWSTR};
+use windows::Win32::Foundation::*;
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Registry::*;
+use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::Shell::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum WinEvent {
+    MouseEnter,
+    MouseMove, // every WM_MOUSEMOVE over the window (the shell tests it against the visible shape)
+    MouseLeave,
+    Hotkey,
+    TrayLeft,
+    TrayRight,
+    DisplayChange,
+    ThemeChanged,
+    ForegroundChanged(bool), // true when the new foreground window is ours
+    PowerStatus,
+    Brightness(u32), // percent
+    Volume(u32, bool), // drive-letter mask, arrived (false = removed): WM_DEVICECHANGE
+    Click,
+    MiddleClick,
+    Drop, // files dropped; take them with `take_dropped()`
+}
+
+pub const MENU_SETTINGS: u32 = 1;
+pub const MENU_PAUSE: u32 = 2;
+pub const MENU_QUIT: u32 = 3;
+pub const MENU_TOUR: u32 = 4;
+pub const MENU_PIN: u32 = 5;
+/// GUID_DEVICE_POWER_POLICY_VIDEO_BRIGHTNESS
+const BRIGHTNESS_GUID: windows::core::GUID = windows::core::GUID::from_u128(0xaded5e82_b909_4619_9949_f5d71dac0bcb);
+const WM_MOUSELEAVE: u32 = 0x02A3;
+const WM_TRAY: u32 = WM_APP + 1;
+const EVENT_SYSTEM_FOREGROUND: u32 = 0x0003;
+const WINEVENT_OUTOFCONTEXT: u32 = 0;
+
+type Handler = Rc<dyn Fn(WinEvent)>;
+/// Wheel handler: (delta in 120ths, horizontal) -> true when consumed.
+type WheelHandler = Rc<dyn Fn(i32, bool) -> bool>;
+thread_local! {
+    static HANDLER: RefCell<Option<Handler>> = RefCell::new(None);
+    static ORIG: RefCell<isize> = RefCell::new(0);
+    static TRACKING: RefCell<bool> = RefCell::new(false);
+    static OUR_HWND: RefCell<isize> = RefCell::new(0);
+    static LAST_RECT: std::cell::Cell<Option<(i32, i32, i32)>> = const { std::cell::Cell::new(None) };
+    static PAUSED: RefCell<bool> = RefCell::new(false);
+    static WHEEL: RefCell<Option<WheelHandler>> = RefCell::new(None);
+    static DROPPED: RefCell<Vec<String>> = RefCell::new(Vec::new());
+}
+
+pub fn set_wheel_handler(h: WheelHandler) {
+    WHEEL.with(|w| *w.borrow_mut() = Some(h));
+}
+
+/// Files received by the last WM_DROPFILES.
+pub fn take_dropped() -> Vec<String> {
+    DROPPED.with(|d| std::mem::take(&mut *d.borrow_mut()))
+}
+
+/// Power status: (on AC, charging, percent 0..=100 or None when there is no battery).
+pub fn power_status() -> (bool, bool, Option<i32>) {
+    let mut s = windows::Win32::System::Power::SYSTEM_POWER_STATUS::default();
+    unsafe {
+        if windows::Win32::System::Power::GetSystemPowerStatus(&mut s).is_err() {
+            return (false, false, None);
+        }
+    }
+    let pct = if s.BatteryFlag & 128 != 0 || s.BatteryLifePercent == 255 { None } else { Some(s.BatteryLifePercent as i32) };
+    (s.ACLineStatus == 1, s.BatteryFlag & 8 != 0, pct)
+}
+
+fn emit(e: WinEvent) {
+    let h = HANDLER.with(|h| h.borrow().clone());
+    if let Some(h) = h {
+        h(e);
+    }
+}
+
+pub fn find_main() -> Option<HWND> {
+    unsafe { FindWindowW(PCWSTR::null(), w!("Notch")).ok() }
+}
+
+/// Tool window, topmost, never activates, never in the taskbar / Alt-Tab.
+/// The extended style is changed while the window is hidden so the shell drops any taskbar button it already made.
+pub fn apply_styles(hwnd: HWND) {
+    unsafe {
+        let was_visible = IsWindowVisible(hwnd).as_bool();
+        if was_visible {
+            let _ = ShowWindow(hwnd, SW_HIDE);
+        }
+        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let ex = (ex | (WS_EX_TOOLWINDOW.0 as isize) | (WS_EX_NOACTIVATE.0 as isize) | (WS_EX_TOPMOST.0 as isize)) & !(WS_EX_APPWINDOW.0 as isize);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex);
+        let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        if was_visible {
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        }
+    }
+}
+
+/// Allow (or forbid) the window to take keyboard focus, for text fields.
+pub fn set_focusable(hwnd: HWND, on: bool) {
+    unsafe {
+        let mut ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        if on {
+            ex &= !(WS_EX_NOACTIVATE.0 as isize);
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex);
+            let _ = SetForegroundWindow(hwnd);
+        } else {
+            ex |= WS_EX_NOACTIVATE.0 as isize;
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex);
+        }
+    }
+}
+
+pub fn primary_screen_width_px() -> i32 {
+    unsafe { GetSystemMetrics(SM_CXSCREEN) }
+}
+
+/// Place the window (physical px) on the primary monitor: align 0 left / 1 center / 2 right, plus offsets.
+pub fn place_at(hwnd: HWND, w: i32, h: i32, align: i32, x_off: i32, top: i32) {
+    let sw = primary_screen_width_px();
+    let base = match align {
+        0 => 12,
+        2 => sw - w - 12,
+        _ => (sw - w) / 2,
+    };
+    let x = (base + x_off).clamp(0, (sw - w).max(0));
+    unsafe {
+        let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), x, top, w, h, SWP_NOACTIVATE);
+    }
+}
+
+/// HKCU Personalize\AppsUseLightTheme (true = apps use the light theme).
+pub fn apps_use_light_theme() -> bool {
+    unsafe {
+        let mut v: u32 = 0;
+        let mut sz = 4u32;
+        let r = RegGetValueW(HKEY_CURRENT_USER, w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"), w!("AppsUseLightTheme"), RRF_RT_REG_DWORD, None, Some(&mut v as *mut _ as *mut _), Some(&mut sz));
+        r.is_ok() && v != 0
+    }
+}
+
+pub fn show(hwnd: HWND, visible: bool) {
+    unsafe {
+        if IsWindowVisible(hwnd).as_bool() == visible {
+            return;
+        }
+        let _ = ShowWindow(hwnd, if visible { SW_SHOWNOACTIVATE } else { SW_HIDE });
+    }
+}
+
+pub fn set_paused(p: bool) {
+    PAUSED.with(|c| *c.borrow_mut() = p);
+}
+
+/// True when another app is running full-screen / presenting (shell's notion).
+pub fn other_app_fullscreen() -> bool {
+    unsafe {
+        match SHQueryUserNotificationState() {
+            Ok(s) => s == QUNS_RUNNING_D3D_FULL_SCREEN || s == QUNS_PRESENTATION_MODE,
+            Err(_) => false,
+        }
+    }
+}
+
+pub fn windows_animations_enabled() -> bool {
+    unsafe {
+        let mut b = windows::core::BOOL(1);
+        let ok = SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            Some(&mut b as *mut _ as *mut _),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        );
+        if ok.is_ok() { b.as_bool() } else { true }
+    }
+}
+
+pub fn set_launch_at_startup(on: bool) {
+    unsafe {
+        let mut key = HKEY::default();
+        if RegOpenKeyExW(HKEY_CURRENT_USER, w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run"), Some(0), KEY_SET_VALUE, &mut key).is_err() {
+            return;
+        }
+        if on {
+            if let Ok(exe) = std::env::current_exe() {
+                let val = format!("\"{}\"", exe.display());
+                let wide: Vec<u16> = val.encode_utf16().chain(std::iter::once(0)).collect();
+                let bytes = std::slice::from_raw_parts(wide.as_ptr() as *const u8, wide.len() * 2);
+                let _ = RegSetValueExW(key, w!("Notch"), None, REG_SZ, Some(bytes));
+            }
+        } else {
+            let _ = RegDeleteValueW(key, w!("Notch"));
+        }
+        let _ = RegCloseKey(key);
+    }
+}
+
+/// Returns true when this process is the first instance.
+pub fn single_instance() -> bool {
+    if std::env::var_os("NOTCH_ALLOW_MULTI").is_some() {
+        return true;
+    }
+    use windows::Win32::System::Threading::CreateMutexW;
+    unsafe {
+        match CreateMutexW(None, true, w!("Local\\NotchSingleInstance")) {
+            Ok(h) => {
+                let already = GetLastError() == ERROR_ALREADY_EXISTS;
+                let _ = h; // the mutex handle is deliberately kept open for the process lifetime
+                !already
+            }
+            Err(_) => true,
+        }
+    }
+}
+
+unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    match msg {
+        WM_MOUSEMOVE => {
+            let first = TRACKING.with(|t| {
+                let was = *t.borrow();
+                *t.borrow_mut() = true;
+                !was
+            });
+            if first {
+                let mut tme = TRACKMOUSEEVENT {
+                    cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE,
+                    hwndTrack: hwnd,
+                    dwHoverTime: 0,
+                };
+                let _ = TrackMouseEvent(&mut tme);
+                emit(WinEvent::MouseEnter);
+            }
+            emit(WinEvent::MouseMove);
+        }
+        WM_MOUSELEAVE => {
+            TRACKING.with(|t| *t.borrow_mut() = false);
+            emit(WinEvent::MouseLeave);
+        }
+        WM_HOTKEY => emit(WinEvent::Hotkey),
+        WM_LBUTTONUP => emit(WinEvent::Click),
+        WM_MBUTTONUP => emit(WinEvent::MiddleClick),
+        WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
+            let delta = ((wp.0 >> 16) & 0xFFFF) as u16 as i16 as i32;
+            let h = WHEEL.with(|w| w.borrow().clone());
+            if let Some(h) = h {
+                if h(delta, msg == WM_MOUSEHWHEEL) {
+                    return LRESULT(0);
+                }
+            }
+        }
+        WM_POWERBROADCAST => {
+            if wp.0 == 0xA {
+                emit(WinEvent::PowerStatus); // PBT_APMPOWERSTATUSCHANGE
+            } else if wp.0 == 0x8013 && lp.0 != 0 {
+                // PBT_POWERSETTINGCHANGE: POWERBROADCAST_SETTING { GUID, DataLength, Data[] }
+                let p = lp.0 as *const u8;
+                let len = *(p.add(16) as *const u32);
+                if len >= 4 {
+                    let g = *(p as *const windows::core::GUID);
+                    if g == BRIGHTNESS_GUID {
+                        emit(WinEvent::Brightness(*(p.add(20) as *const u32)));
+                    }
+                }
+            }
+        }
+        0x0219 => {
+            // WM_DEVICECHANGE: DBT_DEVICEARRIVAL 0x8000 / DBT_DEVICEREMOVECOMPLETE 0x8004 for logical volumes.
+            if (wp.0 == 0x8000 || wp.0 == 0x8004) && lp.0 != 0 {
+                let p = lp.0 as *const u8;
+                if *(p.add(4) as *const u32) == 2 && *(p.add(16) as *const u16) & 2 == 0 {
+                    emit(WinEvent::Volume(*(p.add(12) as *const u32), wp.0 == 0x8000));
+                }
+            }
+        }
+        WM_DROPFILES => {
+            let hd = HDROP(wp.0 as *mut _);
+            let n = DragQueryFileW(hd, 0xFFFF_FFFF, None);
+            let mut v = Vec::new();
+            for i in 0..n {
+                let len = DragQueryFileW(hd, i, None) as usize;
+                let mut buf = vec![0u16; len + 1];
+                let got = DragQueryFileW(hd, i, Some(&mut buf)) as usize;
+                v.push(String::from_utf16_lossy(&buf[..got]));
+            }
+            DragFinish(hd);
+            DROPPED.with(|d| d.borrow_mut().extend(v));
+            emit(WinEvent::Drop);
+            return LRESULT(0);
+        }
+        WM_DISPLAYCHANGE | WM_DPICHANGED => emit(WinEvent::DisplayChange),
+        WM_SETTINGCHANGE => {
+            let is_theme = lp.0 != 0 && PCWSTR(lp.0 as *const u16).to_string().map(|s| s == "ImmersiveColorSet").unwrap_or(false);
+            emit(if is_theme { WinEvent::ThemeChanged } else { WinEvent::DisplayChange });
+        }
+        WM_TRAY => {
+            let ev = (lp.0 & 0xFFFF) as u32;
+            if ev == WM_LBUTTONUP {
+                emit(WinEvent::TrayLeft);
+            } else if ev == WM_RBUTTONUP || ev == WM_CONTEXTMENU {
+                emit(WinEvent::TrayRight);
+            }
+            return LRESULT(0);
+        }
+        _ => {}
+    }
+    let orig = ORIG.with(|o| *o.borrow());
+    let orig: WNDPROC = std::mem::transmute(orig);
+    CallWindowProcW(orig, hwnd, msg, wp, lp)
+}
+
+unsafe extern "system" fn fg_hook(_h: HWINEVENTHOOK, _ev: u32, hwnd: HWND, _o: i32, _c: i32, _t: u32, _ms: u32) {
+    let ours = OUR_HWND.with(|o| *o.borrow());
+    emit(WinEvent::ForegroundChanged(hwnd.0 as isize == ours));
+}
+
+/// Subclass the window, register hotkey, tray icon and foreground hook. Events go to `handler`.
+pub fn install(hwnd: HWND, handler: Handler) {
+    HANDLER.with(|h| *h.borrow_mut() = Some(handler));
+    OUR_HWND.with(|o| *o.borrow_mut() = hwnd.0 as isize);
+    unsafe {
+        let orig = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, wndproc as *const () as usize as isize);
+        ORIG.with(|o| *o.borrow_mut() = orig);
+        // File drops: winit registers an OLE drop target that would swallow WM_DROPFILES.
+        let _ = windows::Win32::System::Ole::RevokeDragDrop(hwnd);
+        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) | (WS_EX_ACCEPTFILES.0 as isize);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex);
+        DragAcceptFiles(hwnd, true);
+        let _ = windows::Win32::System::Power::RegisterPowerSettingNotification(
+            HANDLE(hwnd.0),
+            &BRIGHTNESS_GUID,
+            REGISTER_NOTIFICATION_FLAGS(0), // DEVICE_NOTIFY_WINDOW_HANDLE
+        );
+        let _ = RegisterHotKey(Some(hwnd), 1, MOD_WIN | MOD_ALT | MOD_NOREPEAT, 'N' as u32);
+        let _ = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(fg_hook), 0, 0, WINEVENT_OUTOFCONTEXT);
+        add_tray(hwnd);
+    }
+}
+
+unsafe fn make_icon() -> HICON {
+    // 16x16 32bpp: white notch bar on the top edge.
+    let (w, h) = (16i32, 16i32);
+    let mut xor = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let in_bar = (y < 3 && (2..14).contains(&x)) || (y < 9 && (4..12).contains(&x) && y >= 3 && false);
+            let in_island = y < 9 && (3..13).contains(&x) && (y < 8 || (4..12).contains(&x));
+            if in_bar || in_island {
+                let i = ((y * w + x) * 4) as usize;
+                xor[i..i + 4].copy_from_slice(&[255, 255, 255, 255]);
+            }
+        }
+    }
+    let and = vec![0u8; (w * h / 8) as usize];
+    let hinst = GetModuleHandleW(None).unwrap_or_default();
+    CreateIcon(Some(hinst.into()), w, h, 1, 32, and.as_ptr(), xor.as_ptr()).unwrap_or_default()
+}
+
+unsafe fn add_tray(hwnd: HWND) {
+    let mut nid = NOTIFYICONDATAW {
+        cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd,
+        uID: 1,
+        uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
+        uCallbackMessage: WM_TRAY,
+        hIcon: make_icon(),
+        ..Default::default()
+    };
+    let tip: Vec<u16> = "Notch".encode_utf16().collect();
+    nid.szTip[..tip.len()].copy_from_slice(&tip);
+    let _ = Shell_NotifyIconW(NIM_ADD, &nid);
+}
+
+pub fn remove_tray(hwnd: HWND) {
+    unsafe {
+        let nid = NOTIFYICONDATAW { cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32, hWnd: hwnd, uID: 1, ..Default::default() };
+        let _ = Shell_NotifyIconW(NIM_DELETE, &nid);
+    }
+}
+
+/// Shows the tray menu and returns the chosen command (or None).
+pub fn tray_menu(hwnd: HWND, paused: bool, pinned: bool) -> Option<u32> {
+    unsafe {
+        let menu = CreatePopupMenu().ok()?;
+        let w16 = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
+        let t = crate::settings::t;
+        let (settings, tour, pin, pause, quit) = (w16(t("Settings", "Ajustes")), w16(t("Welcome tour", "Tour de boas-vindas")), w16(t("Keep open", "Manter aberto")), w16(t("Pause notch", "Pausar o Notch")), w16(t("Quit", "Sair")));
+        let check = |on: bool| if on { MF_STRING | MF_CHECKED } else { MF_STRING };
+        let _ = AppendMenuW(menu, MF_STRING, MENU_SETTINGS as usize, PCWSTR(settings.as_ptr()));
+        let _ = AppendMenuW(menu, MF_STRING, MENU_TOUR as usize, PCWSTR(tour.as_ptr()));
+        let _ = AppendMenuW(menu, check(pinned), MENU_PIN as usize, PCWSTR(pin.as_ptr()));
+        let _ = AppendMenuW(menu, check(paused), MENU_PAUSE as usize, PCWSTR(pause.as_ptr()));
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+        let _ = AppendMenuW(menu, MF_STRING, MENU_QUIT as usize, PCWSTR(quit.as_ptr()));
+        let mut pt = POINT::default();
+        let _ = GetCursorPos(&mut pt);
+        let _ = SetForegroundWindow(hwnd);
+        let cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, pt.x, pt.y, Some(0), hwnd, None);
+        let _ = DestroyMenu(menu);
+        if cmd.0 > 0 { Some(cmd.0 as u32) } else { None }
+    }
+}
+
+/// Tray balloon notification (works for unpackaged apps without an AppUserModelID).
+pub fn balloon(hwnd: HWND, title: &str, body: &str) {
+    unsafe {
+        let mut nid = NOTIFYICONDATAW {
+            cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+            hWnd: hwnd,
+            uID: 1,
+            uFlags: NIF_INFO,
+            dwInfoFlags: NIIF_INFO,
+            ..Default::default()
+        };
+        let t: Vec<u16> = title.encode_utf16().take(63).collect();
+        nid.szInfoTitle[..t.len()].copy_from_slice(&t);
+        let b: Vec<u16> = body.encode_utf16().take(255).collect();
+        nid.szInfo[..b.len()].copy_from_slice(&b);
+        let _ = Shell_NotifyIconW(NIM_MODIFY, &nid);
+    }
+}
+
+/// Short system chime.
+pub fn chime() {
+    unsafe {
+        let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
+    }
+}
+
+pub fn user_locale_is_portuguese() -> bool {
+    use windows::Win32::Globalization::GetUserDefaultLocaleName;
+    let mut buf = [0u16; 85];
+    let n = unsafe { GetUserDefaultLocaleName(&mut buf) };
+    n > 2 && String::from_utf16_lossy(&buf[..2]).eq_ignore_ascii_case("pt")
+}
+
+/// Cursor position relative to the window's top-left and the window size, all physical px.
+pub fn cursor_rel(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
+    unsafe {
+        let mut pt = POINT::default();
+        let mut r = RECT::default();
+        if GetCursorPos(&mut pt).is_err() || GetWindowRect(hwnd, &mut r).is_err() {
+            return None;
+        }
+        Some((pt.x - r.left, pt.y - r.top, r.right - r.left, r.bottom - r.top))
+    }
+}
+
+/// True if the cursor is currently inside the window rectangle.
+pub fn cursor_in_window(hwnd: HWND) -> bool {
+    unsafe {
+        let mut pt = POINT::default();
+        let mut r = RECT::default();
+        if GetCursorPos(&mut pt).is_err() || GetWindowRect(hwnd, &mut r).is_err() {
+            return false;
+        }
+        pt.x >= r.left && pt.x < r.right && pt.y >= r.top && pt.y < r.bottom
+    }
+}
+
+/// Installed font family names (sorted, deduplicated, no vertical "@" variants).
+pub fn system_fonts() -> Vec<String> {
+    use windows::Win32::Graphics::Gdi::*;
+    unsafe extern "system" fn cb(lf: *const LOGFONTW, _tm: *const TEXTMETRICW, _ft: u32, lp: LPARAM) -> i32 {
+        let out = &mut *(lp.0 as *mut Vec<String>);
+        let name = &(*lf).lfFaceName;
+        let n = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+        let s = String::from_utf16_lossy(&name[..n]);
+        let l = s.to_lowercase();
+        const SKIP: [&str; 14] = ["oem", "marlett", "webdings", "wingdings", "symbol", "mdl2", "fluent icons", "specialty", "fixedsys", "modern", "small fonts", "ms serif", "ms sans", "system"];
+        if !s.is_empty() && !s.starts_with('@') && !SKIP.iter().any(|k| l.contains(k)) && l != "terminal" && l != "roman" && l != "script" {
+            out.push(s);
+        }
+        1
+    }
+    let mut out: Vec<String> = Vec::new();
+    unsafe {
+        let dc = GetDC(None);
+        let mut lf = LOGFONTW::default();
+        lf.lfCharSet = DEFAULT_CHARSET;
+        EnumFontFamiliesExW(dc, &lf, Some(cb), LPARAM(&mut out as *mut _ as isize), 0);
+        ReleaseDC(None, dc);
+    }
+    out.sort_by_key(|s| s.to_lowercase());
+    out.dedup();
+    out
+}

@@ -1,0 +1,162 @@
+import { Tokens } from "globals.slint";
+import { Theme, TimerState } from "globals.slint";
+import { Segmented, IconButton, Button, Chip, Enter } from "widgets.slint";
+import { Prefs } from "prefs.slint";
+
+component Stepper inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    callback minus();
+    callback plus();
+    height: 30px;
+    HorizontalLayout {
+        spacing: Tokens.s2; alignment: start;
+        Text { text: root.label; color: Theme.dim; font-size: Tokens.fs-label; vertical-alignment: center; width: 52px; }
+        IconButton {
+            label: @tr("Decrease {0}", root.label); size: 28px; clicked => { root.minus(); }
+            Text { text: "−"; color: Theme.text; font-size: Tokens.fs-lead; horizontal-alignment: center; vertical-alignment: center; }
+        }
+        Text { text: root.value; color: Theme.text; font-size: Tokens.fs-body; font-weight: 600; width: 64px; horizontal-alignment: center; vertical-alignment: center; }
+        IconButton {
+            label: @tr("Increase {0}", root.label); size: 28px; clicked => { root.plus(); }
+            Text { text: "+"; color: Theme.text; font-size: Tokens.fs-lead; horizontal-alignment: center; vertical-alignment: center; }
+        }
+    }
+}
+
+export struct ZoneRow { name: string, time: string }
+export global ZonesState {
+    in-out property <[ZoneRow]> items;
+    in property <[string]> choices;
+    in-out property <bool> picking;
+    callback open-picker();
+    callback add(int);
+    callback remove(int);
+}
+
+export component TimerPage inherits Rectangle {
+    property <color> phase-color: TimerState.on-break ? Theme.amber : Theme.green;
+    property <string> toggle-label: TimerState.running ? @tr("Pause") : (TimerState.active ? @tr("Resume") : @tr("Start"));
+
+    // Divider at 448px for a 700px page; extra width is split between the two columns.
+    property <length> div-x: root.width * 0.5 + 98px;
+
+    // Left: timer
+    Enter {
+        index: 0; x: 24px + (root.div-x - 448px) / 2; width: 400px; height: parent.height - 16px;
+        Segmented {
+            x: 0; y: 8px; width: min(330px, parent.width);
+            options: ["25 / 5", "30 / 5", @tr("Custom")];
+            current: TimerState.preset;
+            picked(i) => { TimerState.set-preset(i); }
+        }
+        Text {
+            x: -4px; y: 48px;
+            text: TimerState.time-text;
+            font-size: 88px; font-weight: 300; font-family: Theme.font-light;
+            color: TimerState.active ? root.phase-color : Theme.text;
+            accessible-role: text; accessible-label: @tr("Time remaining {0}", self.text);
+        }
+        Text {
+            x: 0; y: 160px;
+            text: !TimerState.active ? @tr("Ready") : (TimerState.on-break ? @tr("Break") : (TimerState.running ? @tr("Focus") : @tr("Paused")));
+            color: Theme.dim; font-size: Tokens.fs-body;
+        }
+        HorizontalLayout {
+            x: 0; y: 192px; height: 40px; spacing: Tokens.s2; alignment: start;
+            Button {
+                height: 40px; width: 120px; primary: true; label: root.toggle-label;
+                clicked => { TimerState.toggle(); }
+            }
+            IconButton {
+                label: @tr("Reset timer"); size: 40px; clicked => { TimerState.reset(); }
+                Path {
+                    width: 18px; height: 18px; viewbox-width: 24; viewbox-height: 24;
+                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                    commands: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5";
+                    stroke: Theme.text.with-alpha(0.8); stroke-width: 1.5px; fill: transparent;
+                }
+            }
+        }
+        if TimerState.preset == 2 : HorizontalLayout {
+            x: 0; y: 244px; height: 30px; spacing: Tokens.s4; alignment: start;
+            Stepper {
+                label: @tr("Focus"); value: @tr("{0} min", TimerState.focus-min);
+                minus => { TimerState.set-custom(max(5, TimerState.focus-min - 5), TimerState.break-min); }
+                plus => { TimerState.set-custom(min(120, TimerState.focus-min + 5), TimerState.break-min); }
+            }
+            Stepper {
+                label: @tr("Break"); value: @tr("{0} min", TimerState.break-min);
+                minus => { TimerState.set-custom(TimerState.focus-min, max(1, TimerState.break-min - 1)); }
+                plus => { TimerState.set-custom(TimerState.focus-min, min(30, TimerState.break-min + 1)); }
+            }
+        }
+        // Saved presets (right-click a chip to remove it)
+        HorizontalLayout {
+            x: 0; y: 280px; height: 28px; spacing: Tokens.s2; alignment: start;
+            for p[i] in Prefs.timer-presets : Chip {
+                label: p.focus + " / " + p.brk;
+                on: TimerState.preset == 2 && TimerState.focus-min == p.focus && TimerState.break-min == p.brk;
+                clicked => { TimerState.set-custom(p.focus, p.brk); }
+                secondary => { Prefs.remove-timer-preset(i); }
+            }
+            if TimerState.preset == 2 : Chip {
+                label: @tr("Save this");
+                clicked => { Prefs.add-timer-preset(TimerState.focus-min, TimerState.break-min); }
+            }
+            if Prefs.timer-presets.length > 0 : Text {
+                text: @tr("Right-click to remove"); color: Theme.faint; font-size: Tokens.fs-micro; vertical-alignment: center;
+            }
+        }
+    }
+
+    Rectangle { x: root.div-x; y: 8px; width: 1px; height: parent.height - 32px; background: Theme.text.with-alpha(Tokens.a-fill); }
+
+    // Right: local time + up to three extra clocks
+    Enter {
+        index: 1; x: root.div-x + 24px; width: root.width - self.x - 52px; height: parent.height - 16px;
+        Text { x: 0; y: 8px; text: @tr("Local time"); color: Theme.dim; font-size: Tokens.fs-body; }
+        Text {
+            x: 0; y: 32px; text: TimerState.local-time; color: Theme.text;
+            font-size: 48px; font-weight: 300; font-family: Theme.font-light;
+        }
+        if !ZonesState.picking : VerticalLayout {
+            x: 0; y: 100px; width: parent.width; height: parent.height - 108px; spacing: Tokens.s1; alignment: start;
+            for z[i] in ZonesState.items : Rectangle {
+                height: 36px; border-radius: Tokens.r-md; background: Theme.text.with-alpha(Tokens.a-wash);
+                border-width: 1px; border-color: Theme.text.with-alpha(Tokens.a-fill);
+                Text { x: 10px; y: 3px; width: parent.width - 52px; text: z.name; font-size: Tokens.fs-micro; color: Theme.dim; overflow: elide; }
+                Text { x: 10px; y: 16px; text: z.time; font-size: Tokens.fs-lead; font-weight: 300; font-family: Theme.font-light; color: Theme.text; }
+                Rectangle {
+                    x: parent.width - 30px; width: 30px; height: parent.height; opacity: zt.has-hover ? 1 : 0.5;
+                    accessible-role: button; accessible-label: @tr("Remove");
+                    Path {
+                        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 9px; height: 9px;
+                        viewbox-width: 24; viewbox-height: 24; commands: "M5 5l14 14M19 5L5 19"; stroke: Theme.dim; stroke-width: 2.5px; fill: transparent;
+                    }
+                    zt := TouchArea { mouse-cursor: pointer; clicked => { ZonesState.remove(i); } }
+                }
+            }
+            if ZonesState.items.length < 3 : Rectangle {
+                height: 32px; border-radius: Tokens.r-md; border-width: 1px; border-color: Theme.text.with-alpha(Tokens.a-strong);
+                background: addt.has-hover ? Theme.text.with-alpha(Tokens.a-wash) : transparent;
+                accessible-role: button; accessible-label: @tr("Add time zone");
+                Text { text: "+  " + @tr("Add time zone"); font-size: Tokens.fs-caption; color: Theme.dim; horizontal-alignment: center; vertical-alignment: center; }
+                addt := TouchArea { mouse-cursor: pointer; clicked => { ZonesState.open-picker(); ZonesState.picking = true; } }
+            }
+        }
+        if ZonesState.picking : Rectangle {
+            x: 0; y: 100px; width: parent.width; height: parent.height - 108px; border-radius: Tokens.r-md;
+            background: Theme.text.with-alpha(Tokens.a-wash); border-width: 1px; border-color: Theme.text.with-alpha(Tokens.a-fill); clip: true;
+            Flickable {
+                content-height: ZonesState.choices.length * 32px;
+                for c[i] in ZonesState.choices : Rectangle {
+                    y: i * 32px; height: 32px; width: parent.width;
+                    background: ct.has-hover ? Theme.accent.with-alpha(0.25) : transparent;
+                    Text { x: 8px; width: parent.width - 16px; height: parent.height; text: c; font-size: Tokens.fs-micro; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                    ct := TouchArea { mouse-cursor: pointer; clicked => { ZonesState.add(i); ZonesState.picking = false; } }
+                }
+            }
+        }
+    }
+}

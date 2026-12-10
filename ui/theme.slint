@@ -1,0 +1,27 @@
+import { Theme } from "globals.slint";
+
+// Appearance options (Settings -> Appearance). Raw choices live here; src/appearance.rs turns them into
+// the semantic `Theme` colours, window geometry and fonts.
+export global Appearance {
+    in-out property <int> theme: 0;        // 0 Dark, 1 Light, 2 Follow Windows, 3 Midnight, 4 Graphite, 5 Sakura, 6 Terminal, 7 Custom
+    in-out property <string> custom-bg;    // hex, used by theme 7
+    in-out property <string> custom-ink;
+    callback filter-fonts(string);
+    in-out property <string> accent-hex;   // "" = use the accent swatch
+    in-out property <int> mode: 0;         // 0 Edge line, 1 Notch, 2 Island, 3 Hidden
+    in-out property <int> h-align: 1;      // 0 left, 1 center, 2 right
+    in-out property <int> h-offset: 0;     // px
+    in-out property <int> top-margin: 0;   // px
+    in-out property <int> width-scale: 100; // % of page width
+    in-out property <int> closed-w: 200;   // px, closed notch/island width
+    in-out property <int> anim: 0;         // 0 Spring, 1 Smooth, 2 Snappy, 3 None
+    in-out property <int> radius: 24;      // px, island corner radius
+    in-out property <int> anim-speed: 100; // % (50..200)
+    in-out property <string> font-name: "Segoe UI"; // any installed family
+    in property <[string]> fonts;          // installed families, filled at startup
+    callback focus-input(bool);
+
+    out property <bool> shaped: self.mode == 1 || self.mode == 2; // closed island body is visible
+    out property <duration> open-ms: Theme.reduced-motion ? 150ms : (self.anim == 0 ? 550ms : (self.anim == 1 ? 450ms : (self.anim == 2 ? 260ms : 0ms))) * (100.0 / self.anim-speed);
+    out property <duration> close-ms: Theme.reduced-motion ? 150ms : (self.anim == 0 ? 320ms : (self.anim == 1 ? 380ms : (self.anim == 2 ? 200ms : 0ms))) * (100.0 / self.anim-speed);
+}

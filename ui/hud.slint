@@ -1,0 +1,230 @@
+import { Tokens } from "globals.slint";
+import { Motion } from "widgets.slint";
+// Live activities for the closed island (volume/brightness HUD, charging, now playing),
+// the equalizer visualizer, and the "Extras" settings tab. Driven by src/hud.rs.
+import { Theme, Nav, MusicState, Settings } from "globals.slint";
+import { Appearance } from "theme.slint";
+import { Switch, Segmented } from "widgets.slint";
+import { Prefs } from "prefs.slint";
+import { EventPill, EventPillView } from "events.slint";
+import { FlarePair } from "flare.slint";
+export { EventPill } from "events.slint";
+
+export global Activity {
+    in-out property <bool> show: false;
+    in-out property <int> kind: 0;     // 0 volume, 1 muted, 2 brightness, 3 charging, 4 plugged in, 5 battery low
+    in-out property <float> value: 0;  // 0..1
+    in-out property <string> text;
+    in-out property <length> pill-w: 230px;
+    out property <bool> bar: self.kind <= 2;
+    // Rust owns the window size for the closed state: told when the now-playing mini appears/disappears.
+    callback np-changed(bool);
+    in-out property <string> np-time;   // local clock shown in the middle of the now-playing notch
+    // Real audio levels (0..1, one per equalizer bar) polled from the default output meter while the now-playing
+    // notch is visible. `live` is false when no meter is available: the bars then use their own animation.
+    in-out property <[float]> levels: [0, 0, 0, 0];
+    in-out property <bool> live: false;
+}
+
+export global Extras {
+    in-out property <bool> hud: true;
+    in-out property <bool> charging: true;
+    in-out property <bool> now-playing: true;
+    in-out property <bool> wheel-pages: true;
+    in-out property <bool> wheel-volume: false;
+    in-out property <bool> bluetooth: true;
+    in-out property <bool> wifi: true;
+    in-out property <bool> usb: true;
+    in-out property <bool> replace-osd: true;
+}
+
+// Animated equalizer bars. Frames are requested only while the element exists and `active` is true.
+export component Visualizer inherits Rectangle {
+    in property <bool> active: true;
+    in property <int> count: 4;
+    in property <color> tint: Theme.accent;
+    in property <bool> live: false;      // use `levels` (real audio) instead of the built-in animation
+    in property <[float]> levels;
+    width: 22px; height: 16px;
+    property <length> bw: (self.width - (root.count - 1) * 2px) / root.count;
+    if root.active && root.live : Rectangle {
+        for i in root.count : Rectangle {
+            x: i * (root.bw + 2px); width: root.bw;
+            height: root.height * (0.14 + 0.86 * clamp(root.levels[i], 0, 1)); y: root.height - self.height;
+            border-radius: root.bw / 2; background: root.tint;
+        }
+    }
+    if root.active && !root.live && !Theme.reduced-motion : Rectangle {
+        for i in root.count : Rectangle {
+            property <float> lvl: 0.2 + 0.8 * (0.5 + 0.5 * Math.sin((animation-tick() / ((420 + i * 130) * 1ms) + i * 0.31) * 360deg));
+            x: i * (root.bw + 2px); width: root.bw;
+            height: root.height * self.lvl; y: root.height - self.height;
+            border-radius: root.bw / 2; background: root.tint;
+        }
+    }
+    if root.active && !root.live && Theme.reduced-motion : Rectangle {
+        for i in root.count : Rectangle {
+            x: i * (root.bw + 2px); width: root.bw;
+            height: root.height * [0.5, 0.9, 0.65, 0.4][mod(i, 4)]; y: root.height - self.height;
+            border-radius: root.bw / 2; background: root.tint;
+        }
+    }
+}
+
+component ActIcon inherits Rectangle {
+    in property <int> kind;
+    width: 20px; height: 20px;
+    property <color> c: kind == 3 || kind == 4 ? Theme.green : (kind == 5 ? Theme.pink : Theme.text);
+    if root.kind <= 1 : Path {
+        width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24;
+        commands: "M3 9v6h4l5 4V5L7 9H3z"; fill: Theme.text;
+    }
+    if root.kind == 0 : Path {
+        width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24;
+        commands: "M16 8.5a5 5 0 010 7M18.5 6a8.5 8.5 0 010 12"; stroke: Theme.text; stroke-width: 2px; fill: transparent;
+    }
+    if root.kind == 1 : Path {
+        width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24;
+        commands: "M16 9l6 6M22 9l-6 6"; stroke: Theme.text; stroke-width: 2px; fill: transparent;
+    }
+    if root.kind == 2 : Path {
+        width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24;
+        commands: "M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2";
+        stroke: Theme.text; stroke-width: 2px; fill: transparent;
+    }
+    if root.kind >= 3 : Path {
+        width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24;
+        commands: "M2 7h17v10H2zM21 10.5v3"; stroke: root.c; stroke-width: 2px; fill: transparent;
+    }
+    if root.kind == 3 || root.kind == 4 : Path {
+        width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24;
+        commands: "M11.5 8.5l-3 4h3l-1 3 4-4.5h-3z"; fill: root.c;
+    }
+    if root.kind == 5 : Path {
+        width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24;
+        commands: "M4 9h3v6H4z"; fill: root.c;
+    }
+}
+
+// Placed once in MainWindow, above the island. Both pills grow out of the closed notch.
+export component ActivityOverlay inherits Rectangle {
+    property <bool> hud-on: Activity.show && !Nav.open;
+    property <bool> np-on: Extras.now-playing && MusicState.playing && !Nav.open && !Activity.show && Appearance.mode != 3;
+    // Closed now-playing notch: art square left, local time centre, equalizer right.
+    property <length> np-h: Appearance.mode == 2 ? 38px : 40px;
+    property <length> np-w: Appearance.shaped ? Appearance.closed-w * 1px + 120px : 240px;
+    property <length> np-r: Appearance.mode == 2 ? root.np-h / 2 : 16px;  // outer corner radius (Ilha: fully rounded pill)
+    property <length> np-inset: 6px;    // art inset from the left and bottom edges
+    property <length> np-art: root.np-h - 2 * root.np-inset;
+    changed np-on => { Activity.np-changed(self.np-on); }
+
+    FlarePair { bx: evp.x; bw: evp.width; alpha: evp.opacity; }
+    FlarePair { bx: hudp.x; bw: hudp.width; alpha: hudp.opacity; }
+    FlarePair { bx: npp.x; bw: npp.width; alpha: npp.opacity; }
+    evp := EventPillView { x: (root.width - self.width) / 2; y: 0; busy: Activity.show; }
+
+    // Volume / brightness / charging pill
+    hudp := Rectangle {
+        x: (root.width - self.width) / 2; y: 0;
+        width: root.hud-on ? Activity.pill-w : Nav.target-w;
+        height: root.hud-on ? 34px : Nav.target-h;
+        background: Theme.island-bg;
+        border-bottom-left-radius: root.hud-on ? 17px : 4px; border-bottom-right-radius: self.border-bottom-left-radius;
+        border-top-left-radius: Appearance.mode == 2 ? self.border-bottom-left-radius : 0px; border-top-right-radius: self.border-top-left-radius;
+        opacity: root.hud-on ? 1 : 0; visible: self.opacity > 0.01;
+        clip: true;
+        animate width, height, border-bottom-left-radius { duration: Motion.slower; easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
+        animate opacity { duration: root.hud-on ? 90ms : 220ms; }
+        accessible-role: text; accessible-label: Activity.text;
+        HorizontalLayout {
+            padding-left: 14px; padding-right: 14px; spacing: 10px; alignment: stretch;
+            ActIcon { kind: Activity.kind; y: 7px; }
+            if Activity.bar : Rectangle {
+                height: 34px;
+                Rectangle {
+                    y: 15px; height: 4px; border-radius: 2px; background: Theme.text.with-alpha(Tokens.a-strong);
+                    Rectangle {
+                        x: 0px; width: parent.width * clamp(Activity.value, 0, 1); border-radius: 2px; background: Theme.text;
+                        animate width { duration: Motion.fast; }
+                    }
+                }
+            }
+            Text {
+                text: Activity.text; color: Theme.text; font-size: Tokens.fs-body; font-weight: 600; vertical-alignment: center;
+                horizontal-alignment: Activity.bar ? right : left; overflow: elide;
+                width: Activity.bar ? 36px : self.preferred-width;
+            }
+        }
+    }
+
+    // Now playing: small art on the left, equalizer on the right of the notch
+    npp := Rectangle {
+        x: (root.width - self.width) / 2; y: 0;
+        width: root.np-on ? root.np-w : Nav.target-w;
+        height: root.np-on ? root.np-h : Nav.target-h;
+        background: Theme.island-bg;
+        border-bottom-left-radius: root.np-on ? root.np-r : 4px; border-bottom-right-radius: self.border-bottom-left-radius;
+        border-top-left-radius: Appearance.mode == 2 ? self.border-bottom-left-radius : 0px; border-top-right-radius: self.border-top-left-radius;
+        opacity: root.np-on ? 1 : 0; visible: self.opacity > 0.01;
+        clip: true;
+        animate width, height { duration: Motion.slower; easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
+        animate opacity { duration: root.np-on ? 150ms : 200ms; }
+        Rectangle {
+            // concentric: inner radius = outer radius - inset
+            x: root.np-inset; y: root.np-inset; width: root.np-art; height: root.np-art; border-radius: max(2px, root.np-r - root.np-inset); clip: true;
+            background: Theme.text.with-alpha(Tokens.a-fill);
+            if MusicState.has-art : Image { source: MusicState.art; width: parent.width; height: parent.height; image-fit: cover; }
+            if !MusicState.has-art : Text { text: "♪"; color: Theme.faint; font-size: Tokens.fs-caption; horizontal-alignment: center; vertical-alignment: center; }
+        }
+        Text {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: self.preferred-width; height: 20px;
+            text: Activity.np-time; color: Theme.text; font-size: Tokens.fs-body; font-weight: 600; vertical-alignment: center;
+        }
+        Visualizer {
+            x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2;
+            width: 20px; height: 16px; active: root.np-on; live: Activity.live; levels: Activity.levels;
+        }
+    }
+}
+
+component XRow inherits Rectangle {
+    in property <string> label;
+    in-out property <bool> checked;
+    in property <bool> has-test: false;
+    callback toggled(bool);
+    callback test();
+    height: 34px;
+    if root.has-test : Rectangle {
+        x: parent.width - 44px - 12px - self.width; y: 5px; width: 52px; height: 24px; border-radius: Tokens.r-xl;
+        background: tta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-wash);
+        accessible-role: button; accessible-label: @tr("Test") + ": " + root.label; accessible-action-default => { root.test(); }
+        Text { text: @tr("Test"); color: Theme.text.with-alpha(0.85); font-size: Tokens.fs-caption; horizontal-alignment: center; vertical-alignment: center; }
+        tta := TouchArea { mouse-cursor: pointer; clicked => { root.test(); } }
+    }
+    Text { x: 0; width: parent.width - 54px - (root.has-test ? 64px : 0px); text: root.label; color: Theme.text.with-alpha(0.9); font-size: Tokens.fs-body; vertical-alignment: center; overflow: elide; }
+    Switch { x: parent.width - 44px; y: 5px; label: root.label; checked: root.checked; toggled(c) => { root.toggled(c); } }
+}
+
+export component ExtrasTab inherits Flickable {
+    content-height: col.preferred-height + 12px;
+    col := VerticalLayout {
+        y: 0; width: root.width;
+        padding-left: 22px; padding-right: 22px; spacing: 2px; alignment: start;
+        Text { text: @tr("LIVE ACTIVITIES"); color: Theme.faint; font-size: Tokens.fs-caption; font-weight: 600; height: 24px; }
+        XRow { label: @tr("Volume and brightness HUD"); checked: Extras.hud; toggled(c) => { Extras.hud = c; Settings.changed(); } }
+        XRow { label: @tr("Replace Windows volume & brightness popups"); checked: Extras.replace-osd; toggled(c) => { Extras.replace-osd = c; Settings.changed(); } }
+        XRow { label: @tr("Charging and low battery"); checked: Extras.charging; toggled(c) => { Extras.charging = c; Settings.changed(); } }
+        XRow { label: @tr("Now playing in notch"); checked: Extras.now-playing; toggled(c) => { Extras.now-playing = c; Settings.changed(); } }
+        Text { text: @tr("SYSTEM EVENTS"); color: Theme.faint; font-size: Tokens.fs-caption; font-weight: 600; height: 30px; vertical-alignment: bottom; }
+        XRow { label: @tr("Bluetooth connect and disconnect"); checked: Extras.bluetooth; toggled(c) => { Extras.bluetooth = c; Settings.changed(); } }
+        XRow { label: @tr("Wi-Fi connected"); checked: Extras.wifi; toggled(c) => { Extras.wifi = c; Settings.changed(); } }
+        XRow { label: @tr("USB drive plugged or removed"); checked: Extras.usb; toggled(c) => { Extras.usb = c; Settings.changed(); } }
+        Text { text: @tr("GESTURES"); color: Theme.faint; font-size: Tokens.fs-caption; font-weight: 600; height: 30px; vertical-alignment: bottom; }
+        XRow { label: @tr("Scroll over the tabs to switch pages"); checked: Extras.wheel-pages; toggled(c) => { Extras.wheel-pages = c; Settings.changed(); } }
+        XRow { label: @tr("Scroll over the closed notch to change volume"); checked: Extras.wheel-volume; toggled(c) => { Extras.wheel-volume = c; Settings.changed(); } }
+        Text {
+            text: @tr("Turn off Open on hover (General) to open on click only. Middle-click the closed notch to play or pause.");
+            color: Theme.faint; font-size: Tokens.fs-caption; wrap: word-wrap; height: 44px; vertical-alignment: bottom;
+        }
+    }
+}

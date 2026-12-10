@@ -1,0 +1,194 @@
+// Shared contracts. Each page owns its own *_state global (in its own file);
+// this file holds only the shell-level globals. Do not remove/rename properties.
+
+export global Theme {
+    in-out property <color> accent: #4cc2ff;
+    in-out property <color> on-accent: #001726;
+    in-out property <length> corner: 24px;
+    in-out property <bool> reduced-motion: false;
+    // Semantic palette (set by src/appearance.rs from the chosen theme)
+    in-out property <color> island-bg: #000000;
+    in-out property <color> text: #ffffff;
+    in-out property <color> dim: #ffffffb3;
+    in-out property <color> faint: #ffffff80;
+    in-out property <color> tile: #ffffff1a;
+    in-out property <color> tile-border: #ffffff14;
+    in-out property <string> font-family: "Segoe UI";
+    in-out property <string> font-light: "Segoe UI Light"; // light-weight face for big numbers/titles
+    // Accent / status colours used as TEXT or thin strokes; src/appearance.rs darkens them on light themes for contrast.
+    in-out property <color> accent-text: #4cc2ff;
+    in-out property <color> green: #7ee0a6;
+    in-out property <color> amber: #ffb454;
+    in-out property <color> pink: #ff7aa8;
+}
+
+// Design tokens: the only place raw spacing / radius / type / alpha / easing values live. See docs/DESIGN-SYSTEM.md.
+export global Tokens {
+    // spacing scale (4 / 8 / 12 / 16 / 24)
+    out property <length> s1: 4px;
+    out property <length> s2: 8px;
+    out property <length> s3: 12px;
+    out property <length> s4: 16px;
+    out property <length> s6: 24px;
+    // radius scale (outer = inner + padding)
+    out property <length> r-sm: 4px;
+    out property <length> r-md: 6px;
+    out property <length> r-lg: 8px;
+    out property <length> r-xl: 12px;
+    out property <length> r-2xl: 16px;
+    // type scale
+    out property <length> fs-micro: 11px;
+    out property <length> fs-caption: 12px;
+    out property <length> fs-label: 13px;
+    out property <length> fs-body: 14px;
+    out property <length> fs-lead: 16px;
+    out property <length> fs-title: 20px;
+    out property <length> fs-stat: 22px;
+    out property <length> fs-display: 28px;
+    // hit targets
+    out property <length> hit-md: 32px;
+    out property <length> hit-lg: 40px;
+    // fills / outlines are `Theme.text.with-alpha(..)` at one of these steps
+    out property <float> a-wash: 0.08;     // resting quiet fill
+    out property <float> a-fill: 0.12;     // control fill, 1px outlines
+    out property <float> a-strong: 0.2;    // hover, tracks
+    out property <float> a-disabled: 0.4;  // opacity of disabled controls
+    out property <float> press-scale: 0.96;
+    // the one easing: ease-out (strong)
+    out property <easing> ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+export global Nav {
+    // 0 home, 1 music, 2 timer, 3 reminders, 4 clipboard, 5 settings, 6 agenda, 7 controls, 8 onboarding (no tab)
+    in-out property <int> page: 0;
+    in-out property <bool> open: false;
+    // Per-page visibility toggles (Settings -> Pages). Settings is always visible.
+    in-out property <bool> show-home: true;
+    in-out property <bool> show-music: true;
+    in-out property <bool> show-timer: true;
+    in-out property <bool> show-reminders: true;
+    in-out property <bool> show-shelf: true;
+    in-out property <bool> show-agenda: true;
+    in-out property <bool> show-controls: true;
+    // Target island size, written by the Rust shell; the Slint island animates toward it.
+    in-out property <length> target-w: 128px;
+    in-out property <length> target-h: 4px;
+    // Size of the page content area (only changes on open/navigate, so content never squashes during close).
+    in-out property <length> page-w: 700px;
+    in-out property <length> page-h: 376px;
+    callback navigate(int);
+    callback request-close();
+}
+
+export global TimerState {
+    in-out property <bool> active; // a timer exists (running or paused) -> pill visible
+    in-out property <bool> running;
+    in-out property <bool> on-break;
+    in-out property <string> time-text: "25:00";
+    in-out property <float> progress: 0; // 0..1 elapsed share of the current phase
+    in-out property <string> local-time: "";
+    in-out property <int> focus-min: 25;
+    in-out property <int> break-min: 5;
+    in-out property <int> preset: 0; // 0 = 25/5, 1 = 30/5, 2 = custom
+    callback start(int, int);   // focus, break minutes; starts immediately
+    callback toggle();          // pause/resume (starts the selected preset if idle)
+    callback reset();
+    callback set-preset(int);
+    callback set-custom(int, int);
+}
+
+export struct LyricLines { prev: string, cur: string, next: string, next2: string }
+
+export global MusicState {
+    in-out property <bool> has-session;
+    in-out property <bool> playing;
+    in-out property <string> title: "Nothing playing";
+    in-out property <string> artist;
+    in-out property <string> app-name;
+    in-out property <image> art;
+    in-out property <bool> has-art;
+    in-out property <float> progress; // 0..1, updated by the owner only while visible
+    in-out property <string> elapsed-text: "0:00";
+    in-out property <string> remaining-text: "-0:00";
+    in-out property <bool> has-lyrics;
+    in-out property <LyricLines> lyrics;
+    in-out property <bool> liked;   // local favourite, saved on this PC
+    callback toggle-like();
+    callback play-pause();
+    callback next();
+    callback previous();
+    callback seek(float);
+}
+
+export struct TodoItem { id: int, text: string, done: bool, due-text: string }
+
+export global RemindersState {
+    in-out property <[TodoItem]> items;
+    in-out property <string> next-up-text;   // e.g. "Call mom"
+    in-out property <string> next-up-when;   // e.g. "in 12 min", empty if none
+    in-out property <bool> has-next-up;
+    callback add(string, int);   // text, remind-in minutes (0 = no reminder)
+    callback toggle(int);
+    callback remove(int);
+    callback focus-input(bool);  // text field gained/lost focus (shell grants keyboard focus)
+}
+
+export struct Clip {
+    id: int, kind: string, // "text" | "link" | "color" | "image" | "file"
+    text: string, color: color, image: image,
+    x: length, y: length, w: length, h: length, pinned: bool,
+}
+
+export global ShelfState {
+    in-out property <[Clip]> clips;
+    in-out property <int> selected: -1;
+    in-out property <length> content-h: 0px;
+    in-out property <length> view-w: 640px; // width of the clip grid, set by the page so Rust packs to the real width
+    callback resized();
+    in-out property <bool> paused;
+    callback select(int);
+    callback copy-again(int);
+    callback pin(int);
+    callback remove(int);
+    callback clear-all();
+    callback toggle-pause();
+}
+
+export global WeatherState {
+    in-out property <bool> has-data;
+    in-out property <string> temp-text: "--°";
+    in-out property <string> label: "Weather";
+    in-out property <string> glyph: "☁";
+    in-out property <string> hi-lo: "";
+    in-out property <string> updated-hint: "";
+    in-out property <string> city;
+    in-out property <bool> fahrenheit;
+    callback search-city(string);
+    callback set-fahrenheit(bool);
+    callback refresh();            // Home opened: refetch if data older than 30 min
+    callback focus-input(bool);    // city text field gained/lost focus
+    in-out property <bool> searching;
+    in-out property <string> error;
+}
+
+export global HomeState {
+    in-out property <string> clock-text: "9:41";
+    in-out property <string> greeting: "Good evening";
+    in-out property <string> date-text: "Wednesday, 9 December";
+    callback refresh();            // Home page shown / island opened: recompute now
+}
+
+export global Settings {
+    in-out property <bool> open-on-hover: true;
+    in-out property <bool> launch-at-startup: false;
+    in-out property <int> hover-delay: 1;   // 0 instant, 1 short(150ms), 2 long(400ms)
+    in-out property <int> close-after: 0;   // 0 0.5s, 1 2s, 2 never
+    in-out property <int> accent-index: 0;
+    in-out property <int> corners: 1;       // 0 sharp, 1 soft, 2 round
+    in-out property <int> motion: 0;        // 0 full, 1 reduced
+    in-out property <int> language: 0;      // 0 English, 1 Português (Brasil)
+    in-out property <bool> onboarded: false;
+    in-out property <int> sub-tab: 0;      // 0 General, 1 Appearance, 2 Actions, 3 Extras
+    callback changed();
+    callback sub-changed();
+}

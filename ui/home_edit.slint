@@ -1,0 +1,99 @@
+import { Theme } from "globals.slint";
+import { ControlsState } from "controls.slint";
+import { WeatherState, MusicState, TimerState, RemindersState, ShelfState, HomeState } from "globals.slint";
+import { AgendaState } from "agenda.slint";
+import { ZonesState } from "timer.slint";
+
+// Customisable Home: data model + shared helpers. src/home_layout.rs owns the layout rules and persists it in prefs.json.
+
+// kind: 0 clock, 1 weather, 2 next up, 3 music, 4 next event, 5 timer, 6 reminders, 7 clipboard, 8 battery,
+//       9 volume, 10 brightness, 11 system, 12 calendar, 13 world clock, 14 quick actions, 15 unread mail, 16 note,
+//       17 agenda (next events list)
+// col/row/w/h are grid cells (4 columns, up to 3 rows). tint: 0 default, 1..7 palette.
+export struct HomeItem { kind: int, col: int, row: int, w: int, h: int, tint: int, text: string }
+// Per-kind size limits (filled by Rust so the rules live in one place).
+export struct HomeCat { kind: int, min-w: int, min-h: int, max-w: int, max-h: int, def-w: int, def-h: int }
+
+export global HomeLayout {
+    in-out property <[HomeItem]> items;
+    in property <[HomeCat]> catalog;
+    in-out property <bool> editing: false;
+    in property <int> rows: 2;               // grid rows shown (2, or 3 while editing / when needed)
+    in property <bool> can-add: true;        // a free cell exists
+    in property <bool> demo: false;          // first time in edit mode: play the resize demo
+    in property <bool> needs-controls: false; // a battery/volume/brightness/quick widget exists
+    callback set-editing(bool);
+    callback arrange(int, int, int, int, int); // index, col, row, w, h (preview while dragging)
+    callback commit();                       // gesture finished: persist
+    callback add(int);
+    callback remove(int);
+    callback set-tint(int, int);
+    callback set-text(int, string);
+    callback reset();
+    callback focus-input(bool);
+}
+
+// Extra Home data: short date, mini month and system load. Refreshed only while the island is open.
+export global HomeData {
+    in-out property <string> date-short;
+    in-out property <string> month-title;
+    in-out property <string> weekday-name;
+    in-out property <int> day: 1;
+    in-out property <int> first-dow: 0;   // weekday of the 1st, 0 = Sunday
+    in-out property <int> month-days: 30;
+    in-out property <[string]> dow-letters: ["S", "M", "T", "W", "T", "F", "S"];
+    in-out property <float> cpu: 0;
+    in-out property <float> ram: 0;
+    callback sample();                    // read CPU/RAM now
+}
+
+export global Tint {
+    public pure function color(t: int, def: color) -> color {
+        t == 1 ? Theme.accent-text : t == 2 ? Theme.green : t == 3 ? Theme.amber : t == 4 ? Theme.pink
+        : t == 5 ? #b794f6 : t == 6 ? #3dd6d0 : t == 7 ? #ff6b6b : def
+    }
+}
+
+export global HomeMeta {
+    public pure function name(k: int) -> string {
+        k == 0 ? @tr("Clock") : k == 1 ? @tr("Weather") : k == 2 ? @tr("Next up") : k == 3 ? @tr("Music")
+        : k == 4 ? @tr("Next event") : k == 5 ? @tr("Timer") : k == 6 ? @tr("Reminders") : k == 7 ? @tr("Clipboard")
+        : k == 8 ? @tr("Battery") : k == 9 ? @tr("Volume") : k == 10 ? @tr("Brightness") : k == 11 ? @tr("System")
+        : k == 12 ? @tr("Calendar") : k == 13 ? @tr("World clock") : k == 14 ? @tr("Quick actions") : k == 15 ? @tr("Unread mail")
+        : k == 17 ? @tr("Agenda") : @tr("Note")
+    }
+    public pure function blurb(k: int) -> string {
+        k == 0 ? @tr("Time, greeting and date") : k == 1 ? @tr("Temperature and forecast") : k == 2 ? @tr("Timer or next reminder")
+        : k == 3 ? @tr("Now playing with lyrics") : k == 4 ? @tr("Upcoming calendar events") : k == 5 ? @tr("Start and watch a focus timer")
+        : k == 6 ? @tr("Your next to-dos") : k == 7 ? @tr("Latest copied item") : k == 8 ? @tr("Charge level")
+        : k == 9 ? @tr("Quick volume slider") : k == 10 ? @tr("Quick brightness slider") : k == 11 ? @tr("CPU and memory load")
+        : k == 12 ? @tr("Mini month calendar") : k == 13 ? @tr("Another time zone") : k == 14 ? @tr("Screenshot, lock and more")
+        : k == 15 ? @tr("Unread Gmail count") : k == 17 ? @tr("Your next events at a glance") : @tr("Free text note")
+    }
+    public pure function glyph(k: int) -> string {
+        k == 0 ? "\u{E823}" : k == 1 ? "\u{E753}" : k == 2 ? "\u{E81C}" : k == 3 ? "\u{E8D6}"
+        : k == 4 ? "\u{E787}" : k == 5 ? "\u{E916}" : k == 6 ? "\u{E7BA}" : k == 7 ? "\u{F0E3}"
+        : k == 8 ? "\u{EBAA}" : k == 9 ? "\u{E995}" : k == 10 ? "\u{E706}" : k == 11 ? "\u{E950}"
+        : k == 12 ? "\u{E163}" : k == 13 ? "\u{E909}" : k == 14 ? "\u{E7C5}" : k == 15 ? "\u{E715}"
+        : k == 17 ? "\u{E787}" : "\u{E70B}"
+    }
+    // Colour of the tile body and of the accents drawn on it.
+    public pure function fill(k: int, t: int) -> color {
+        t > 0 ? Tint.color(t, Theme.accent).with-alpha(0.22)
+        : k == 0 ? Theme.accent : k == 1 ? Theme.amber.with-alpha(0.2) : k == 3 ? Theme.pink.with-alpha(0.18) : Theme.tile
+    }
+    public pure function ink(k: int, t: int) -> color {
+        Tint.color(t, k == 0 ? Theme.on-accent : k == 1 || k == 10 || k == 16 ? Theme.amber : k == 2 || k == 5 || k == 8 ? Theme.green
+            : k == 3 || k == 15 ? Theme.pink : Theme.accent-text)
+    }
+    public pure function fg(k: int, t: int) -> color { k == 0 && t == 0 ? Theme.on-accent : Theme.text }
+    // Live value shown in the add-widget list.
+    public pure function preview(k: int) -> string {
+        k == 0 ? HomeState.clock-text : k == 1 ? WeatherState.temp-text : k == 2 ? (TimerState.active ? TimerState.time-text : "...")
+        : k == 3 ? "\u{266A}" : k == 4 ? "14:30" : k == 5 ? TimerState.time-text : k == 6 ? "- - -" : k == 7 ? "Ctrl+V"
+        : k == 8 ? ControlsState.battery-pct + "%" : k == 9 ? Math.round(ControlsState.volume * 100) + "%"
+        : k == 10 ? Math.round(ControlsState.brightness * 100) + "%" : k == 11 ? "CPU" : k == 12 ? HomeData.day + ""
+        : k == 13 ? (ZonesState.items.length > 0 ? ZonesState.items[0].time : "--:--") : k == 14 ? "+ + +"
+        : k == 15 ? AgendaState.unread + "" : k == 17 ? "14:30" : "Aa"
+    }
+}

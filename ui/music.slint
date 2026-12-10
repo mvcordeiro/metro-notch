@@ -1,0 +1,143 @@
+import { Tokens } from "globals.slint";
+import { Theme, MusicState } from "globals.slint";
+import { Prefs } from "prefs.slint";
+import { Enter, Chip, Slider, Motion, IconButton } from "widgets.slint";
+import { Visualizer } from "hud.slint";
+
+component Glyph inherits Path {
+    in property <string> d;
+    width: 20px; height: 20px;
+    viewbox-width: 24; viewbox-height: 24;
+    commands: root.d;
+    fill: Theme.text;
+}
+
+export component MusicPage inherits Rectangle {
+    // Art + controls (left)
+    Enter {
+        index: 0; x: 24px; y: 8px; width: 168px; height: 224px;
+        Rectangle {
+            x: 0px; y: 0px; width: 168px; height: 168px;
+            border-radius: Tokens.r-sm;
+            clip: true;
+            background: Theme.pink.with-alpha(0.2);
+            if MusicState.has-art : Image {
+                source: MusicState.art;
+                width: parent.width; height: parent.height;
+                image-fit: cover;
+            }
+            if !MusicState.has-art : Path {
+                width: 56px; height: 56px; viewbox-width: 24; viewbox-height: 24;
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                commands: "M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z";
+                stroke: Theme.pink; stroke-width: 1.5px; fill: transparent;
+            }
+        }
+        Rectangle { x: 0px; y: 176px; width: 168px; height: 40px;
+        HorizontalLayout {
+            alignment: end; spacing: Tokens.s1;
+            IconButton {
+                circle: true; size: 40px; fill: transparent; hover-fill: Theme.text.with-alpha(Tokens.a-strong);
+                label: MusicState.liked ? @tr("Unlike") : @tr("Like");
+                opacity: MusicState.has-session ? 1 : 0.4;
+                enabled: MusicState.has-session;
+                clicked => { MusicState.toggle-like(); }
+                Path {
+                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24;
+                    commands: "M12 21s-7.5-4.6-9.6-9.2C1 8.6 2.8 5 6.2 5c2 0 3.7 1.1 4.6 2.7h2.4C14.1 6.1 15.8 5 17.8 5c3.4 0 5.2 3.6 3.8 6.8C19.5 16.4 12 21 12 21z";
+                    fill: MusicState.liked ? Theme.pink : transparent; stroke: MusicState.liked ? Theme.pink : Theme.text.with-alpha(0.75); stroke-width: 2px; stroke-line-join: round;
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            IconButton {
+                circle: true; size: 40px; fill: transparent; hover-fill: Theme.text.with-alpha(Tokens.a-strong);
+                label: @tr("Previous");
+                opacity: MusicState.has-session ? 1 : 0.4;
+                clicked => { MusicState.previous(); }
+                Glyph { d: "M6 5h2v14H6zM20 5v14L9 12z"; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+            }
+            IconButton {
+                circle: true; size: 40px; fill: Theme.accent; hover-fill: Theme.accent.brighter(0.15);
+                label: MusicState.playing ? @tr("Pause") : @tr("Play");
+                opacity: MusicState.has-session ? 1 : 0.4;
+                clicked => { MusicState.play-pause(); }
+                Glyph {
+                    d: MusicState.playing ? "M6 5h4v14H6zM14 5h4v14h-4z" : "M8 5v14l11-7z";
+                    fill: Theme.on-accent;
+                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                }
+            }
+            IconButton {
+                circle: true; size: 40px; fill: transparent; hover-fill: Theme.text.with-alpha(Tokens.a-strong);
+                label: @tr("Next");
+                opacity: MusicState.has-session ? 1 : 0.4;
+                clicked => { MusicState.next(); }
+                Glyph { d: "M16 5h2v14h-2zM4 5l11 7L4 19z"; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+            }
+        }
+        }
+    }
+
+    // Info + lyrics (right)
+    Rectangle {
+        x: 216px; y: 8px; width: parent.width - 216px - 24px; height: parent.height - 8px;
+
+        Enter {
+            index: 1; x: 0; y: 0; width: parent.width; height: 64px;
+            Text {
+                x: 0; y: 0; width: parent.width - 96px; height: 36px;
+                text: MusicState.title; color: Theme.text; font-size: Tokens.fs-display; font-weight: 300; font-family: Theme.font-light;
+                overflow: elide; vertical-alignment: center;
+            }
+            Text {
+                x: 0; y: 40px; width: parent.width - 96px; height: 20px;
+                text: MusicState.has-session ? (MusicState.artist + (MusicState.app-name != "" && MusicState.artist != "" ? " · " : "") + MusicState.app-name) : @tr("Play something to see it here");
+                color: Theme.dim; font-size: Tokens.fs-body; overflow: elide;
+            }
+            Visualizer { x: parent.width - 110px; y: 10px; width: 20px; height: 16px; active: MusicState.playing; }
+            Chip {
+                x: parent.width - self.width; y: 4px;
+                label: @tr("Lyrics"); on: Prefs.show-lyrics;
+                clicked => { Prefs.show-lyrics = !Prefs.show-lyrics; Prefs.changed(); }
+            }
+        }
+
+        // Lyrics (hidden when off or none)
+        Enter {
+            index: 2; x: 0; y: 72px; width: parent.width; height: 112px;
+            VerticalLayout {
+                alignment: center; spacing: Tokens.s1;
+                visible: MusicState.has-lyrics && Prefs.show-lyrics;
+                Text { text: MusicState.lyrics.prev; color: Theme.text.with-alpha(0.35); font-size: Tokens.fs-label; height: 18px; overflow: elide; }
+                Text { text: MusicState.lyrics.cur; color: Theme.text; font-size: 24px; font-weight: 300; font-family: Theme.font-light; height: 34px; overflow: elide; }
+                Text { text: MusicState.lyrics.next; color: Theme.text.with-alpha(0.55); font-size: Tokens.fs-body; height: 20px; overflow: elide; }
+                Text { text: MusicState.lyrics.next2; color: Theme.text.with-alpha(0.35); font-size: Tokens.fs-label; height: 18px; overflow: elide; }
+            }
+            Text {
+                width: parent.width; height: parent.height;
+                visible: !(MusicState.has-lyrics && Prefs.show-lyrics) && MusicState.has-session;
+                text: Prefs.show-lyrics ? @tr("No synced lyrics") : @tr("Lyrics are off"); color: Theme.faint; font-size: Tokens.fs-body;
+                vertical-alignment: center;
+            }
+        }
+
+        // Progress
+        Enter {
+            index: 3; x: 0; y: 192px; width: parent.width; height: 40px;
+            Slider {
+                y: 0; width: parent.width;
+                label: @tr("Seek");
+                value: MusicState.progress;
+                released(v) => { MusicState.seek(v); }
+            }
+            Text {
+                x: 0; y: 22px; text: MusicState.elapsed-text; color: Theme.dim; font-size: Tokens.fs-caption;
+                font-family: Theme.font-family;
+            }
+            Text {
+                x: parent.width - self.width; y: 22px; text: MusicState.remaining-text; color: Theme.dim; font-size: Tokens.fs-caption;
+                horizontal-alignment: right; font-family: Theme.font-family;
+            }
+        }
+    }
+}

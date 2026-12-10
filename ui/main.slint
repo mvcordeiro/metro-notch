@@ -1,0 +1,195 @@
+import { Tokens } from "globals.slint";
+import { Theme, Nav, TimerState, Settings, MusicState } from "globals.slint";
+import { HomePage } from "home.slint";
+import { MusicPage } from "music.slint";
+import { TimerPage } from "timer.slint";
+import { RemindersPage } from "reminders.slint";
+import { ShelfPage } from "shelf.slint";
+import { SettingsPage } from "settings.slint";
+import { AgendaPage, AgendaState } from "agenda.slint";
+import { ControlsPage, ControlsState } from "controls.slint";
+import { OnboardingPage, OnboardState } from "onboarding.slint";
+import { Appearance } from "theme.slint";
+import { Prefs } from "prefs.slint";
+import { Motion } from "widgets.slint";
+import { FlarePair } from "flare.slint";
+
+export { AgendaState, ControlsState, OnboardState }
+export { Appearance } from "theme.slint";
+export { ZonesState, ZoneRow } from "timer.slint";
+export { Prefs, TimerPreset } from "prefs.slint";
+export { HomeLayout, HomeData, HomeItem, HomeCat } from "home_edit.slint";
+import { ActivityOverlay, Extras, Activity } from "hud.slint";
+
+export { Activity, Extras, EventPill } from "hud.slint";
+export { FilesState, FileItem } from "files.slint";
+
+export { Theme, Nav, TimerState, MusicState, RemindersState, ShelfState, WeatherState, HomeState, Settings } from "globals.slint";
+
+component Tab inherits Rectangle {
+    in property <string> label;
+    in property <int> index;
+    property <bool> active: Nav.page == root.index;
+    width: t.preferred-width; height: 30px;
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-checked: root.active;
+    t := Text {
+        text: root.label; font-size: 17px; font-weight: 300; font-family: Theme.font-light;
+        color: root.active ? Theme.text : (ta.has-hover ? Theme.text.with-alpha(0.7) : Theme.text.with-alpha(0.5));
+        transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
+        animate color { duration: Motion.fast; }
+        animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
+    }
+    // accent underline marks the current tab (flat, no glow)
+    Rectangle {
+        y: parent.height - 2px; height: 2px; width: root.active ? parent.width : 0px; x: 0;
+        background: Theme.accent;
+        animate width { duration: Motion.base; easing: Tokens.ease; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Nav.navigate(root.index); } }
+}
+
+export component MainWindow inherits Window {
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    title: "Notch";
+    default-font-family: Theme.font-family;
+
+    property <duration> open-ms: Appearance.open-ms;
+    property <bool> pill: !Nav.open && TimerState.active && Appearance.mode != 3;
+
+    // Island (black body). Open/close share one curve for width, height and corner radii so the shape morphs as a unit.
+    isl := Rectangle {
+        // Ilha: a pill (fully rounded for short states, capped for tall pages). Notch: flat top, 12px closed -> page radius open.
+        property <length> r: Appearance.mode == 2 ? min(self.height / 2, max(Theme.corner, 28px))
+            : (Nav.open || Appearance.mode != 1 ? Theme.corner : 12px);
+        x: (root.width - self.width) / 2; y: 0;
+        width: Nav.target-w; height: Nav.target-h;
+        background: Theme.island-bg;
+        border-bottom-left-radius: self.r;
+        border-bottom-right-radius: self.r;
+        border-top-left-radius: Appearance.mode == 2 ? self.r : 0px;
+        border-top-right-radius: self.border-top-left-radius;
+        clip: true;
+        opacity: (Nav.open || Appearance.shaped) ? 1 : 0;
+        states [
+            opened when Nav.open: {
+                width: Nav.target-w;
+                height: Nav.target-h;
+                in {
+                    animate width { duration: Appearance.open-ms; easing: Appearance.anim == 0 ? cubic-bezier(0.3, 1.3, 0.5, 1) : (Appearance.anim == 1 ? cubic-bezier(0.2, 0.8, 0.2, 1) : cubic-bezier(0.2, 1, 0.3, 1)); }
+                    animate height { duration: Appearance.open-ms; easing: Appearance.anim == 0 ? cubic-bezier(0.3, 1.3, 0.5, 1) : (Appearance.anim == 1 ? cubic-bezier(0.2, 0.8, 0.2, 1) : cubic-bezier(0.2, 1, 0.3, 1)); }
+                }
+                out {
+                    animate width { duration: Appearance.close-ms; easing: cubic-bezier(0.4, 0, 0.1, 1); }
+                    animate height { duration: Appearance.close-ms; easing: cubic-bezier(0.4, 0, 0.1, 1); }
+                }
+            }
+        ]
+        // Corner radii follow the size animation (same duration and curve, no overshoot); Ilha derives its radius from the height.
+        animate border-bottom-left-radius, border-bottom-right-radius { duration: Appearance.mode == 2 || Appearance.anim == 3 ? 0ms : (Nav.open ? Appearance.open-ms : Appearance.close-ms); easing: cubic-bezier(0.4, 0, 0.1, 1); }
+        animate opacity { duration: Nav.open ? 60ms : 120ms; delay: Nav.open ? 0ms : Appearance.close-ms * 0.6; }
+
+        // Content container has the page's final size so it does not stretch while the island animates.
+        // It fades out quickly on close (a page-sized opacity layer is the expensive part of the shrink).
+        content := Rectangle {
+            x: (parent.width - self.width) / 2;
+            width: Nav.page-w; height: Nav.page-h;
+            opacity: Nav.open ? 1 : 0;
+            visible: Nav.open || self.opacity > 0.01;
+            y: Nav.open ? 0px : -12px;
+            animate opacity { duration: Nav.open ? 300ms : 90ms; delay: Nav.open ? 120ms : 0ms; }
+            // On close the page stays put while it fades, then snaps up invisibly.
+            animate y { duration: Theme.reduced-motion ? 0ms : (Nav.open ? 500ms : 1ms); delay: Nav.open ? 0ms : 150ms; easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
+
+            HorizontalLayout {
+                x: 22px; y: 6px; height: 30px; spacing: 17px; alignment: start;
+                visible: Nav.page != 8;
+                if Nav.show-home : Tab { label: @tr("Home"); index: 0; }
+                if Nav.show-music : Tab { label: @tr("Music"); index: 1; }
+                if Nav.show-timer : Tab { label: @tr("Timer"); index: 2; }
+                if Nav.show-reminders : Tab { label: @tr("Reminders"); index: 3; }
+                if Nav.show-shelf : Tab { label: @tr("Clipboard"); index: 4; }
+                if Nav.show-agenda : Tab { label: @tr("Agenda"); index: 6; }
+                if Nav.show-controls : Tab { label: @tr("Controls"); index: 7; }
+                Tab { label: @tr("Settings"); index: 5; }
+            }
+            pages := Rectangle {
+                y: Nav.page == 8 ? 0px : 44px; height: parent.height - self.y;
+                if Nav.page == 0 : HomePage { }
+                if Nav.page == 1 : MusicPage { }
+                if Nav.page == 2 : TimerPage { }
+                if Nav.page == 3 : RemindersPage { }
+                if Nav.page == 4 : ShelfPage { }
+                if Nav.page == 5 : SettingsPage { }
+                if Nav.page == 6 : AgendaPage { }
+                if Nav.page == 7 : ControlsPage { }
+                if Nav.page == 8 : OnboardingPage { }
+            }
+        }
+    }
+
+    // Notch mode: concave quarter-circle flares blending the island into the screen edge
+    FlarePair { bx: isl.x; bw: isl.width; }
+
+    // Closed-state live activities (volume/brightness HUD, charging, now playing)
+    ActivityOverlay { x: 0; y: 0; width: root.width; height: root.height; }
+
+    // Idle line (closed, no timer)
+    Rectangle {
+        x: (root.width - self.width) / 2; y: 0;
+        width: 128px; height: 4px;
+        border-bottom-left-radius: 2px; border-bottom-right-radius: 2px;
+        background: Theme.text.with-alpha(0.6);
+        opacity: (!Nav.open && !TimerState.active && Appearance.mode == 0 && !(Extras.now-playing && MusicState.playing && !Activity.show)) ? 1 : 0;
+        animate opacity { duration: 250ms; }
+    }
+
+    // Top-edge pill (closed + timer active)
+    FlarePair { bx: tpill.x; bw: tpill.width; by: tpill.y; alpha: tpill.opacity; }
+    tpill := Rectangle {
+        x: (root.width - self.width) / 2; y: root.pill ? 0px : -10px;
+        width: 160px; height: 34px;
+        background: Theme.island-bg;
+        border-bottom-left-radius: Appearance.mode == 2 ? 17px : Theme.corner > 30px ? 17px : (Theme.corner > 10px ? 14px : 2px);
+        border-bottom-right-radius: self.border-bottom-left-radius;
+        border-top-left-radius: Appearance.mode == 2 ? 17px : 0px;
+        border-top-right-radius: self.border-top-left-radius;
+        opacity: root.pill ? 1 : 0;
+        visible: self.opacity > 0.01;
+        animate opacity { duration: 250ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+        animate y { duration: 350ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+        HorizontalLayout {
+            padding-left: Tokens.s3; padding-right: Tokens.s1; spacing: 6px; alignment: start;
+            Rectangle { width: 8px; height: 8px; y: 13px; background: TimerState.on-break ? Theme.amber : Theme.green; }
+            Rectangle {
+                width: pt.preferred-width + 12px; height: 30px; y: 2px;
+                accessible-role: button; accessible-label: @tr("Open timer");
+                pt := Text { text: TimerState.time-text; color: Theme.text; font-size: Tokens.fs-lead; font-weight: 600; vertical-alignment: center; horizontal-alignment: center; }
+                TouchArea { mouse-cursor: pointer; clicked => { Nav.navigate(2); } }
+            }
+            Rectangle {
+                width: 30px; height: 30px; y: 2px; border-radius: Tokens.r-sm; background: Theme.text.with-alpha(Tokens.a-fill);
+                accessible-role: button; accessible-label: @tr("Pause or resume timer");
+                Path {
+                    width: 16px; height: 16px; viewbox-width: 24; viewbox-height: 24;
+                    commands: TimerState.running ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4.5v15l13-7.5z";
+                    fill: Theme.text;
+                }
+                TouchArea { mouse-cursor: pointer; clicked => { TimerState.toggle(); } }
+            }
+            Rectangle {
+                width: 30px; height: 30px; y: 2px; border-radius: Tokens.r-sm; background: Theme.text.with-alpha(Tokens.a-fill);
+                accessible-role: button; accessible-label: @tr("Reset timer");
+                Path {
+                    width: 16px; height: 16px; viewbox-width: 24; viewbox-height: 24;
+                    commands: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5";
+                    stroke: Theme.text.with-alpha(0.8); stroke-width: 2px; fill: transparent;
+                }
+                TouchArea { mouse-cursor: pointer; clicked => { TimerState.reset(); } }
+            }
+        }
+    }
+}

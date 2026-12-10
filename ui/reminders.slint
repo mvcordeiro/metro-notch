@@ -1,0 +1,170 @@
+import { Tokens } from "globals.slint";
+import { Theme, RemindersState } from "globals.slint";
+import { IconButton, Button, Chip, Enter, Motion } from "widgets.slint";
+import { Prefs } from "prefs.slint";
+
+export component RemindersPage inherits Rectangle {
+    property <bool> pick-open: false;
+    property <int> mins: 0;        // selected remind-in minutes, 0 = none
+    property <bool> custom: false;
+    property <string> ctext: "";
+
+    function submit() {
+        if (note.text != "") {
+            RemindersState.add(note.text, root.mins);
+            note.text = "";
+            root.mins = 0;
+            root.pick-open = false;
+            root.custom = false;
+            root.ctext = "";
+        }
+    }
+    function pick(m: int) {
+        root.custom = false;
+        root.mins = root.mins == m ? 0 : m;
+    }
+
+    Enter {
+    index: 0; width: parent.width; height: parent.height;
+    VerticalLayout {
+        padding: Tokens.s6; padding-top: Tokens.s2; spacing: Tokens.s2;
+
+        // quick-note bar: the bell opens the remind-in options inside the field
+        HorizontalLayout {
+            spacing: Tokens.s2; height: 40px;
+            Rectangle {
+                border-radius: Tokens.r-md; background: Theme.text.with-alpha(Tokens.a-fill);
+                border-width: note.has-focus ? 2px : 0px; border-color: Theme.accent;
+                note := TextInput {
+                    x: 16px; width: parent.width - 32px - 44px - (root.pick-open ? 330px : 0px); height: 20px;
+                    y: (parent.height - self.height) / 2;
+                    font-size: Tokens.fs-body; color: Theme.text; single-line: true;
+                    accessible-label: @tr("Quick note");
+                    accepted => { root.submit(); }
+                    changed has-focus => { RemindersState.focus-input(self.has-focus); }
+                }
+                if note.text == "" : Text {
+                    x: 16px; y: (parent.height - self.height) / 2;
+                    text: @tr("Remind me to…"); font-size: Tokens.fs-body; color: Theme.faint;
+                }
+                if root.pick-open : HorizontalLayout {
+                    x: parent.width - 44px - 330px; width: 330px; y: 6px; height: 28px;
+                    spacing: 6px; alignment: end;
+                    for m[i] in Prefs.remind-presets : Chip {
+                        label: m < 60 ? @tr("{0} min", m) : (Math.mod(m, 60) == 0 ? @tr("{0} h", Math.floor(m / 60)) : @tr("{0} min", m));
+                        on: !root.custom && root.mins == m;
+                        clicked => { root.pick(m); }
+                        secondary => { Prefs.remove-remind-preset(i); }
+                    }
+                    if root.custom && root.mins > 0 : Chip {
+                        label: @tr("Save");
+                        clicked => { Prefs.add-remind-preset(root.mins); }
+                    }
+                    Rectangle {
+                        width: 96px; border-radius: 14px;
+                        background: root.custom ? Theme.accent : Theme.text.with-alpha(Tokens.a-fill);
+                        cmin := TextInput {
+                            text <=> root.ctext;
+                            x: 10px; width: 42px; height: 18px; y: 5px;
+                            font-size: Tokens.fs-caption; single-line: true;
+                            color: root.custom ? Theme.on-accent : Theme.text;
+                            input-type: number;
+                            accessible-label: @tr("Custom minutes");
+                            edited => {
+                                root.custom = true;
+                                root.mins = self.text.to-float() > 0 ? self.text.to-float() : 0;
+                            }
+                            accepted => { root.submit(); }
+                            changed has-focus => { RemindersState.focus-input(self.has-focus); }
+                        }
+                        if cmin.text == "" : Text {
+                            x: 10px; y: 6px; text: @tr("custom"); font-size: Tokens.fs-caption; color: Theme.faint;
+                        }
+                        Text {
+                            x: 56px; y: 6px; text: @tr("min"); font-size: Tokens.fs-caption;
+                            color: root.custom ? Theme.on-accent : Theme.dim;
+                        }
+                    }
+                }
+                // bell
+                Rectangle {
+                    x: parent.width - 40px; y: 4px; width: 32px; height: 32px; border-radius: Tokens.r-2xl;
+                    background: root.mins > 0 ? Theme.accent : (bell.has-hover || root.pick-open ? Theme.text.with-alpha(Tokens.a-fill) : transparent);
+                    accessible-role: button; accessible-label: @tr("Remind me in…");
+                    transform-scale: bell.pressed ? Tokens.press-scale : 1.0;
+                    animate background { duration: Motion.fast; }
+                    Path {
+                        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2 - 1px; width: 16px; height: 16px;
+                        viewbox-width: 24; viewbox-height: 24;
+                        commands: "M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM10 19a2 2 0 0 0 4 0";
+                        stroke: root.mins > 0 ? Theme.on-accent : Theme.text; stroke-width: 1.8px; fill: transparent;
+                    }
+                    bell := TouchArea { mouse-cursor: pointer; clicked => { root.pick-open = !root.pick-open; } }
+                }
+            }
+            Button {
+                label: @tr("Add"); primary: true; height: 40px;
+                clicked => { root.submit(); }
+            }
+        }
+
+        // next up
+        if RemindersState.has-next-up : Rectangle {
+            height: 36px; border-radius: Tokens.r-md; background: Theme.accent.with-alpha(0.16);
+            HorizontalLayout {
+                padding-left: 14px; padding-right: 14px; spacing: Tokens.s2;
+                Text { text: @tr("Next up"); font-size: Tokens.fs-caption; font-weight: 600; color: Theme.accent-text; vertical-alignment: center; }
+                Text { text: RemindersState.next-up-text; font-size: Tokens.fs-label; color: Theme.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                Text { text: RemindersState.next-up-when; font-size: Tokens.fs-caption; color: Theme.dim; vertical-alignment: center; }
+            }
+        }
+
+        // to-do list
+        if RemindersState.items.length == 0 : Text {
+            text: @tr("Nothing yet. Add a note above."); font-size: Tokens.fs-label; color: Theme.faint;
+            horizontal-alignment: center; vertical-alignment: center; vertical-stretch: 1;
+        }
+        Flickable {
+            vertical-stretch: 1;
+            content-height: list.preferred-height;
+            list := VerticalLayout {
+                spacing: 0px;
+                for it in RemindersState.items : Rectangle {
+                    height: 40px; border-radius: Tokens.r-md;
+                    background: row.has-hover ? Theme.text.with-alpha(Tokens.a-wash) : transparent;
+                    row := TouchArea { }
+                    HorizontalLayout {
+                        padding-left: Tokens.s2; padding-right: 6px; spacing: 10px;
+                        Rectangle {
+                            width: 20px; height: 20px; y: 10px; border-radius: 3px;
+                            background: it.done ? Theme.accent : transparent;
+                            border-width: 2px; border-color: it.done ? Theme.accent : Theme.faint;
+                            animate background { duration: Motion.fast; }
+                            accessible-role: checkbox; accessible-label: it.text; accessible-checked: it.done;
+                            if it.done : Path {
+                                x: (parent.width - self.width) / 2 - 2px; y: (parent.height - self.height) / 2 - 2px; width: 12px; height: 12px; viewbox-width: 24; viewbox-height: 24;
+                                commands: "M4 12.5l5 5L20 6.5"; stroke: Theme.on-accent; stroke-width: 3px; fill: transparent;
+                            }
+                            TouchArea { mouse-cursor: pointer; clicked => { RemindersState.toggle(it.id); } }
+                        }
+                        Text {
+                            text: it.text; font-size: Tokens.fs-body; overflow: elide; horizontal-stretch: 1;
+                            color: it.done ? Theme.faint : Theme.text; vertical-alignment: center;
+                        }
+                        Text { text: it.due-text; font-size: Tokens.fs-caption; font-family: Theme.font-family; color: Theme.dim; vertical-alignment: center; }
+                        Rectangle {
+                            width: 26px; opacity: row.has-hover ? 1 : 0;
+                            accessible-role: button; accessible-label: @tr("Delete");
+                            Path {
+                                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 10px; height: 10px; viewbox-width: 24; viewbox-height: 24;
+                                commands: "M5 5l14 14M19 5L5 19"; stroke: Theme.dim; stroke-width: 2.5px; fill: transparent;
+                            }
+                            TouchArea { mouse-cursor: pointer; clicked => { RemindersState.remove(it.id); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    }
+}
