@@ -808,3 +808,18 @@ msgstr "Abre o Gmail no navegador"
 
 msgid "Add your calendar link in Agenda"
 msgstr "Adicione o link da agenda em Agenda"
+
+msgid "Hide the edge"
+msgstr "Ocultar a borda"
+
+msgid "Hide the edge, even while music or a timer is active"
+msgstr "Ocultar a borda, mesmo com música ou timer ativos"
+
+msgid "No line, timer or music pill while closed. Hover the top edge to open."
+msgstr "Sem linha, timer ou música quando fechado. Passe o mouse na borda superior para abrir."
+
+msgid "Previous day"
+msgstr "Dia anterior"
+
+msgid "Next day"
+msgstr "Próximo dia"
