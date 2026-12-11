@@ -1,5 +1,5 @@
 import { Tokens } from "globals.slint";
-import { Theme, Nav, Settings, MusicState, WeatherState } from "globals.slint";
+import { Theme, Nav, Settings, MusicState, WeatherState, ShelfState } from "globals.slint";
 import { HomePage } from "home.slint";
 import { MusicPage } from "music.slint";
 import { TimerPage } from "timer.slint";
@@ -140,6 +140,22 @@ export component MainWindow inherits Window {
             Text { text: Activity.np-time; color: Theme.text; font-size: closed-info.compact ? Tokens.fs-caption : Tokens.fs-body; font-weight: 600; vertical-alignment: center; }
             Text { text: WeatherState.glyph; color: Theme.text; font-size: closed-info.compact ? Tokens.fs-caption : Tokens.fs-body; vertical-alignment: center; }
             Text { text: WeatherState.temp-text; color: Theme.text; font-size: closed-info.compact ? Tokens.fs-caption : Tokens.fs-body; vertical-alignment: center; }
+        }
+
+        if ShelfState.copy-feedback != "" && Nav.open : Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: max(48px, parent.height - 84px);
+            width: min(250px, parent.width - 32px); height: 38px;
+            border-radius: Tokens.r-xl;
+            border-width: 1px; border-color: Theme.text.with-alpha(0.18);
+            background: Theme.island-bg;
+            accessible-role: text;
+            accessible-label: ShelfState.copy-feedback;
+            Text {
+                text: ShelfState.copy-feedback; color: Theme.text;
+                font-size: Tokens.fs-caption; horizontal-alignment: center;
+                vertical-alignment: center; width: parent.width - 20px;
+            }
         }
     }
 

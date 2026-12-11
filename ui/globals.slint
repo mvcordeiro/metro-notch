@@ -141,6 +141,7 @@ export struct Clip {
 
 export global ShelfState {
     in-out property <[Clip]> clips;
+    in-out property <string> copy-feedback;
     in-out property <int> selected: -1;
     in-out property <length> content-h: 0px;
     in-out property <length> view-w: 640px; // width of the clip grid, set by the page so Rust packs to the real width

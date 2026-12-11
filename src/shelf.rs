@@ -2,7 +2,7 @@
 use crate::shell::Shell;
 use crate::{Clip, MainWindow, ShelfState};
 use serde::{Deserialize, Serialize};
-use slint::{ComponentHandle, Model, SharedPixelBuffer, Rgba8Pixel};
+use slint::{ComponentHandle, Model, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode};
 use std::cell::RefCell;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -139,6 +139,7 @@ struct Store {
 }
 
 thread_local! { static STORE: RefCell<Option<Store>> = const { RefCell::new(None) }; }
+thread_local! { static COPY_FEEDBACK_TIMER: Timer = Timer::default(); }
 
 fn hash_of(b: &[u8], tag: u8) -> u64 {
     let mut h = DefaultHasher::new();
@@ -553,6 +554,22 @@ pub fn init(ui: &MainWindow, _shell: &Shell) {
         };
         if ok {
             st.own_seq = unsafe { GetClipboardSequenceNumber() };
+        }
+        if let Some(ui) = st.ui.upgrade() {
+            let shelf = ui.global::<ShelfState>();
+            shelf.set_copy_feedback(SharedString::from(if ok {
+                crate::settings::t("Copied!", "Copiado!")
+            } else {
+                crate::settings::t("Could not copy", "Não foi possível copiar")
+            }));
+            let weak = st.ui.clone();
+            COPY_FEEDBACK_TIMER.with(|timer| {
+                timer.start(TimerMode::SingleShot, std::time::Duration::from_millis(1800), move || {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.global::<ShelfState>().set_copy_feedback(SharedString::new());
+                    }
+                });
+            });
         }
     }));
     g.on_pin(|id| with_store(|st| {
