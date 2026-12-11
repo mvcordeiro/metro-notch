@@ -93,6 +93,14 @@ export component MainWindow inherits Window {
         animate border-bottom-left-radius, border-bottom-right-radius { duration: Appearance.mode == 2 || Appearance.anim == 3 ? 0ms : (Nav.open ? Appearance.open-ms : Appearance.close-ms); easing: cubic-bezier(0.4, 0, 0.1, 1); }
         animate opacity { duration: Nav.open ? 60ms : 120ms; delay: Nav.open ? 0ms : Appearance.close-ms * 0.6; }
 
+        // Closed Notch / Island: the local time, unless a pill (now playing, timer, HUD) is drawn over it
+        Text {
+            x: (parent.width - self.width) / 2; y: 0px; width: self.preferred-width; height: parent.height;
+            text: Activity.np-time; color: Theme.text.with-alpha(0.85); font-size: Tokens.fs-caption; font-weight: 600; vertical-alignment: center;
+            opacity: !Nav.open && Appearance.shaped && !Activity.show && !TimerState.active && !(Extras.now-playing && MusicState.playing) ? 1 : 0;
+            animate opacity { duration: 150ms; }
+        }
+
         // Content container has the page's final size so it does not stretch while the island animates.
         // It fades out quickly on close (a page-sized opacity layer is the expensive part of the shrink).
         content := Rectangle {

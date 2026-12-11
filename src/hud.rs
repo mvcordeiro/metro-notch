@@ -73,6 +73,7 @@ thread_local! {
     static SHRINK_T: Timer = Timer::default();
     static NP_T: Timer = Timer::default();
     static NP_CLOCK: Timer = Timer::default();
+    static IDLE_CLOCK: Timer = Timer::default();
     static LAST_AC: Cell<Option<bool>> = const { Cell::new(None) };
     static LOW_SHOWN: Cell<bool> = const { Cell::new(false) };
     static START: Cell<Option<Instant>> = const { Cell::new(None) };
@@ -228,6 +229,8 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
     START.with(|s| s.set(Some(Instant::now())));
     crate::events::init(ui, shell);
     SHELL.with(|s| *s.borrow_mut() = Some(shell.clone()));
+    shell.on_view_change(sync_idle_clock);
+    sync_idle_clock(ui);
     LAST_AC.with(|l| l.set(Some(crate::win::power_status().0)));
     let sh = shell.clone();
     let weak = ui.as_weak();
@@ -361,6 +364,28 @@ pub fn toggle_play(shell: &Shell) {
         if m.get_has_session() {
             m.invoke_play_pause();
         }
+    }
+}
+
+/// Notch and Island modes show the local time on the closed shape when nothing else is on it. The 20 s timer exists only then.
+fn sync_idle_clock(ui: &MainWindow) {
+    let mode = ui.global::<Appearance>().get_mode();
+    let want = !ui.global::<Nav>().get_open() && (mode == 1 || mode == 2);
+    IDLE_CLOCK.with(|t| {
+        if !want {
+            t.stop();
+        } else if !t.running() {
+            update_np_time(ui);
+            let w = ui.as_weak();
+            t.start(TimerMode::Repeated, Duration::from_secs(20), move || {
+                if let Some(ui) = w.upgrade() {
+                    update_np_time(&ui);
+                }
+            });
+        }
+    });
+    if want {
+        update_np_time(ui);
     }
 }
 
