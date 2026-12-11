@@ -28,8 +28,6 @@ const LINE_VIS: (f32, f32) = (128.0, 4.0);
 const TOL_X: f32 = 6.0; // hover tolerance beside the visible closed shape, logical px
 const TOL_Y: f32 = 4.0; // ... and below it
 const LINE_WIN: (f32, f32) = (LINE_VIS.0 + 2.0 * TOL_X, LINE_VIS.1 + TOL_Y);
-const PILL_VIS: (f32, f32) = (160.0, 34.0);
-const PILL_WIN: (f32, f32) = (PILL_VIS.0 + 4.0, PILL_VIS.1);
 const EXTRA_PAD: f32 = 8.0; // window padding callers add around a closed activity pill (width)
 
 pub struct Cfg {
@@ -147,11 +145,7 @@ impl Shell {
         win::place_at(hwnd, (w * s).round() as i32, (h * s).round() as i32, g.h_align, (g.h_offset as f32 * s).round() as i32, (g.top() * s).round() as i32);
     }
 
-    fn pill_active(&self) -> bool {
-        self.0.borrow().geo.mode != 3 && self.ui().map(|u| u.global::<crate::TimerState>().get_active()).unwrap_or(false)
-    }
-
-    /// OS window size for the closed state (idle line strip or timer pill).
+    /// OS window size for the closed state.
     pub fn sync_closed_window(&self) {
         if self.0.borrow().open {
             return;
@@ -161,10 +155,6 @@ impl Shell {
             Some((bw, bh)) => (bw + if g.mode == 1 { 2.0 * FLARE } else { 0.0 } + 4.0, bh + 2.0),
             None => LINE_WIN,
         };
-        if self.pill_active() {
-            w = w.max(PILL_WIN.0 + if g.mode == 1 { 2.0 * FLARE } else { 0.0 });
-            h = h.max(PILL_WIN.1);
-        }
         let flares = if g.mode == 1 { 2.0 * FLARE } else { 0.0 }; // Notch mode draws a flare beside every pill
         for (ew, eh) in {
             let i = self.0.borrow();
@@ -420,9 +410,6 @@ impl Shell {
             Some((bw, bh)) => (bw + if g.mode == 1 { 2.0 * FLARE } else { 0.0 }, bh),
             None => LINE_VIS,
         }];
-        if self.pill_active() {
-            v.push((PILL_VIS.0 + if g.mode == 1 { 2.0 * FLARE } else { 0.0 }, PILL_VIS.1));
-        }
         for (sz, pad) in ex {
             if let Some((w, h)) = sz {
                 v.push((w - pad + if g.mode == 1 { 2.0 * FLARE } else { 0.0 }, h - 2.0));
@@ -438,7 +425,7 @@ impl Shell {
         Some((x as f32 / s, y as f32 / s, w as f32 / s))
     }
 
-    /// True when the cursor is on the visible closed shape (edge line, closed notch/island body, timer pill or
+    /// True when the cursor is on the visible closed shape (edge line, closed notch/island body or
     /// a live activity), with a few px of tolerance. The invisible rest of the window does not count.
     fn closed_hit(&self) -> bool {
         let Some((x, y, ww)) = self.cursor_logical() else { return false };

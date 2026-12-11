@@ -1,5 +1,5 @@
 import { Tokens } from "globals.slint";
-import { Theme, Nav, TimerState, Settings, MusicState } from "globals.slint";
+import { Theme, Nav, Settings, MusicState, WeatherState } from "globals.slint";
 import { HomePage } from "home.slint";
 import { MusicPage } from "music.slint";
 import { TimerPage } from "timer.slint";
@@ -58,7 +58,6 @@ export component MainWindow inherits Window {
     default-font-family: Theme.font-family;
 
     property <duration> open-ms: Appearance.open-ms;
-    property <bool> pill: !Nav.open && TimerState.active && Appearance.mode != 3;
 
     // Island (black body). Open/close share one curve for width, height and corner radii so the shape morphs as a unit.
     isl := Rectangle {
@@ -129,6 +128,17 @@ export component MainWindow inherits Window {
                 if Nav.page == 8 : OnboardingPage { }
             }
         }
+
+        // Keep useful information in the closed Notch / Island, even while a timer runs.
+        HorizontalLayout {
+            visible: !Nav.open && Appearance.shaped && !Activity.show && !(Extras.now-playing && MusicState.playing);
+            x: 12px; width: parent.width - 24px; height: parent.height; spacing: 8px; alignment: center;
+            accessible-role: text;
+            accessible-label: Activity.np-time + ", " + WeatherState.temp-text;
+            Text { text: Activity.np-time; color: Theme.text; font-size: Tokens.fs-body; font-weight: 600; vertical-alignment: center; }
+            Text { text: WeatherState.glyph; color: Theme.text; font-size: Tokens.fs-body; vertical-alignment: center; }
+            Text { text: WeatherState.temp-text; color: Theme.text; font-size: Tokens.fs-body; vertical-alignment: center; }
+        }
     }
 
     // Notch mode: concave quarter-circle flares blending the island into the screen edge
@@ -143,53 +153,8 @@ export component MainWindow inherits Window {
         width: 128px; height: 4px;
         border-bottom-left-radius: 2px; border-bottom-right-radius: 2px;
         background: Theme.text.with-alpha(0.6);
-        opacity: (!Nav.open && !TimerState.active && Appearance.mode == 0 && !(Extras.now-playing && MusicState.playing && !Activity.show)) ? 1 : 0;
+        opacity: (!Nav.open && Appearance.mode == 0 && !(Extras.now-playing && MusicState.playing && !Activity.show)) ? 1 : 0;
         animate opacity { duration: 250ms; }
     }
 
-    // Top-edge pill (closed + timer active)
-    FlarePair { bx: tpill.x; bw: tpill.width; by: tpill.y; alpha: tpill.opacity; }
-    tpill := Rectangle {
-        x: (root.width - self.width) / 2; y: root.pill ? 0px : -10px;
-        width: 160px; height: 34px;
-        background: Theme.island-bg;
-        border-bottom-left-radius: Appearance.mode == 2 ? 17px : Theme.corner > 30px ? 17px : (Theme.corner > 10px ? 14px : 2px);
-        border-bottom-right-radius: self.border-bottom-left-radius;
-        border-top-left-radius: Appearance.mode == 2 ? 17px : 0px;
-        border-top-right-radius: self.border-top-left-radius;
-        opacity: root.pill ? 1 : 0;
-        visible: self.opacity > 0.01;
-        animate opacity { duration: 250ms; easing: cubic-bezier(0.2, 0, 0, 1); }
-        animate y { duration: 350ms; easing: cubic-bezier(0.2, 0, 0, 1); }
-        HorizontalLayout {
-            padding-left: Tokens.s3; padding-right: Tokens.s1; spacing: 6px; alignment: start;
-            Rectangle { width: 8px; height: 8px; y: 13px; background: TimerState.on-break ? Theme.amber : Theme.green; }
-            Rectangle {
-                width: pt.preferred-width + 12px; height: 30px; y: 2px;
-                accessible-role: button; accessible-label: @tr("Open timer");
-                pt := Text { text: TimerState.time-text; color: Theme.text; font-size: Tokens.fs-lead; font-weight: 600; vertical-alignment: center; horizontal-alignment: center; }
-                TouchArea { mouse-cursor: pointer; clicked => { Nav.navigate(2); } }
-            }
-            Rectangle {
-                width: 30px; height: 30px; y: 2px; border-radius: Tokens.r-sm; background: Theme.text.with-alpha(Tokens.a-fill);
-                accessible-role: button; accessible-label: @tr("Pause or resume timer");
-                Path {
-                    width: 16px; height: 16px; viewbox-width: 24; viewbox-height: 24;
-                    commands: TimerState.running ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4.5v15l13-7.5z";
-                    fill: Theme.text;
-                }
-                TouchArea { mouse-cursor: pointer; clicked => { TimerState.toggle(); } }
-            }
-            Rectangle {
-                width: 30px; height: 30px; y: 2px; border-radius: Tokens.r-sm; background: Theme.text.with-alpha(Tokens.a-fill);
-                accessible-role: button; accessible-label: @tr("Reset timer");
-                Path {
-                    width: 16px; height: 16px; viewbox-width: 24; viewbox-height: 24;
-                    commands: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5";
-                    stroke: Theme.text.with-alpha(0.8); stroke-width: 2px; fill: transparent;
-                }
-                TouchArea { mouse-cursor: pointer; clicked => { TimerState.reset(); } }
-            }
-        }
-    }
 }

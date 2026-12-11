@@ -447,30 +447,33 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
 }
 
 unsafe fn set_text(hwnd: HWND, t: &str) -> bool {
-    if !open_cb(hwnd) {
+    let u: Vec<u16> = t.encode_utf16().chain(std::iter::once(0)).collect();
+    let Ok(g) = GlobalAlloc(GMEM_MOVEABLE, u.len() * 2) else { return false };
+    let p = GlobalLock(g) as *mut u16;
+    if p.is_null() {
+        let _ = GlobalFree(Some(g));
         return false;
     }
-    let _ = EmptyClipboard();
-    let u: Vec<u16> = t.encode_utf16().chain(std::iter::once(0)).collect();
-    let ok = (|| {
-        let g = GlobalAlloc(GMEM_MOVEABLE, u.len() * 2).ok()?;
-        let p = GlobalLock(g) as *mut u16;
-        if p.is_null() {
-            return None;
-        }
-        std::ptr::copy_nonoverlapping(u.as_ptr(), p, u.len());
-        let _ = GlobalUnlock(g);
-        SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(g.0))).ok()
-    })();
+    std::ptr::copy_nonoverlapping(u.as_ptr(), p, u.len());
+    let _ = GlobalUnlock(g);
+    if !open_cb(hwnd) {
+        let _ = GlobalFree(Some(g));
+        return false;
+    }
+    if EmptyClipboard().is_err() {
+        let _ = CloseClipboard();
+        let _ = GlobalFree(Some(g));
+        return false;
+    }
+    let ok = SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(g.0))).is_ok();
     let _ = CloseClipboard();
-    ok.is_some()
+    if !ok {
+        let _ = GlobalFree(Some(g));
+    }
+    ok
 }
 
 unsafe fn set_image(hwnd: HWND, w: u32, h: u32, d: &[u8]) -> bool {
-    if !open_cb(hwnd) {
-        return false;
-    }
-    let _ = EmptyClipboard();
     let mut buf = Vec::with_capacity(40 + d.len());
     buf.extend_from_slice(&40u32.to_le_bytes());
     buf.extend_from_slice(&(w as i32).to_le_bytes());
@@ -484,18 +487,29 @@ unsafe fn set_image(hwnd: HWND, w: u32, h: u32, d: &[u8]) -> bool {
             buf.extend_from_slice(&[d[s + 2], d[s + 1], d[s], 255]);
         }
     }
-    let ok = (|| {
-        let g = GlobalAlloc(GMEM_MOVEABLE, buf.len()).ok()?;
-        let p = GlobalLock(g) as *mut u8;
-        if p.is_null() {
-            return None;
-        }
-        std::ptr::copy_nonoverlapping(buf.as_ptr(), p, buf.len());
-        let _ = GlobalUnlock(g);
-        SetClipboardData(CF_DIB.0 as u32, Some(HANDLE(g.0))).ok()
-    })();
+    let Ok(g) = GlobalAlloc(GMEM_MOVEABLE, buf.len()) else { return false };
+    let p = GlobalLock(g) as *mut u8;
+    if p.is_null() {
+        let _ = GlobalFree(Some(g));
+        return false;
+    }
+    std::ptr::copy_nonoverlapping(buf.as_ptr(), p, buf.len());
+    let _ = GlobalUnlock(g);
+    if !open_cb(hwnd) {
+        let _ = GlobalFree(Some(g));
+        return false;
+    }
+    if EmptyClipboard().is_err() {
+        let _ = CloseClipboard();
+        let _ = GlobalFree(Some(g));
+        return false;
+    }
+    let ok = SetClipboardData(CF_DIB.0 as u32, Some(HANDLE(g.0))).is_ok();
     let _ = CloseClipboard();
-    ok.is_some()
+    if !ok {
+        let _ = GlobalFree(Some(g));
+    }
+    ok
 }
 
 fn with_store(f: impl FnOnce(&mut Store)) {

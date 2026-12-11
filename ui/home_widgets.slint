@@ -388,7 +388,12 @@ export component ClipW inherits Rectangle {
     property <bool> has: ShelfState.clips.length > 0;
     property <string> kind: root.has ? ShelfState.clips[0].kind : "";
     clip: true;
-    Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E8C8}"; text: @tr("Clipboard"); ink: root.ink; }
+    Head { x: 16px; y: 14px; width: parent.width - 62px; glyph: "\u{E8C8}"; text: @tr("Clipboard"); ink: root.ink; }
+    if root.has : IconButton {
+        x: parent.width - 42px; y: 8px; size: 26px; fill: transparent;
+        label: @tr("Copy latest clipboard item"); path: "M8 4h10v16H6V6h2zM10 8h6M10 11h6M10 14h6"; stroke-icon: true;
+        clicked => { ShelfState.copy-again(ShelfState.clips[0].id); }
+    }
     if !root.has : Text {
         x: 16px; y: 40px; width: parent.width - 32px; height: max(0px, parent.height - 48px);
         text: @tr("Nothing copied yet"); color: Theme.faint; font-size: Tokens.fs-caption; wrap: word-wrap; overflow: elide;
@@ -406,6 +411,10 @@ export component ClipW inherits Rectangle {
     if root.has && root.kind == "image" : Rectangle {
         x: 16px; y: 40px; width: parent.width - 32px; height: max(0px, parent.height - 56px); border-radius: Tokens.r-sm; clip: true;
         Image { source: ShelfState.clips[0].image; width: 100%; height: 100%; image-fit: contain; }
+    }
+    if root.has : TouchArea {
+        mouse-cursor: pointer;
+        clicked => { ShelfState.copy-again(ShelfState.clips[0].id); }
     }
 }
 

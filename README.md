@@ -24,7 +24,7 @@ Any app that talks to Windows media controls (Spotify, YouTube Music, browsersâ€
 
 ### Timer
 
-Pomodoro with 25/5, 30/5 and custom presets you can save. A pill stays on the top edge while it runs.
+Pomodoro with 25/5, 30/5 and custom presets you can save. The timer runs quietly in the background while the island is closed.
 
 <p align="center"><img src="docs/img/timer.png" alt="Timer" width="720"></p>
 
