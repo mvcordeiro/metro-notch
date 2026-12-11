@@ -30,6 +30,7 @@ export global Extras {
     in-out property <bool> hud: true;
     in-out property <bool> charging: true;
     in-out property <bool> now-playing: true;
+    in-out property <bool> hide-edge: false;   // no idle line, timer pill or now-playing pill while closed (hover the top edge to open)
     in-out property <bool> wheel-pages: true;
     in-out property <bool> wheel-volume: false;
     in-out property <bool> bluetooth: true;
@@ -109,7 +110,7 @@ component ActIcon inherits Rectangle {
 // Placed once in MainWindow, above the island. Both pills grow out of the closed notch.
 export component ActivityOverlay inherits Rectangle {
     property <bool> hud-on: Activity.show && !Nav.open;
-    property <bool> np-on: Extras.now-playing && MusicState.playing && !Nav.open && !Activity.show && Appearance.mode != 3;
+    property <bool> np-on: Extras.now-playing && !Extras.hide-edge && MusicState.playing && !Nav.open && !Activity.show && Appearance.mode != 3;
     // Closed now-playing notch: art square left, local time centre, equalizer right.
     property <length> np-h: Appearance.mode == 2 ? 38px : 40px;
     property <length> np-w: Appearance.shaped ? Appearance.closed-w * 1px + 120px : 240px;

@@ -6,7 +6,8 @@ import { Switch, Segmented } from "widgets.slint";
 import { ToggleChip, TextLink, SectionTitle, FieldLabel, Swatch, HexField, TextField } from "widgets2.slint";
 import { AppearanceTab } from "appearance.slint";
 import { ControlsState } from "controls.slint";
-import { ExtrasTab } from "hud.slint";
+import { ExtrasTab, Extras } from "hud.slint";
+import { AgendaState } from "agenda.slint";
 
 component Row inherits Rectangle {
     in property <string> label;
@@ -22,6 +23,22 @@ component Group inherits Rectangle {
     callback reset();
     SectionTitle { x: 0; y: 0; text: root.title; }
     if root.resettable : TextLink { x: parent.width - self.width; y: 3px; label: @tr("Reset"); clicked => { root.reset(); } }
+}
+
+// URL + optional name + Add, for the Calendar tab.
+component LinkAdd inherits Rectangle {
+    function add() {
+        AgendaState.add-link(curl.text, cname.text);
+        if (AgendaState.link-error == "") { curl.text = ""; cname.text = ""; }
+    }
+    HorizontalLayout {
+        spacing: Tokens.s2;
+        curl := TextField { placeholder: @tr("Calendar link (https:// or webcal://)"); horizontal-stretch: 1; focus-changed(f) => { AgendaState.focus-input(f); }
+            accepted => { root.add(); } }
+        cname := TextField { width: 150px; placeholder: @tr("Name (optional)"); focus-changed(f) => { AgendaState.focus-input(f); }
+            accepted => { root.add(); } }
+        Button { label: @tr("Add"); primary: true; y: 0; clicked => { root.add(); } }
+    }
 }
 
 export component SettingsPage inherits Rectangle {
@@ -40,7 +57,7 @@ export component SettingsPage inherits Rectangle {
         else { Nav.show-controls = !Nav.show-controls; }
     }
     function reset-behavior() {
-        Settings.open-on-hover = true; Settings.launch-at-startup = false; Settings.hover-delay = 1; Settings.close-after = 0;
+        Settings.open-on-hover = true; Settings.launch-at-startup = false; Settings.hover-delay = 1; Settings.close-after = 0; Extras.hide-edge = false;
         Settings.changed();
     }
     function reset-personal() {
@@ -56,7 +73,7 @@ export component SettingsPage inherits Rectangle {
     // Tab strip: Metro pivot, light type, underline slides in.
     HorizontalLayout {
         padding-left: 22px; y: 0; height: 28px; spacing: 20px; alignment: start;
-        for name[i] in [@tr("General"), @tr("Appearance"), @tr("Actions"), @tr("Extras")] : Rectangle {
+        for name[i] in [@tr("General"), @tr("Appearance"), @tr("Actions"), @tr("Extras"), @tr("Calendar")] : Rectangle {
             width: st.preferred-width; height: 28px;
             accessible-role: tab; accessible-label: name; accessible-checked: Settings.sub-tab == i;
             st := Text { text: name; font-size: 17px; font-weight: 300; vertical-alignment: center;
@@ -87,6 +104,12 @@ export component SettingsPage inherits Rectangle {
                     Switch { x: parent.width - 44px; y: 5px; label: @tr("Launch at startup"); checked: Settings.launch-at-startup;
                         toggled(c) => { Settings.launch-at-startup = c; Settings.changed(); } }
                 }
+                Row {
+                    label: @tr("Hide the edge");
+                    Switch { x: parent.width - 44px; y: 5px; label: @tr("Hide the edge, even while music or a timer is active"); checked: Extras.hide-edge;
+                        toggled(c) => { Extras.hide-edge = c; Settings.changed(); } }
+                }
+                Text { text: @tr("No line, timer or music pill while closed. Hover the top edge to open."); font-size: Tokens.fs-micro; color: Theme.faint; wrap: word-wrap; }
                 FieldLabel { text: @tr("Hover delay"); }
                 Segmented { options: [@tr("Instant"), @tr("Short"), @tr("Long")]; current: Settings.hover-delay;
                     picked(i) => { Settings.hover-delay = i; Settings.changed(); } }
@@ -167,6 +190,35 @@ export component SettingsPage inherits Rectangle {
                 Button { label: @tr("Add"); primary: true; y: 0;
                     clicked => { ControlsState.add-custom(lbl.text, cmd.text); lbl.text = ""; cmd.text = ""; } }
             }
+        }
+    }
+
+    // Calendar links (iCal / ICS URLs), up to 3.
+    if Settings.sub-tab == 4 : Rectangle {
+        y: 44px; height: parent.height - 44px;
+        SectionTitle { x: 22px; y: 0; text: @tr("Calendar links"); }
+        Text {
+            x: 22px; y: 38px; width: parent.width - 44px; height: 32px; wrap: word-wrap; font-size: Tokens.fs-caption; color: Theme.dim;
+            text: @tr("Add up to 3 calendars with their private iCal link. In Google Calendar: Settings, Integrate calendar, Secret address in iCal format.");
+        }
+        for l[i] in AgendaState.links : Rectangle {
+            x: 22px; y: 84px + i * 44px; width: parent.width - 44px; height: 40px; border-radius: Tokens.r-md; background: Theme.tile;
+            Text { x: 14px; width: 200px; text: l.name; font-size: Tokens.fs-body; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+            Text { x: 226px; width: parent.width - 226px - 52px; text: l.host; font-size: Tokens.fs-caption; color: Theme.faint; vertical-alignment: center; overflow: elide; }
+            Rectangle {
+                x: parent.width - 40px; width: 40px; height: parent.height; border-radius: Tokens.r-md;
+                background: rmc.has-hover ? Theme.pink.with-alpha(0.25) : transparent;
+                accessible-role: button; accessible-label: @tr("Remove");
+                Text { text: "\u{E711}"; font-family: "Segoe Fluent Icons"; font-size: Tokens.fs-label; color: rmc.has-hover ? Theme.pink : Theme.dim; horizontal-alignment: center; vertical-alignment: center; }
+                rmc := TouchArea { mouse-cursor: pointer; clicked => { AgendaState.remove-link(i); } }
+            }
+        }
+        if AgendaState.links.length == 0 : Text {
+            x: 22px; y: 92px; text: @tr("No calendars yet"); font-size: Tokens.fs-label; color: Theme.faint;
+        }
+        if AgendaState.links.length < 3 : LinkAdd { x: 22px; y: parent.height - 52px; width: parent.width - 44px; height: 34px; }
+        Text {
+            x: 22px; y: parent.height - 74px; width: parent.width - 44px; text: AgendaState.link-error; font-size: Tokens.fs-micro; color: Theme.pink; overflow: elide;
         }
     }
 }

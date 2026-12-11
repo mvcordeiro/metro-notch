@@ -8,7 +8,7 @@ A minimalist dynamic notch for Windows 11. A thin line sits flush on the top edg
 
 ### Home
 
-A customisable widget grid (4 columns, up to 3 rows, as many widgets as fit): clock, weather, next-up, music with synced lyrics, next event, timer, reminders, latest clip, battery, volume and brightness sliders, CPU/RAM, mini calendar, world clock, quick actions, unread mail and a free note. Tap the pencil at the top-right of the island to edit: drag tiles to move them, drag a corner to resize (every widget adapts to its size), pick a colour, remove, add from the catalogue, or reset to the default layout.
+A customisable widget grid (4 columns, up to 3 rows, as many widgets as fit): clock, weather, next-up, music with synced lyrics, next event, timer, reminders, latest clip, battery, volume and brightness sliders, CPU/RAM, mini calendar, world clock, quick actions, a Gmail shortcut and a free note. Tap the pencil at the top-right of the island to edit: drag tiles to move them, drag a corner to resize (every widget adapts to its size), pick a colour, remove, add from the catalogue, or reset to the default layout.
 
 <p align="center"><img src="docs/img/home.png" alt="Home" width="720"></p>
 
@@ -48,7 +48,7 @@ Masonry history of text, links, colours and images; pin, copy again. A Files tab
 
 ### Agenda
 
-Google Calendar (create, edit, delete) and an unread Gmail inbox. Bring your own Google OAuth client; tokens are encrypted with Windows DPAPI.
+Paste the private iCal link of your calendar (in Google Calendar: Settings, Integrate calendar, Secret address in iCal format; Outlook and iCloud links work too) and your events appear in Agenda and on Home. Up to 3 calendars, read-only, recurring events included. No sign-in and no account: Notch only downloads the link you paste, at most every 15 minutes while the island is open on Home or Agenda, and keeps the last copy for offline use. Manage the links in Settings, Calendar.
 
 <p align="center"><img src="docs/img/agenda.png" alt="Agenda" width="720"></p>
 
@@ -89,7 +89,11 @@ A short animated first-run tour.
 
 ## Install and build
 
-Notch is Windows 11 only (x86_64). There are no prebuilt releases yet, so build it from source.
+Notch is Windows 11 only (x86_64).
+
+**Installer.** Download `MetroNotch-Setup.exe` from the latest release and run it. It installs for your account (no admin rights) into `%LOCALAPPDATA%\Programs\Metro Notch`, adds a Start menu entry and lists Metro Notch under Settings > Apps > Installed apps, where you can uninstall it. Your settings in `%APPDATA%\Notch` are kept. `MetroNotch-Setup.exe --install --quiet` installs without prompts. `notch.exe` is also published as a portable file: quit it from the tray before deleting it.
+
+**Build from source.**
 
 Requirements: [Rust](https://rustup.rs) (stable) and the Visual Studio Build Tools ("Desktop development with C++" workload).
 
@@ -102,7 +106,7 @@ cargo build --release    # the first build is slow: Slint and the Windows crates
 
 Run `cargo test` for the unit tests. For development `cargo run` builds faster and keeps a console window.
 
-Data lives in `%APPDATA%\Notch` (settings, reminders, caches); clipboard history and the Google token are encrypted with DPAPI. Developer variables (`NOTCH_DATA_DIR`, `NOTCH_PAGE`, `NOTCH_PIN`, `NOTCH_DEMO`, `NOTCH_ALLOW_MULTI`) are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Data lives in `%APPDATA%\Notch` (settings, reminders, caches); clipboard history is encrypted with DPAPI. Developer variables (`NOTCH_DATA_DIR`, `NOTCH_PAGE`, `NOTCH_PIN`, `NOTCH_DEMO`, `NOTCH_ALLOW_MULTI`) are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Known limitations
 
@@ -110,7 +114,7 @@ Data lives in `%APPDATA%\Notch` (settings, reminders, caches); clipboard history
 - Settings fits each tab, up to about 700 px tall; on very short screens the bottom may be cut off.
 - Brightness control works on laptop panels only; the battery widgets hide themselves on desktops.
 - Music uses the Windows media session: apps that do not publish one do not show up. Lyrics come from LRCLIB.
-- Google Calendar and Gmail need your own Google OAuth client (Desktop app type); Notch ships none.
+- Calendars are read-only (iCal links); events with time zones that the feed does not describe are shown in your local time. The Gmail tile just opens Gmail in your browser.
 - Memory is around 40 MB while closed (software renderer); see [docs/PRIVACY-AND-BATTERY.md](docs/PRIVACY-AND-BATTERY.md).
 - Languages: English and Portuguese (Brazil). Only the primary monitor is used.
 
@@ -128,5 +132,5 @@ Data lives in `%APPDATA%\Notch` (settings, reminders, caches); clipboard history
 
 1. Event-driven, never polling. Closed means asleep.
 2. No Chromium. Small native binary.
-3. No accounts by default; anything needing sign-in (Google) is opt-in.
-4. Local-first. Only weather, lyrics lookups and (opt-in) Google calls touch the network. No telemetry.
+3. No accounts and no sign-in.
+4. Local-first. Only weather, lyrics lookups and the calendar link you paste touch the network. No telemetry.

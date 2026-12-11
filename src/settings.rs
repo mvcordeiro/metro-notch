@@ -132,6 +132,7 @@ fn apply(ui: &MainWindow, shell: &Shell, c: &Config) {
         crate::weather::rerender(ui);
         crate::reminders::rerender(ui);
         crate::music::rerender(ui);
+        crate::home_layout::sort_picker(ui);
     }
     shell.set_cfg(Cfg {
         open_on_hover: c.open_on_hover,
@@ -139,6 +140,7 @@ fn apply(ui: &MainWindow, shell: &Shell, c: &Config) {
         close_after_ms: [Some(500), Some(2000), None][c.close_after.clamp(0, 2) as usize],
     });
     crate::hud::apply(ui, &c.extras);
+    shell.sync_closed_window();
     crate::appearance::apply(ui, shell, &crate::appearance::read(ui), c.accent);
     // If the current page was hidden, fall back to the first visible one.
     let n = ui.global::<Nav>();
@@ -154,13 +156,14 @@ static PAGE_H: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(
 /// Settings page height: fits the content of the current sub-tab.
 pub fn page_h() -> f32 {
     let v = PAGE_H.load(std::sync::atomic::Ordering::Relaxed);
-    if v == 0 { 400.0 } else { f32::from_bits(v) }
+    if v == 0 { 432.0 } else { f32::from_bits(v) }
 }
 
 fn fit_height(ui: &MainWindow, shell: &Shell) {
     let custom = ui.global::<crate::Appearance>().get_theme() == 7;
     let h = match ui.global::<Settings>().get_sub_tab() {
         1 => if custom { 702.0 } else { 630.0 },
+        0 => 432.0, // General: room under the Behavior column (it has the Hide the edge row)
         2 => 400.0,
         3 => 566.0,
         _ => 400.0,

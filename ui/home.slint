@@ -1,6 +1,7 @@
 import { Tokens } from "globals.slint";
 import { Theme, Nav, HomeState, WeatherState, TimerState, ShelfState } from "globals.slint";
 import { ControlsState } from "controls.slint";
+import { AgendaState } from "agenda.slint";
 import { Motion, IconButton, IconGlyph, Button } from "widgets.slint";
 import { HomeLayout, HomeMeta, Tint } from "home_edit.slint";
 import { ClockW, WeatherW, NextW, MusicW, AgendaW, TimerW, RemindersW, ClipW, BatteryW, VolumeW, BrightnessW, StatsW, CalendarW, ZoneW, QuickW, MailW, NoteW, AgendaListW } from "home_widgets.slint";
@@ -166,7 +167,8 @@ export component HomePage inherits Rectangle {
                     if (it.kind == 0 || it.kind == 13) { Nav.navigate(2); }
                     else if (it.kind == 2) { Nav.navigate(TimerState.active ? 2 : 3); }
                     else if (it.kind == 3) { Nav.navigate(1); }
-                    else if (it.kind == 4 || it.kind == 12 || it.kind == 15 || it.kind == 17) { Nav.navigate(6); }
+                    else if (it.kind == 4 || it.kind == 12 || it.kind == 17) { Nav.navigate(6); }
+                    else if (it.kind == 15) { AgendaState.open-mail(); }
                     else if (it.kind == 6) { Nav.navigate(3); }
                     else if (it.kind == 7) { if (ShelfState.clips.length > 0) { ShelfState.copy-again(ShelfState.clips[0].id); } }
                 }
@@ -306,8 +308,8 @@ export component HomePage inherits Rectangle {
         pf := Flickable {
             x: 0; y: 38px; width: parent.width; height: parent.height - 44px;
             content-height: 18 * 58px + 8px; content-width: self.width;
-            for k in 18 : Rectangle {
-                x: 6px; y: k * 58px; width: pf.width - 12px; height: 56px; border-radius: Tokens.r-md;
+            for k[i] in HomeLayout.order : Rectangle {
+                x: 6px; y: i * 58px; width: pf.width - 12px; height: 56px; border-radius: Tokens.r-md;
                 opacity: HomeLayout.can-add ? 1 : 0.4;
                 background: pta.has-hover && HomeLayout.can-add ? Theme.text.with-alpha(Tokens.a-fill) : transparent;
                 transform-scale: pta.pressed && HomeLayout.can-add ? Tokens.press-scale : 1.0;

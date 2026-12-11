@@ -154,7 +154,10 @@ export global ShelfState {
     callback toggle-pause();
 }
 
+export struct ForecastDay { label: string, glyph: string, hi: string, lo: string }
+
 export global WeatherState {
+    in-out property <[ForecastDay]> forecast;
     in-out property <bool> has-data;
     in-out property <string> temp-text: "--°";
     in-out property <string> label: "Weather";
@@ -188,7 +191,7 @@ export global Settings {
     in-out property <int> motion: 0;        // 0 full, 1 reduced
     in-out property <int> language: 0;      // 0 English, 1 Português (Brasil)
     in-out property <bool> onboarded: false;
-    in-out property <int> sub-tab: 0;      // 0 General, 1 Appearance, 2 Actions, 3 Extras
+    in-out property <int> sub-tab: 0;      // 0 General, 1 Appearance, 2 Actions, 3 Extras, 4 Calendar
     callback changed();
     callback sub-changed();
 }

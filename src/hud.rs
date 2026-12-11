@@ -28,11 +28,12 @@ pub struct Cfg {
     pub wifi: bool,
     pub usb: bool,
     pub replace_osd: bool,
+    pub hide_edge: bool,
 }
 
 impl Default for Cfg {
     fn default() -> Self {
-        Cfg { hud: true, charging: true, now_playing: true, wheel_pages: true, wheel_volume: false, bluetooth: true, wifi: true, usb: true, replace_osd: true }
+        Cfg { hud: true, charging: true, now_playing: true, wheel_pages: true, wheel_volume: false, bluetooth: true, wifi: true, usb: true, replace_osd: true, hide_edge: false }
     }
 }
 
@@ -72,6 +73,7 @@ thread_local! {
     static SHRINK_T: Timer = Timer::default();
     static NP_T: Timer = Timer::default();
     static NP_CLOCK: Timer = Timer::default();
+    static IDLE_CLOCK: Timer = Timer::default();
     static LAST_AC: Cell<Option<bool>> = const { Cell::new(None) };
     static LOW_SHOWN: Cell<bool> = const { Cell::new(false) };
     static START: Cell<Option<Instant>> = const { Cell::new(None) };
@@ -198,11 +200,12 @@ pub fn push(ui: &MainWindow, c: &Cfg) {
     e.set_wifi(c.wifi);
     e.set_usb(c.usb);
     e.set_replace_osd(c.replace_osd);
+    e.set_hide_edge(c.hide_edge);
 }
 
 pub fn read(ui: &MainWindow) -> Cfg {
     let e = ui.global::<Extras>();
-    Cfg { hud: e.get_hud(), charging: e.get_charging(), now_playing: e.get_now_playing(), wheel_pages: e.get_wheel_pages(), wheel_volume: e.get_wheel_volume(), bluetooth: e.get_bluetooth(), wifi: e.get_wifi(), usb: e.get_usb(), replace_osd: e.get_replace_osd() }
+    Cfg { hud: e.get_hud(), charging: e.get_charging(), now_playing: e.get_now_playing(), wheel_pages: e.get_wheel_pages(), wheel_volume: e.get_wheel_volume(), bluetooth: e.get_bluetooth(), wifi: e.get_wifi(), usb: e.get_usb(), replace_osd: e.get_replace_osd(), hide_edge: e.get_hide_edge() }
 }
 
 /// Apply settings: (un)register the volume callback only while it is needed.
@@ -226,6 +229,8 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
     START.with(|s| s.set(Some(Instant::now())));
     crate::events::init(ui, shell);
     SHELL.with(|s| *s.borrow_mut() = Some(shell.clone()));
+    shell.on_view_change(sync_idle_clock);
+    sync_idle_clock(ui);
     LAST_AC.with(|l| l.set(Some(crate::win::power_status().0)));
     let sh = shell.clone();
     let weak = ui.as_weak();
@@ -359,6 +364,28 @@ pub fn toggle_play(shell: &Shell) {
         if m.get_has_session() {
             m.invoke_play_pause();
         }
+    }
+}
+
+/// Notch and Island modes show the local time on the closed shape when nothing else is on it. The 20 s timer exists only then.
+fn sync_idle_clock(ui: &MainWindow) {
+    let mode = ui.global::<Appearance>().get_mode();
+    let want = !ui.global::<Nav>().get_open() && (mode == 1 || mode == 2);
+    IDLE_CLOCK.with(|t| {
+        if !want {
+            t.stop();
+        } else if !t.running() {
+            update_np_time(ui);
+            let w = ui.as_weak();
+            t.start(TimerMode::Repeated, Duration::from_secs(20), move || {
+                if let Some(ui) = w.upgrade() {
+                    update_np_time(&ui);
+                }
+            });
+        }
+    });
+    if want {
+        update_np_time(ui);
     }
 }
 

@@ -28,6 +28,7 @@ const LINE_VIS: (f32, f32) = (128.0, 4.0);
 const TOL_X: f32 = 6.0; // hover tolerance beside the visible closed shape, logical px
 const TOL_Y: f32 = 4.0; // ... and below it
 const LINE_WIN: (f32, f32) = (LINE_VIS.0 + 2.0 * TOL_X, LINE_VIS.1 + TOL_Y);
+const OPEN_TOL: f32 = 4.0; // hover tolerance around the open island, logical px
 const EXTRA_PAD: f32 = 8.0; // window padding callers add around a closed activity pill (width)
 
 pub struct Cfg {
@@ -50,6 +51,8 @@ struct Inner {
     hover_t: Timer,
     close_t: Timer,
     shrink_t: Timer,
+    poll_t: Timer,      // while open: re-checks the cursor, because the OS sends one single leave message
+    sticky: bool,       // opened from the tray / hotkey with the cursor elsewhere: stay open until it has been hovered once
     listeners: Vec<Rc<dyn Fn(&MainWindow)>>,
     act: Option<(f32, f32)>, // live-activity pill (HUD / charging) window size while closed
     np: Option<(f32, f32)>,  // now-playing mini activity window size while closed
@@ -77,6 +80,8 @@ impl Shell {
             hover_t: Timer::default(),
             close_t: Timer::default(),
             shrink_t: Timer::default(),
+            poll_t: Timer::default(),
+            sticky: false,
             listeners: Vec::new(),
             act: None,
             np: None,
@@ -155,7 +160,7 @@ impl Shell {
             Some((bw, bh)) => (bw + if g.mode == 1 { 2.0 * FLARE } else { 0.0 } + 4.0, bh + 2.0),
             None => LINE_WIN,
         };
-        let flares = if g.mode == 1 { 2.0 * FLARE } else { 0.0 }; // Notch mode draws a flare beside every pill
+        let flares = if g.mode == 1 { 2.0 * FLARE } else { 0.0 }; // Notch mode draws flares around closed activities
         for (ew, eh) in {
             let i = self.0.borrow();
             [i.act, i.np, i.ev]
@@ -257,8 +262,7 @@ impl Shell {
             }
             WinEvent::MouseMove => self.on_mouse_move(),
             WinEvent::MouseLeave => self.hover_changed(false),
-            WinEvent::Hotkey => self.toggle(),
-            WinEvent::TrayLeft => self.toggle(),
+            WinEvent::Hotkey | WinEvent::TrayLeft => self.toggle_sticky(),
             WinEvent::TrayRight => {
                 let (hwnd, paused) = {
                     let i = self.0.borrow();
@@ -296,7 +300,7 @@ impl Shell {
                 // Click-away closes in "Never" mode (no pointer-leave close).
                 let (open, never) = {
                     let i = self.0.borrow();
-                    (i.open, i.cfg.close_after_ms.is_none())
+                    (i.open && !i.sticky, i.cfg.close_after_ms.is_none())
                 };
                 if open && never && !ours && self.ui().map(|u| u.global::<Nav>().get_page() != 8).unwrap_or(true) {
                     self.close();
@@ -363,8 +367,8 @@ impl Shell {
             if self.ui().map(|u| u.global::<Nav>().get_page() == 8).unwrap_or(false) {
                 return; // keep the welcome tour open
             }
-            if self.0.borrow().text_focus || self.open_hit() {
-                return;
+            if self.open_hit() {
+                return; // still over the island (focus changes send stray leave messages)
             }
         }
         let (open, open_on_hover, delay, close_after) = {
@@ -374,6 +378,7 @@ impl Shell {
         };
         let weak = self.clone();
         if inside {
+            self.0.borrow_mut().sticky = false;
             self.0.borrow().close_t.stop();
             if !open && open_on_hover {
                 if delay == 0 {
@@ -437,7 +442,7 @@ impl Shell {
     fn open_hit(&self) -> bool {
         let Some((x, y, ww)) = self.cursor_logical() else { return false };
         let (w, h) = self.current_page_size();
-        (x - ww / 2.0).abs() <= w / 2.0 + 8.0 && y <= h + 8.0
+        (x - ww / 2.0).abs() <= w / 2.0 + OPEN_TOL && y <= h + OPEN_TOL
     }
 
     fn on_mouse_move(&self) {
@@ -506,6 +511,34 @@ impl Shell {
         self.0.borrow_mut().open = true;
         self.layout_open(None);
         self.apply_targets(true);
+        self.start_poll();
+    }
+
+    /// While open, check the cursor every 100 ms. Windows reports the pointer leaving the window only once, and that
+    /// report is ignored when the cursor is still inside the tolerance band, so without this the island could stay open.
+    fn start_poll(&self) {
+        let me = self.clone();
+        self.0.borrow().poll_t.start(TimerMode::Repeated, Duration::from_millis(100), move || {
+            let (open, hover, paused) = {
+                let i = me.0.borrow();
+                (i.open, i.hover, i.paused)
+            };
+            if !open {
+                me.0.borrow().poll_t.stop();
+            } else if hover && !paused && !me.open_hit() {
+                me.hover_changed(false);
+            }
+        });
+    }
+
+    /// Tray click / hotkey: toggles, and an island opened this way stays until the pointer has visited it.
+    fn toggle_sticky(&self) {
+        if self.is_open() {
+            self.close();
+        } else {
+            self.open(None);
+            self.0.borrow_mut().sticky = self.is_open();
+        }
     }
 
     pub fn close(&self) {
@@ -514,6 +547,8 @@ impl Shell {
         }
         self.0.borrow_mut().open = false;
         self.0.borrow_mut().hover = false;
+        self.0.borrow_mut().sticky = false;
+        self.0.borrow().poll_t.stop();
         self.0.borrow().hover_t.stop();
         self.0.borrow().close_t.stop();
         if let Some(h) = self.ui() {
@@ -529,14 +564,6 @@ impl Shell {
                 me.sync_closed_window();
             }
         });
-    }
-
-    pub fn toggle(&self) {
-        if self.is_open() {
-            self.close();
-        } else {
-            self.open(None);
-        }
     }
 
     pub fn navigate(&self, page: usize) {

@@ -1,7 +1,7 @@
 import { Tokens } from "globals.slint";
 import { Theme, Nav, HomeState, WeatherState, TimerState, RemindersState, MusicState, ShelfState } from "globals.slint";
 import { ControlsState } from "controls.slint";
-import { AgendaState } from "agenda.slint";
+import { AgendaState, DayNav } from "agenda.slint";
 import { ZonesState } from "timer.slint";
 import { Prefs } from "prefs.slint";
 import { Motion, Chip, IconButton, IconGlyph } from "widgets.slint";
@@ -91,6 +91,9 @@ export component WeatherW inherits Rectangle {
     property <length> ly: 36px + root.ts * 1.3;
     property <bool> show-label: !root.wide && root.ly + 18px + 6px <= root.height;
     property <bool> show-hilo: !root.wide && root.ly + 18px + 15px + 6px <= root.height;
+    // tall tile: next 3 days under the high/low line, when they all fit
+    property <length> fy: root.ly + 19px + 15px + 12px;
+    property <bool> show-fc: !root.wide && WeatherState.forecast.length > 0 && root.fy + WeatherState.forecast.length * 24px + 6px <= root.height;
     // wide: label + high/low block on the right, centred in the area under the buttons
     property <length> wy: max(40px, (root.height - 38px) / 2 + 12px);
     clip: true;
@@ -148,6 +151,16 @@ export component WeatherW inherits Rectangle {
         if (root.wide && root.wy + 38px <= root.height) || root.show-hilo : Text {
             x: root.wide ? parent.width * 0.5 : 16px; y: (root.wide ? root.wy : root.ly) + 19px; width: (root.wide ? parent.width * 0.5 : parent.width) - 32px; height: 15px;
             text: WeatherState.hi-lo != "" ? WeatherState.hi-lo : WeatherState.updated-hint; color: Theme.faint; font-size: Tokens.fs-micro; overflow: elide;
+        }
+        if root.show-fc : Rectangle { x: 16px; y: root.fy - 6px; width: parent.width - 32px; height: 1px; background: Theme.text.with-alpha(Tokens.a-fill); }
+        if root.show-fc : VerticalLayout {
+            x: 16px; y: root.fy; width: parent.width - 32px; alignment: start;
+            for d in WeatherState.forecast : Rectangle {
+                height: 24px;
+                Text { x: 0px; width: 34px; height: parent.height; text: d.label; color: Theme.dim; font-size: Tokens.fs-caption; vertical-alignment: center; overflow: elide; }
+                Text { x: 38px; width: 22px; height: parent.height; text: d.glyph; color: root.ink; font-size: Tokens.fs-label; vertical-alignment: center; horizontal-alignment: center; }
+                Text { x: 64px; width: parent.width - 64px; height: parent.height; text: d.hi + "  " + d.lo; color: Theme.text; font-size: Tokens.fs-caption; vertical-alignment: center; horizontal-alignment: right; overflow: elide; }
+            }
         }
     }
 }
@@ -277,7 +290,7 @@ export component AgendaW inherits Rectangle {
     Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E787}"; text: @tr("Next event"); ink: root.ink; }
     if AgendaState.stage != 2 : Text {
         x: 16px; y: 40px; width: parent.width - 32px; height: max(0px, parent.height - 48px);
-        text: @tr("Connect Google Calendar in Agenda"); color: Theme.faint; font-size: Tokens.fs-caption; wrap: word-wrap; overflow: elide;
+        text: @tr("Add your calendar link in Agenda"); color: Theme.faint; font-size: Tokens.fs-caption; wrap: word-wrap; overflow: elide;
     }
     if AgendaState.stage == 2 : Rectangle {
         x: 16px; y: 40px; width: parent.width - 32px; height: Math.floor(root.avail / root.rowh) * root.rowh; clip: true;
@@ -678,42 +691,20 @@ export component QuickW inherits Rectangle {
     }
 }
 
-// ---- 15 Unread mail -------------------------------------------------------------------------------------------------
+// ---- 15 Gmail: a shortcut tile that opens Gmail in the default browser (the click is handled by the Home grid) ------------------
 export component MailW inherits Rectangle {
     in property <int> tint;
     property <color> ink: HomeMeta.ink(15, root.tint);
-    property <bool> wide: root.width >= 250px;
-    property <length> rowh: 40px;
-    property <length> lx: root.wide ? 128px : 16px;
-    property <length> ly: root.wide ? 40px : 40px + clamp(root.height * 0.3, 40px, 80px) + 24px;
     clip: true;
-    Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E715}"; text: @tr("Unread mail"); ink: root.ink; }
-    if AgendaState.stage != 2 : Text {
-        x: 16px; y: 40px; width: parent.width - 32px; height: max(0px, parent.height - 48px);
-        text: @tr("Connect Gmail in Agenda"); color: Theme.faint; font-size: Tokens.fs-caption; wrap: word-wrap; overflow: elide;
+    Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E715}"; text: @tr("Gmail"); ink: root.ink; }
+    Text {
+        x: 16px; y: 40px; width: parent.width - 32px - (root.width >= 140px ? 0px : 0px); height: max(0px, parent.height - 56px);
+        text: @tr("Open Gmail"); color: Theme.text; font-weight: 300; font-family: Theme.font-light;
+        font-size: clamp(root.height * 0.22, 18px, 30px); wrap: word-wrap; overflow: elide; vertical-alignment: center;
     }
-    if AgendaState.stage == 2 : Text {
-        x: 16px; y: 34px; width: root.wide ? 104px : parent.width - 32px; text: AgendaState.unread; color: Theme.text; font-weight: 300; font-family: Theme.font-light;
-        font-size: clamp(root.height * 0.3, 36px, 80px); overflow: elide;
-    }
-    if AgendaState.stage == 2 && (!root.wide || root.height >= 100px) : Text {
-        x: 16px; y: root.wide ? 34px + clamp(root.height * 0.3, 36px, 80px) * 1.3 : parent.height - 28px; width: root.wide ? 104px : parent.width - 32px;
-        visible: root.wide ? root.height >= 120px : root.height < 200px;
-        text: AgendaState.unread == 1 ? @tr("unread message") : @tr("unread messages"); color: Theme.dim; font-size: Tokens.fs-micro; overflow: elide;
-    }
-    if AgendaState.stage == 2 && (root.wide ? root.height >= 100px : root.height >= 200px) : Rectangle {
-        x: root.lx; y: root.ly; width: parent.width - root.lx - 16px; height: max(0px, Math.floor((parent.height - root.ly - 8px) / root.rowh) * root.rowh); clip: true;
-        VerticalLayout {
-            alignment: start; spacing: 0px;
-            for m in AgendaState.mails : Rectangle {
-                height: root.rowh;
-                VerticalLayout {
-                    padding-top: 2px; spacing: 1px;
-                    Text { text: m.from; color: root.ink; font-size: Tokens.fs-micro; font-weight: 600; overflow: elide; }
-                    Text { text: m.subject; color: Theme.text; font-size: Tokens.fs-caption; overflow: elide; }
-                }
-            }
-        }
+    Text {
+        x: parent.width - 16px - self.width; y: parent.height - 12px - self.height; width: 20px; height: 20px;
+        text: "\u{E8A7}"; font-family: "Segoe Fluent Icons"; font-size: Tokens.fs-label; color: root.ink; horizontal-alignment: right; vertical-alignment: bottom;
     }
 }
 
@@ -835,12 +826,19 @@ export component AgendaListW inherits Rectangle {
     property <length> ly0: 58px;
     property <length> lh: root.height - root.ly0 - 10px;
     property <int> nowh: Math.floor(AgendaState.now-min / 60);
-    property <int> ws: clamp(root.nowh - 1, 0, 24 - (root.strip ? root.hrs-h : root.hrs));
+    // first hour shown: around "now" today, 07:00 on other days; the wheel moves it
+    property <int> base: AgendaState.day-offset == 0 ? root.nowh - 1 : 7;
+    property <int> span: root.strip ? root.hrs-h : root.hrs;
+    property <int> ws: clamp(root.base + AgendaState.scroll-h, 0, 24 - root.span);
+    function wheel(d: length) {
+        AgendaState.scroll-h = clamp(AgendaState.scroll-h + (d < 0px ? 1 : -1), -root.base, 24 - root.span - root.base);
+    }
     clip: true;
-    Head { x: 16px; y: 14px; width: root.strip ? 90px : parent.width - 32px; glyph: "\u{E787}"; text: @tr("Agenda"); ink: root.ink; }
+    Head { x: 16px; y: 14px; width: root.strip ? 90px : parent.width - 32px - 58px; glyph: "\u{E787}"; text: AgendaState.day-offset == 0 ? @tr("Agenda") : AgendaState.day-title; ink: root.ink; }
+    if AgendaState.stage == 2 : DayNav { x: parent.width - 16px - self.width; y: 12px; }
     if AgendaState.stage != 2 : Text {
         x: 16px; y: 40px; width: parent.width - 32px; height: max(0px, parent.height - 48px);
-        text: @tr("Connect Google Calendar in Agenda"); color: Theme.faint; font-size: Tokens.fs-caption; wrap: word-wrap; overflow: elide;
+        text: @tr("Add your calendar link in Agenda"); color: Theme.faint; font-size: Tokens.fs-caption; wrap: word-wrap; overflow: elide;
     }
     // ---- all-day events: always pinned on top, divided from the grid by a thin line
     if AgendaState.stage == 2 && !root.strip && root.shown-ad > 0 : Rectangle {
@@ -858,7 +856,7 @@ export component AgendaListW inherits Rectangle {
         x: 16px; y: root.gy - 4px; width: parent.width - 32px; height: 1px; background: Theme.text.with-alpha(Tokens.a-strong);
     }
     if AgendaState.stage == 2 && root.strip : Rectangle {
-        x: 100px; y: 14px; width: parent.width - 116px; height: 20px; clip: true;
+        x: 100px; y: 14px; width: parent.width - 116px - 60px; height: 20px; clip: true;
         HorizontalLayout {
             alignment: start; spacing: 6px;
             for e in AgendaState.day-events : Rectangle {
@@ -888,6 +886,11 @@ export component AgendaListW inherits Rectangle {
             Text { x: 8px; y: 2px; width: parent.width - 12px; height: 14px; text: e.title; color: Theme.text; font-size: Tokens.fs-micro; font-weight: 600; overflow: elide; }
             if parent.height >= 34px : Text { x: 8px; y: 16px; width: parent.width - 12px; height: 13px; text: e.time; color: Theme.dim; font-size: 10px; overflow: elide; }
         }
+        TouchArea {
+            enabled: !HomeLayout.editing;
+            clicked => { Nav.navigate(6); }
+            scroll-event(e) => { root.wheel(e.delta-y); return accept; }
+        }
         if AgendaState.now-min >= root.ws * 60 && AgendaState.now-min < (root.ws + root.hrs) * 60 : Rectangle {
             x: root.gx - 3px; y: (AgendaState.now-min - root.ws * 60) / 60 * root.hh - 3px; width: root.gw + 3px; height: 7px;
             Rectangle { x: 3px; y: 3px; width: parent.width - 3px; height: 1.5px; background: Theme.pink; }
@@ -913,6 +916,11 @@ export component AgendaListW inherits Rectangle {
             Rectangle { x: 0px; y: 0px; width: 3px; height: parent.height; background: root.ink; }
             if parent.height >= 15px : Text { x: 8px; y: parent.height >= 32px ? 2px : (parent.height - 14px) / 2; width: parent.width - 12px; height: 14px; text: e.title; color: Theme.text; font-size: Tokens.fs-micro; font-weight: 600; overflow: elide; }
             if parent.height >= 32px : Text { x: 8px; y: 16px; width: parent.width - 12px; height: 13px; text: e.time; color: Theme.dim; font-size: 10px; overflow: elide; }
+        }
+        TouchArea {
+            enabled: !HomeLayout.editing;
+            clicked => { Nav.navigate(6); }
+            scroll-event(e) => { root.wheel(e.delta-y != 0px ? e.delta-y : -e.delta-x); return accept; }
         }
         if AgendaState.now-min >= root.ws * 60 && AgendaState.now-min < (root.ws + root.hrs-h) * 60 : Rectangle {
             x: (AgendaState.now-min - root.ws * 60) / 60 * root.ww - 3px; y: 10px; width: 7px; height: parent.height - 10px;

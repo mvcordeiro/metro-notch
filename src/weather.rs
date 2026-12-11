@@ -2,7 +2,7 @@
 //! No IP lookup: the user types a city. Last response cached in data_dir()/weather.json.
 use crate::settings::data_dir;
 use crate::shell::Shell;
-use crate::{MainWindow, WeatherState};
+use crate::{ForecastDay, MainWindow, WeatherState};
 use serde::{Deserialize, Serialize};
 use slint::ComponentHandle;
 use std::cell::RefCell;
@@ -26,6 +26,25 @@ struct Cache {
     lo_c: f64,
     code: i32,
     is_day: bool,
+    days: Vec<Day>, // next days (after today), for the tall tile
+}
+
+#[derive(Serialize, Deserialize, Clone, Default)]
+struct Day {
+    date: String, // "2026-12-11"
+    code: i32,
+    hi_c: f64,
+    lo_c: f64,
+}
+
+/// Weekday (0 = Monday) of a "YYYY-MM-DD" date.
+fn weekday_of(date: &str) -> Option<usize> {
+    let mut it = date.split('-').map(|x| x.parse::<i32>().ok());
+    let (y, m, d) = (it.next()??, it.next()??, it.next()??);
+    let t = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+    let y = if m < 3 { y - 1 } else { y };
+    let sun0 = (y + y / 4 - y / 100 + y / 400 + t[(m - 1).clamp(0, 11) as usize] + d).rem_euclid(7);
+    Some(((sun0 + 6) % 7) as usize)
 }
 
 thread_local! { static ST: RefCell<Cache> = RefCell::new(Cache::default()); }
@@ -105,6 +124,20 @@ fn render(ui: &MainWindow, c: &Cache) {
         w.set_glyph(glyph.into());
         w.set_hi_lo(format!("{} {}°  {} {}°", crate::settings::t("H", "Máx"),  fmt_temp(c.hi_c, c.fahrenheit), crate::settings::t("L", "Mín"), fmt_temp(c.lo_c, c.fahrenheit)).into());
         w.set_updated_hint(format!("{} {}", crate::settings::t("updated", "atualizado"), c.updated).into());
+        const EN: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+        const PT: [&str; 7] = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
+        let fc: Vec<ForecastDay> = c
+            .days
+            .iter()
+            .take(3)
+            .map(|d| ForecastDay {
+                label: weekday_of(&d.date).map(|i| if crate::settings::is_pt() { PT[i] } else { EN[i] }).unwrap_or("").into(),
+                glyph: describe(d.code, true).1.into(),
+                hi: format!("{}°", fmt_temp(d.hi_c, c.fahrenheit)).into(),
+                lo: format!("{}°", fmt_temp(d.lo_c, c.fahrenheit)).into(),
+            })
+            .collect();
+        w.set_forecast(slint::ModelRc::new(slint::VecModel::from(fc)));
     }
 }
 
@@ -123,18 +156,25 @@ fn get_json(a: &ureq::Agent, url: &str) -> Option<serde_json::Value> {
     a.get(url).header("User-Agent", "Notch/0.1").call().ok()?.body_mut().read_json().ok()
 }
 
-fn fetch_forecast(lat: f64, lon: f64) -> Option<(f64, f64, f64, i32, bool)> {
+fn fetch_forecast(lat: f64, lon: f64) -> Option<(f64, f64, f64, i32, bool, Vec<Day>)> {
     let url = format!(
-        "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1"
+        "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto&forecast_days=4"
     );
     let v = get_json(&agent(), &url)?;
     let cur = &v["current"];
+    let d = &v["daily"];
+    let days: Vec<Day> = (1..4)
+        .filter_map(|i| {
+            Some(Day { date: d["time"][i].as_str()?.to_string(), code: d["weather_code"][i].as_i64()? as i32, hi_c: d["temperature_2m_max"][i].as_f64()?, lo_c: d["temperature_2m_min"][i].as_f64()? })
+        })
+        .collect();
     Some((
         cur["temperature_2m"].as_f64()?,
         v["daily"]["temperature_2m_max"][0].as_f64()?,
         v["daily"]["temperature_2m_min"][0].as_f64()?,
         cur["weather_code"].as_i64()? as i32,
         cur["is_day"].as_i64().unwrap_or(1) == 1,
+        days,
     ))
 }
 
@@ -182,13 +222,14 @@ fn spawn(ui: &MainWindow, geocode: Option<String>) {
         }
         if err.is_empty() {
             match fetch_forecast(c.lat, c.lon) {
-                Some((t, hi, lo, code, day)) => {
+                Some((t, hi, lo, code, day, days)) => {
                     let lt = unsafe { GetLocalTime() };
                     c.temp_c = t;
                     c.hi_c = hi;
                     c.lo_c = lo;
                     c.code = code;
                     c.is_day = day;
+                    c.days = days;
                     c.has_data = true;
                     c.fetched = now();
                     c.updated = format!("{:02}:{:02}", lt.wHour, lt.wMinute);
@@ -255,7 +296,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
     w.on_focus_input(move |on| shell.set_text_focus(on));
 
     // startup refresh
-    if !c.city.is_empty() && now().saturating_sub(c.fetched) >= STALE_SECS && !battery_saver() {
+    if !c.city.is_empty() && (now().saturating_sub(c.fetched) >= STALE_SECS || c.days.is_empty()) && !battery_saver() {
         spawn(ui, None);
     }
 }

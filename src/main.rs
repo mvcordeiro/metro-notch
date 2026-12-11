@@ -9,6 +9,7 @@ mod events;
 mod files;
 mod home;
 mod home_layout;
+mod install;
 mod hud;
 mod onboarding;
 mod prefs;
@@ -25,6 +26,15 @@ mod weather;
 mod win;
 
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--uninstall") {
+        install::uninstall(args.iter().any(|a| a == "--quiet"));
+        return;
+    }
+    if install::wants_install(&args) {
+        install::install(args.iter().any(|a| a == "--quiet"));
+        return;
+    }
     if !win::single_instance() {
         return;
     }

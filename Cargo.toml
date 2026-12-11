@@ -1,6 +1,6 @@
 [package]
 name = "notch"
-version = "0.1.0"
+version = "0.2.3"
 edition = "2021"
 description = "A minimalist dynamic notch for Windows 11"
 license = "MIT"
@@ -29,6 +29,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 
 [build-dependencies]
 slint-build = "1.19"
+embed-resource = "3"
 
 [profile.release]
 lto = "fat"
