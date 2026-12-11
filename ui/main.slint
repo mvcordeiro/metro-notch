@@ -131,15 +131,15 @@ export component MainWindow inherits Window {
         }
 
         // Keep useful information in the closed Notch / Island, even while a timer runs.
-        HorizontalLayout {
+        closed-info := HorizontalLayout {
             property <bool> compact: parent.width < 150px;
             visible: !Nav.open && Appearance.shaped && !Activity.show && !(Extras.now-playing && MusicState.playing);
             x: self.compact ? 6px : 12px; width: parent.width - 2 * self.x; height: parent.height; spacing: self.compact ? 4px : 8px; alignment: center;
             accessible-role: text;
             accessible-label: Activity.np-time + ", " + WeatherState.temp-text;
-            Text { text: Activity.np-time; color: Theme.text; font-size: self.parent.width < 150px ? Tokens.fs-caption : Tokens.fs-body; font-weight: 600; vertical-alignment: center; }
-            Text { text: WeatherState.glyph; color: Theme.text; font-size: self.parent.width < 150px ? Tokens.fs-caption : Tokens.fs-body; vertical-alignment: center; }
-            Text { text: WeatherState.temp-text; color: Theme.text; font-size: self.parent.width < 150px ? Tokens.fs-caption : Tokens.fs-body; vertical-alignment: center; }
+            Text { text: Activity.np-time; color: Theme.text; font-size: closed-info.compact ? Tokens.fs-caption : Tokens.fs-body; font-weight: 600; vertical-alignment: center; }
+            Text { text: WeatherState.glyph; color: Theme.text; font-size: closed-info.compact ? Tokens.fs-caption : Tokens.fs-body; vertical-alignment: center; }
+            Text { text: WeatherState.temp-text; color: Theme.text; font-size: closed-info.compact ? Tokens.fs-caption : Tokens.fs-body; vertical-alignment: center; }
         }
     }
 
