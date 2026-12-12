@@ -1,3 +1,4 @@
+import { Skin } from "skin.slint";
 import { Tokens } from "globals.slint";
 import { Motion } from "widgets.slint";
 // Live activities for the closed island (volume/brightness HUD, charging, now playing),
@@ -44,7 +45,7 @@ export component Visualizer inherits Rectangle {
     in property <bool> active: true;
     in property <int> count: 4;
     in property <color> tint: Theme.accent;
-    in property <bool> live: false;      // use `levels` (real audio) instead of the built-in animation
+    in property <bool> live: false;      // `levels` are being driven (real audio, or the synthetic fallback)
     in property <[float]> levels;
     width: 22px; height: 16px;
     property <length> bw: (self.width - (root.count - 1) * 2px) / root.count;
@@ -55,15 +56,8 @@ export component Visualizer inherits Rectangle {
             border-radius: root.bw / 2; background: root.tint;
         }
     }
-    if root.active && !root.live && !Theme.reduced-motion : Rectangle {
-        for i in root.count : Rectangle {
-            property <float> lvl: 0.2 + 0.8 * (0.5 + 0.5 * Math.sin((animation-tick() / ((420 + i * 130) * 1ms) + i * 0.31) * 360deg));
-            x: i * (root.bw + 2px); width: root.bw;
-            height: root.height * self.lvl; y: root.height - self.height;
-            border-radius: root.bw / 2; background: root.tint;
-        }
-    }
-    if root.active && !root.live && Theme.reduced-motion : Rectangle {
+    // static bars (reduced motion); the moving ones are driven from Rust at 15 fps, never by animation-tick()
+    if root.active && !root.live : Rectangle {
         for i in root.count : Rectangle {
             x: i * (root.bw + 2px); width: root.bw;
             height: root.height * [0.5, 0.9, 0.65, 0.4][mod(i, 4)]; y: root.height - self.height;
@@ -210,7 +204,7 @@ export component ExtrasTab inherits Flickable {
     content-height: col.preferred-height + 12px;
     col := VerticalLayout {
         y: 0; width: root.width;
-        padding-left: 22px; padding-right: 22px; spacing: 2px; alignment: start;
+        padding-left: Skin.page-pad; padding-right: Skin.page-pad; spacing: 2px; alignment: start;
         Text { text: @tr("LIVE ACTIVITIES"); color: Theme.faint; font-size: Tokens.fs-caption; font-weight: 600; height: 24px; }
         XRow { label: @tr("Volume and brightness HUD"); checked: Extras.hud; toggled(c) => { Extras.hud = c; Settings.changed(); } }
         XRow { label: @tr("Replace Windows volume & brightness popups"); checked: Extras.replace-osd; toggled(c) => { Extras.replace-osd = c; Settings.changed(); } }

@@ -1,3 +1,4 @@
+import { Skin } from "skin.slint";
 import { Tokens } from "globals.slint";
 import { Theme, TimerState } from "globals.slint";
 import { Segmented, IconButton, Button, Chip, Enter } from "widgets.slint";
@@ -43,7 +44,7 @@ export component TimerPage inherits Rectangle {
 
     // Left: timer
     Enter {
-        index: 0; x: 24px + (root.div-x - 448px) / 2; width: 400px; height: parent.height - 16px;
+        index: 0; x: Skin.page-pad + (root.div-x - 448px) / 2; width: 400px; height: parent.height - 16px;
         Segmented {
             x: 0; y: 8px; width: min(330px, parent.width);
             options: ["25 / 5", "30 / 5", @tr("Custom")];

@@ -49,14 +49,13 @@ export global Skin {
     out property <length> page-pad: self.classic ? 10px : (self.luna ? 11px : (self.aero || self.aero7 ? 9px : (self.glass ? 14px : 24px)));
 
     // ---- tab strip typography and selection indicator
-    // 0 full-width underline (Metro pivot, 10), 1 short centred pill (Windows 11 top navigation),
-    // 2 capsule behind the label (Liquid Glass tab bar)
-    out property <int> tab-indicator: self.win11 ? 1 : (self.glass ? 2 : 0);
+    // 0 full-width underline (flat, Metro pivot, 10, Glass), 1 short centred pill (Windows 11 top navigation)
+    out property <int> tab-indicator: self.win11 ? 1 : 0;
     // Glass: macOS toolbar/segmented labels are 13pt (body), medium, semibold when selected
-    out property <length> tab-size: self.classic ? 14px : self.luna ? 15px : self.win11 ? 15px : self.glass ? 13px : 17px;
+    out property <length> tab-size: self.classic ? 14px : self.luna ? 15px : self.win11 || self.glass ? 15px : 17px;
     out property <int> tab-weight: self.classic || self.luna ? 700 : self.glass ? 500 : self.win10 || self.aero7 || self.win11 ? 400 : 300;
-    out property <length> tab-spacing: self.win11 ? 2px : (self.glass ? 0px : 17px);   // pill / capsule tabs carry their own padding
-    out property <length> tab-pad: self.win11 ? 9px : (self.glass ? 12px : 0px);
+    out property <length> tab-spacing: self.win11 ? 2px : 17px;   // pill / capsule tabs carry their own padding
+    out property <length> tab-pad: self.win11 ? 9px : 0px;
 
     // ---- icons: the system icon font of the era and the stroke weight of drawn icons
     // Segoe MDL2 Assets is the Windows 10 icon set (also the nearest match for the older skins); Fluent Icons is Windows 11's.
@@ -120,12 +119,6 @@ export global Skin {
         : k == 5 || k == 8 ? #00a300 : k == 6 ? #da532c : k == 7 ? #1e7145 : k == 9 || k == 13 ? #2b5797
         : k == 10 ? #e3a21a : k == 11 ? #1e7145 : k == 14 ? #9f00a7 : k == 15 ? #0072c6 : k == 16 ? #7e3878 : #2b5797
     }
-
-    // ---- Liquid Glass navigation layer: the floating capsule that holds the tabs
-    out property <brush> glass-fill: @linear-gradient(180deg, #ffffff24 0%, #ffffff12 55%, #ffffff0d 100%);
-    out property <brush> glass-rim: @linear-gradient(180deg, #ffffff73 0%, #ffffff1f 40%, #ffffff0d 70%, #ffffff2e 100%);
-    out property <brush> glass-selected: @linear-gradient(180deg, #ffffff33 0%, #ffffff1c 100%);
-    out property <color> glass-shadow: #00000066;
 
     // ---- 3D bevel (Classic) and glossy highlight (Aero)
     out property <bool> bevel: self.classic;

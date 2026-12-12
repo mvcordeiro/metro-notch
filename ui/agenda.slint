@@ -1,3 +1,4 @@
+import { Skin } from "skin.slint";
 import { TextField } from "widgets2.slint";
 import { Tokens } from "globals.slint";
 import { Motion, IconButton, Button } from "widgets.slint";
@@ -64,7 +65,7 @@ component Step inherits HorizontalLayout {
 
 component SetupView inherits Rectangle {
     HorizontalLayout {
-        padding-left: 22px; padding-right: 22px; padding-top: Tokens.s2; padding-bottom: 14px; spacing: 30px;
+        padding-left: Skin.page-pad; padding-right: Skin.page-pad; padding-top: Tokens.s2; padding-bottom: 14px; spacing: 30px;
         VerticalLayout {
             horizontal-stretch: 1; spacing: 9px; alignment: center;
             Text { text: @tr("Add your calendar link"); font-size: Tokens.fs-display; font-weight: Theme.display-weight; color: Theme.text; }
@@ -103,7 +104,7 @@ export component AgendaPage inherits Rectangle {
     if AgendaState.stage == 2 : Rectangle {
         // footer
         HorizontalLayout {
-            y: parent.height - 22px; height: 16px; spacing: 14px; padding-left: 22px; padding-right: 22px;
+            y: parent.height - 22px; height: 16px; spacing: 14px; padding-left: Skin.page-pad; padding-right: Skin.page-pad;
             Text {
                 text: AgendaState.error != "" ? AgendaState.error : (AgendaState.busy ? @tr("syncing…") : AgendaState.updated-hint);
                 font-size: Tokens.fs-micro; color: AgendaState.error != "" ? Theme.pink : Theme.faint; overflow: elide; vertical-alignment: center; horizontal-stretch: 1;

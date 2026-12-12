@@ -1,3 +1,4 @@
+import { Skin } from "skin.slint";
 import { Tokens } from "globals.slint";
 import { Theme, RemindersState } from "globals.slint";
 import { IconButton, Button, Chip, Enter, Motion } from "widgets.slint";
@@ -27,7 +28,7 @@ export component RemindersPage inherits Rectangle {
     Enter {
     index: 0; width: parent.width; height: parent.height;
     VerticalLayout {
-        padding: Tokens.s6; padding-top: Tokens.s2; spacing: Tokens.s2;
+        padding: Skin.page-pad; padding-top: Tokens.s2; spacing: Tokens.s2;
 
         // quick-note bar: the bell opens the remind-in options inside the field
         HorizontalLayout {

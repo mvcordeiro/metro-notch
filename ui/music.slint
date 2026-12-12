@@ -1,3 +1,4 @@
+import { Skin } from "skin.slint";
 import { Tokens } from "globals.slint";
 import { Theme, MusicState } from "globals.slint";
 import { Prefs } from "prefs.slint";
@@ -15,7 +16,7 @@ component Glyph inherits Path {
 export component MusicPage inherits Rectangle {
     // Art + controls (left)
     Enter {
-        index: 0; x: 24px; y: 8px; width: 168px; height: 224px;
+        index: 0; x: Skin.page-pad; y: 8px; width: 168px; height: 224px;
         Rectangle {
             x: 0px; y: 0px; width: 168px; height: 168px;
             border-radius: Tokens.r-sm;

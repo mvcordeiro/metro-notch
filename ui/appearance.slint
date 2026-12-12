@@ -1,3 +1,4 @@
+import { Skin } from "skin.slint";
 import { Tokens } from "globals.slint";
 import { Theme, Settings } from "globals.slint";
 import { Appearance } from "theme.slint";
@@ -85,10 +86,10 @@ export component AppearanceTab inherits Rectangle {
         Appearance.width-scale = 100; Appearance.radius = 24; Appearance.anim = 0; Appearance.anim-speed = 100; Appearance.font-name = "Segoe UI";
         Settings.changed();
     }
-    Preview { x: 22px; y: 0; width: parent.width - 44px; height: 54px; }
+    Preview { x: Skin.page-pad; y: 0; width: parent.width - 2 * Skin.page-pad; height: 54px; }
     HorizontalLayout {
         y: 62px; height: root.col-h;
-        padding-left: 22px; padding-right: 22px; spacing: Tokens.s6;
+        padding-left: Skin.page-pad; padding-right: Skin.page-pad; spacing: Tokens.s6;
         // --- Theme cards + custom accent
         Rectangle {
             SectionTitle { x: 0; y: 0; text: @tr("Theme"); }
@@ -203,7 +204,7 @@ export component AppearanceTab inherits Rectangle {
     }
     // --- Bars: how percentages are drawn across Controls and Home
     Rectangle {
-        x: 22px; y: 62px + root.col-h + 16px; width: parent.width - 44px; height: 118px;
+        x: Skin.page-pad; y: 62px + root.col-h + 16px; width: parent.width - 2 * Skin.page-pad; height: 118px;
         SectionTitle { x: 0; y: 0; text: @tr("Stat bars"); }
         Text { x: 0; y: 28px; text: @tr("How percentages are drawn: CPU, battery, music progress"); font-size: Tokens.fs-caption; color: Theme.faint; }
         for k[i] in [@tr("Line"), @tr("Fill"), @tr("Segments")] : StatStyleCard {

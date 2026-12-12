@@ -117,7 +117,21 @@ fn meter_tick(ui: &MainWindow) {
     });
     let a = ui.global::<Activity>();
     let Some(p) = peak else {
-        a.set_live(false);
+        // No meter (no endpoint, or it stopped answering): a gentle synthetic equalizer on the same 15 fps timer.
+        // This used to be an animation-tick() loop in Slint, which repainted the window at 60 fps.
+        let t = START.with(|s| s.get()).map(|s| s.elapsed().as_secs_f32()).unwrap_or(0.0);
+        LEVELS.with(|l| {
+            for i in 0..4 {
+                let v = 0.2 + 0.8 * (0.5 + 0.5 * (std::f32::consts::TAU * (t * 1000.0 / (420.0 + i as f32 * 130.0) + i as f32 * 0.31)).sin());
+                let q = (v * 14.0).round() / 14.0;
+                if (q - l.row_data(i).unwrap_or(0.0)).abs() > 0.001 {
+                    l.set_row_data(i, q);
+                }
+            }
+        });
+        if !a.get_live() {
+            a.set_live(true);
+        }
         return;
     };
     // perceptual curve: quiet passages still move, loud ones do not pin at 1
@@ -128,17 +142,20 @@ fn meter_tick(ui: &MainWindow) {
     let cur = LEVELS.with(|l| [l.row_data(0).unwrap_or(0.0), l.row_data(1).unwrap_or(0.0), l.row_data(2).unwrap_or(0.0), l.row_data(3).unwrap_or(0.0)]);
     let fall = |old: f32, new: f32, k: f32| if new > old { new } else { old * k + new * (1.0 - k) };
     let next = [
-        fall(cur[0], slow, 0.85),
-        fall(cur[1], x * 0.92, 0.7),
-        fall(cur[2], (x * 0.7 + transient * 0.45).min(1.0), 0.6),
-        fall(cur[3], (x * 0.55 + transient * 0.7).min(1.0), 0.5),
+        fall(cur[0], slow, 0.78),
+        fall(cur[1], x * 0.92, 0.6),
+        fall(cur[2], (x * 0.7 + transient * 0.45).min(1.0), 0.5),
+        fall(cur[3], (x * 0.55 + transient * 0.7).min(1.0), 0.4),
     ];
     LV_STATE.with(|s| s.set([slow, x, 0.0]));
     LEVELS.with(|l| {
-        // Each write repaints the window: skip changes below ~1/3 px of a bar (silence, steady tones).
+        // Each write repaints the window. A bar is 16px tall and 86% of it moves, so snap each level to whole
+        // pixels and only write when a bar actually changes height: silence and steady tones cost nothing.
+        const STEPS: f32 = 14.0;
         for (i, v) in next.iter().enumerate() {
-            if (v - cur[i]).abs() > 0.02 || (*v < 0.01 && cur[i] >= 0.01) {
-                l.set_row_data(i, if *v < 0.01 { 0.0 } else { *v });
+            let q = (v * STEPS).round() / STEPS;
+            if (q - cur[i]).abs() > 0.001 {
+                l.set_row_data(i, q);
             }
         }
     });
@@ -156,13 +173,11 @@ fn start_meter(ui: &MainWindow) {
     METER.with(|c| *c.borrow_mut() = m);
     let a = ui.global::<Activity>();
     a.set_levels(slint::ModelRc::from(LEVELS.with(|l| l.clone())));
-    a.set_live(ok);
-    if !ok {
-        return; // no audio endpoint: the bars keep their own animation
-    }
+    let _ = ok; // without an endpoint meter_tick draws a synthetic equalizer
+    a.set_live(true);
     let weak = ui.as_weak();
     METER_T.with(|t| {
-        t.start(TimerMode::Repeated, Duration::from_millis(40), move || {   // 25 fps is plenty for four bars
+        t.start(TimerMode::Repeated, Duration::from_millis(66), move || {   // 15 fps: four 16px bars need no more
             if let Some(ui) = weak.upgrade() {
                 meter_tick(&ui);
             }
