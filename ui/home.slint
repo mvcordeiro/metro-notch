@@ -157,6 +157,7 @@ export component HomePage inherits Rectangle {
             // era skins draw neutral tiles in the skin's panel style; the clock and user-tinted tiles keep their colour
             background: Skin.flat || it.tint > 0 || it.kind == 0 ? HomeMeta.fill(it.kind, it.tint) : Skin.tile-of(it.kind);
             border-width: Skin.tile-border-w; border-color: Skin.tile-border;
+            drop-shadow-blur: Skin.tile-shadow; drop-shadow-color: Skin.tile-shadow-color; drop-shadow-offset-y: Skin.tile-shadow / 3;
             x: cell.shown || Theme.reduced-motion ? 0px : 20px;
             transform-scale: cell.clickable && cta.pressed && !HomeLayout.editing ? Tokens.press-scale : 1.0;
             animate x { duration: Motion.enter; easing: Tokens.ease; }

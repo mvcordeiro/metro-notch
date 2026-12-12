@@ -11,7 +11,7 @@ use crate::{win, Appearance, MainWindow, Theme};
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
 pub struct Cfg {
-    pub theme: i32, // 0 dark, 1 light, 2 follow windows, 3 midnight, 4 graphite, 5 sakura, 6 terminal, 7 custom, 8 Windows 95/98, 9 XP, 10 Vista, 11 Windows 7, 12 Windows 8, 13 Windows 10
+    pub theme: i32, // 0 dark, 1 light, 2 follow windows, 3 midnight, 4 graphite, 5 sakura, 6 terminal, 7 custom, 8 Windows 95/98, 9 XP, 10 Vista, 11 Windows 7, 12 Windows 8, 13 Windows 10, 14 Windows 11, 15 Liquid Glass
     pub accent_hex: String,
     pub custom_bg: String,
     pub custom_ink: String,
@@ -154,6 +154,10 @@ fn palette(theme: i32, c: &Cfg) -> Palette {
         11 => Palette { bg: (0xf5, 0xf8, 0xfc), ink: (0x1e, 0x1e, 0x1e), accent: Some((0x33, 0x99, 0xff)), light: true },
         12 => Palette { bg: (0x1d, 0x0f, 0x3c), ink: (0xff, 0xff, 0xff), accent: Some((0x00, 0xab, 0xa9)), light: false },
         13 => Palette { bg: (0x1f, 0x1f, 0x1f), ink: (0xff, 0xff, 0xff), accent: Some((0x00, 0x78, 0xd7)), light: false },
+        // Windows 11 dark: Mica #202020, the dark-mode accent (light blue, dark text on it)
+        14 => Palette { bg: (0x20, 0x20, 0x20), ink: (0xff, 0xff, 0xff), accent: Some((0x60, 0xcd, 0xff)), light: false },
+        // Liquid Glass (dark): system background and system blue
+        15 => Palette { bg: (0x1c, 0x1c, 0x1e), ink: (0xff, 0xff, 0xff), accent: Some((0x0a, 0x84, 0xff)), light: false },
         _ => dark,
     }
 }
@@ -167,19 +171,36 @@ fn skin_of(theme: i32) -> i32 {
         11 => 4,
         12 => 5,
         13 => 6,
+        14 => 7,
+        15 => 8,
         _ => 0,
     }
 }
 
 /// An era theme brings its own typeface unless the user picked a font other than the default.
-fn era_font(theme: i32) -> Option<(&'static str, &'static str)> {
-    match theme {
-        8 => Some(("Microsoft Sans Serif", "Microsoft Sans Serif")),
-        9 => Some(("Tahoma", "Trebuchet MS")),
-        10 | 11 | 12 => Some(("Segoe UI", "Segoe UI Light")),
-        13 => Some(("Segoe UI", "Segoe UI Semilight")),
-        _ => None,
-    }
+/// (body, light/display) candidates, first installed one wins.
+fn era_font(theme: i32) -> Option<(String, String)> {
+    let (body, light): (&[&str], &[&str]) = match theme {
+        8 => (&["Microsoft Sans Serif"], &["Microsoft Sans Serif"]),
+        9 => (&["Tahoma"], &["Trebuchet MS"]),
+        10 | 11 | 12 => (&["Segoe UI"], &["Segoe UI Light"]),
+        13 => (&["Segoe UI"], &["Segoe UI Semilight"]),
+        14 => (&["Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI"], &["Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI Light"]),
+        // Apple's SF Pro when installed, else Inter (the closest grotesque), else Segoe UI Variable
+        15 => (&["SF Pro Text", "SF Pro", "Inter", "Segoe UI Variable Text", "Segoe UI"], &["SF Pro Display", "SF Pro", "Inter", "Segoe UI Variable Display", "Segoe UI"]),
+        _ => return None,
+    };
+    let pick = |c: &[&str]| -> String {
+        INSTALLED.with(|f| {
+            let f = f.get_or_init(win::system_fonts);
+            c.iter().find(|n| f.iter().any(|x| x.eq_ignore_ascii_case(n))).unwrap_or(&c[c.len() - 1]).to_string()
+        })
+    };
+    Some((pick(body), pick(light)))
+}
+
+thread_local! {
+    static INSTALLED: std::cell::OnceCell<Vec<String>> = const { std::cell::OnceCell::new() };
 }
 
 /// An era theme brings its own window corner radius.
@@ -187,8 +208,9 @@ fn era_corner(theme: i32) -> Option<i32> {
     match theme {
         8 => Some(0),
         9 => Some(8),
-        10 | 11 => Some(8),
+        10 | 11 | 14 => Some(8),
         12 | 13 => Some(0),
+        15 => Some(28),
         _ => None,
     }
 }
@@ -244,6 +266,17 @@ fn apply_palette(ui: &MainWindow, c: &Cfg, accent_idx: i32) {
     t.set_green(adj((0x7e, 0xe0, 0xa6), 0.55));
     t.set_amber(adj((0xff, 0xb4, 0x54), 0.55));
     t.set_pink(adj((0xff, 0x7a, 0xa8), 0.5));
+    // system status colours of the era
+    let status: Option<[Rgb; 3]> = match c.theme {
+        14 => Some([(0x6c, 0xcb, 0x5f), (0xfc, 0xe1, 0x00), (0xff, 0x99, 0xa4)]),   // Windows 11 dark: success, caution, critical
+        15 => Some([(0x30, 0xd1, 0x58), (0xff, 0x9f, 0x0a), (0xff, 0x37, 0x5f)]),   // Apple dark: green, orange, pink
+        _ => None,
+    };
+    if let Some([g, a, k]) = status {
+        t.set_green(adj(g, 0.55));
+        t.set_amber(adj(a, 0.55));
+        t.set_pink(adj(k, 0.5));
+    }
     let lum = acc.0 as f32 * 0.299 + acc.1 as f32 * 0.587 + acc.2 as f32 * 0.114;
     t.set_on_accent(if lum > 150.0 { Color::from_rgb_u8(0x08, 0x12, 0x1c) } else { Color::from_rgb_u8(255, 255, 255) });
     t.set_skin(skin_of(c.theme));
@@ -251,8 +284,8 @@ fn apply_palette(ui: &MainWindow, c: &Cfg, accent_idx: i32) {
     let f = font_of(c);
     match era_font(c.theme) {
         Some((body, light)) if f == "Segoe UI" => {
-            t.set_font_light(light.into());
-            t.set_font_family(body.into());
+            t.set_font_light(light.as_str().into());
+            t.set_font_family(body.as_str().into());
         }
         _ => {
             t.set_font_light(if f == "Segoe UI" { "Segoe UI Light".to_string() } else { f.clone() }.into());

@@ -199,7 +199,7 @@ export component Chip inherits Rectangle {
 
 // Segoe Fluent Icons glyph (one icon family everywhere; colour via `color`).
 export component IconGlyph inherits Text {
-    font-family: "Segoe Fluent Icons";
+    font-family: Skin.icon-font;   // Segoe Fluent Icons, or Segoe MDL2 Assets for the Windows 10-and-earlier skins
     horizontal-alignment: center; vertical-alignment: center;
 }
 
@@ -268,8 +268,8 @@ export component IconButton inherits Rectangle {
     if root.path != "" : Path {
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
         width: root.size * 0.5; height: root.size * 0.5; viewbox-width: 24; viewbox-height: 24; commands: root.path;
-        fill: root.stroke-icon ? transparent : root.ink; stroke: root.stroke-icon ? root.ink : transparent; stroke-width: 2px;
-        stroke-line-cap: round; stroke-line-join: round;
+        fill: root.stroke-icon ? transparent : root.ink; stroke: root.stroke-icon ? root.ink : transparent; stroke-width: Skin.icon-stroke;
+        stroke-line-cap: Skin.icon-round ? LineCap.round : LineCap.square; stroke-line-join: Skin.icon-round ? LineJoin.round : LineJoin.miter;
     }
     if root.glyph != "" : IconGlyph { text: root.glyph; font-size: root.size * 0.5; color: root.ink; width: 100%; height: 100%; }
     @children

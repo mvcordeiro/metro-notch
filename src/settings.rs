@@ -162,7 +162,7 @@ pub fn page_h() -> f32 {
 fn fit_height(ui: &MainWindow, shell: &Shell) {
     let custom = ui.global::<crate::Appearance>().get_theme() == 7;
     let h = match ui.global::<Settings>().get_sub_tab() {
-        1 => if custom { 702.0 } else { 642.0 }, // three rows of theme cards
+        1 => if custom { 752.0 } else { 692.0 }, // four rows of theme cards
         0 => 432.0, // General: room under the Behavior column (it has the Hide the edge row)
         2 => 400.0,
         3 => 566.0,

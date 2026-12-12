@@ -20,10 +20,11 @@ export global Theme {
     in-out property <color> green: #7ee0a6;
     in-out property <color> amber: #ffb454;
     in-out property <color> pink: #ff7aa8;
-    // Era skin (see ui/skin.slint): 0 flat, 1 Classic 95/98, 2 Luna XP, 3 Aero Vista, 4 Aero 7, 5 Metro, 6 Windows 10.
+    // Era skin (see ui/skin.slint): 0 flat, 1 Classic 95/98, 2 Luna XP, 3 Aero Vista, 4 Aero 7, 5 Metro, 6 Windows 10, 7 Windows 11, 8 Liquid Glass.
     in-out property <int> skin: 0;
     // Radius scale for the Tokens radii: square corners for Classic, small rounded corners for Luna / Aero.
-    out property <float> radius-k: self.skin == 1 || self.skin >= 5 ? 0 : (self.skin >= 2 ? 0.6 : 1);
+    // Liquid Glass: large concentric radii, capsule controls
+    out property <float> radius-k: self.skin == 8 ? 2.4 : (self.skin == 7 ? 1 : (self.skin == 1 || self.skin >= 5 ? 0 : (self.skin >= 2 ? 0.6 : 1)));
 }
 
 // Design tokens: the only place raw spacing / radius / type / alpha / easing values live. See docs/DESIGN-SYSTEM.md.

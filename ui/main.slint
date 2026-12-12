@@ -31,23 +31,42 @@ component Tab inherits Rectangle {
     in property <string> label;
     in property <int> index;
     property <bool> active: Nav.page == root.index;
-    width: t.preferred-width; height: 30px;
+    property <color> ink: Skin.title ? Skin.title-ink : Theme.text;
+    width: t.preferred-width + 2 * Skin.tab-pad; height: 30px;
     accessible-role: tab;
     accessible-label: root.label;
     accessible-checked: root.active;
+    // Windows 11: a quiet hover fill behind the item. Liquid Glass: the selected tab sits in a glass capsule.
+    if Skin.tab-indicator == 1 : Rectangle {
+        border-radius: 4px; background: ta.has-hover && !root.active ? #ffffff0f : transparent;
+        animate background { duration: Motion.fast; }
+    }
+    if Skin.tab-indicator == 2 : Rectangle {
+        border-radius: self.height / 2;
+        background: root.active ? @linear-gradient(180deg, #ffffff38 0%, #ffffff17 100%) : (ta.has-hover ? #ffffff12 : transparent);
+        border-width: root.active ? 1px : 0px;
+        border-color: @linear-gradient(170deg, #ffffff8c 0%, #ffffff1a 50%, #ffffff40 100%);
+        animate background { duration: Motion.fast; }
+    }
     t := Text {
-        text: root.label; font-size: Skin.classic ? 14px : (Skin.luna ? 15px : 17px); font-family: Theme.font-light;
-        property <color> ink: Skin.title ? Skin.title-ink : Theme.text;
-        color: root.active ? self.ink : (ta.has-hover ? self.ink.with-alpha(Skin.title ? 0.9 : 0.7) : self.ink.with-alpha(Skin.title ? 0.72 : 0.5));
-        font-weight: Skin.tab-weight;
+        x: Skin.tab-pad;
+        text: root.label; font-size: Skin.tab-size; font-family: Theme.font-light;
+        font-weight: Skin.tab-indicator == 2 && root.active ? 650 : Skin.tab-weight;
+        color: root.active ? root.ink : (ta.has-hover ? root.ink.with-alpha(Skin.title ? 0.9 : 0.7) : root.ink.with-alpha(Skin.title ? 0.72 : (Skin.tab-indicator > 0 ? 0.62 : 0.5)));
         transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
         animate color { duration: Motion.fast; }
         animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
     }
-    // accent underline marks the current tab (flat, no glow)
-    Rectangle {
+    // the current tab: a full underline (flat, Metro, 10, era captions) or Windows 11's short accent pill
+    if Skin.tab-indicator == 0 : Rectangle {
         y: parent.height - 2px; height: 2px; width: root.active ? parent.width : 0px; x: 0;
         background: Skin.title ? Skin.title-ink : Theme.accent;
+        animate width { duration: Motion.base; easing: Tokens.ease; }
+    }
+    if Skin.tab-indicator == 1 : Rectangle {
+        y: parent.height - 3px; height: 3px; border-radius: 1.5px;
+        width: root.active ? 16px : 0px; x: (parent.width - self.width) / 2;
+        background: Theme.accent;
         animate width { duration: Motion.base; easing: Tokens.ease; }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { Nav.navigate(root.index); } }
@@ -117,7 +136,7 @@ export component MainWindow inherits Window {
 
             HorizontalLayout {
                 // tabs line up with the page content (an era skin tightens the margin, see Skin.page-pad)
-                x: Skin.title ? Skin.page-pad : 22px; y: Skin.title ? 4px : 6px; height: 30px; spacing: 17px; alignment: start;
+                x: Skin.title ? Skin.page-pad : (Skin.tab-pad > 0 ? Skin.page-pad - Skin.tab-pad : 22px); y: Skin.title ? 4px : 6px; height: 30px; spacing: Skin.tab-spacing; alignment: start;
                 visible: Nav.page != 8;
                 if Nav.show-home : Tab { label: @tr("Home"); index: 0; }
                 if Nav.show-music : Tab { label: @tr("Music"); index: 1; }
