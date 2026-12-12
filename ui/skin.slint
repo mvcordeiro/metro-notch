@@ -25,7 +25,10 @@ export global Skin {
         : transparent;
     out property <color> title-ink: self.flat ? Theme.text : #ffffff;
     out property <length> title-inset: self.classic ? 4px : 0px;   // the 95/98 caption sits inside the 3D frame
-    out property <length> title-h: 40px;
+    // The band ends 8px above the pages (which start at 44px), and the pages keep that same 8px from the window edge,
+    // so content sits in an even margin: page-pad = frame (bevel 2px / Luna 3px / Aero 1px) + 8px.
+    out property <length> title-h: 36px - self.title-inset;
+    out property <length> page-pad: self.classic ? 10px : (self.luna ? 11px : (self.aero ? 9px : 24px));
 
     // ---- controls (Button, IconButton, Chip, Segmented track)
     out property <brush> control: self.classic ? #c0c0c0

@@ -44,7 +44,7 @@ component Corner inherits Rectangle {
 
 export component HomePage inherits Rectangle {
     property <length> gap: 8px;
-    property <length> pad: 24px;
+    property <length> pad: Skin.page-pad;   // 24px flat; era skins keep an even 8px margin inside the window frame
     property <int> nrows: HomeLayout.rows;
     property <length> cw: (self.width - 2 * pad - 3 * gap) / 4;
     property <length> rh: (self.height - root.pad - (root.nrows - 1) * gap) / root.nrows;
@@ -365,7 +365,7 @@ export component HomePage inherits Rectangle {
 
     // ---- Edit / Done toggle: top-right corner of the island, Home only ----
     Rectangle {
-        z: 50; y: -38px; height: 30px; border-radius: Tokens.r-sm;
+        z: 50; y: Skin.flat ? -38px : -40px; height: 30px; border-radius: Tokens.r-sm;
         width: 30px; x: parent.width - self.width - root.pad;
         background: HomeLayout.editing ? (eta.has-hover ? Theme.accent.brighter(0.15) : Theme.accent) : (eta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-wash));
         transform-scale: eta.pressed ? Tokens.press-scale : 1.0;

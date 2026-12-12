@@ -116,7 +116,8 @@ export component MainWindow inherits Window {
             animate y { duration: Theme.reduced-motion ? 0ms : (Nav.open ? 500ms : 1ms); delay: Nav.open ? 0ms : 150ms; easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
 
             HorizontalLayout {
-                x: 22px; y: 6px; height: 30px; spacing: 17px; alignment: start;
+                // tabs line up with the page content (an era skin tightens the margin, see Skin.page-pad)
+                x: Skin.flat ? 22px : Skin.page-pad; y: Skin.flat ? 6px : 4px; height: 30px; spacing: 17px; alignment: start;
                 visible: Nav.page != 8;
                 if Nav.show-home : Tab { label: @tr("Home"); index: 0; }
                 if Nav.show-music : Tab { label: @tr("Music"); index: 1; }

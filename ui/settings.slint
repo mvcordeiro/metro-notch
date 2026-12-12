@@ -3,7 +3,7 @@ import { Motion, Button } from "widgets.slint";
 import { Theme, Settings, Nav } from "globals.slint";
 import { Appearance } from "theme.slint";
 import { Switch, Segmented } from "widgets.slint";
-import { ToggleChip, TextLink, SectionTitle, FieldLabel, Swatch, HexField, TextField } from "widgets2.slint";
+import { ToggleChip, TextLink, SectionTitle, FieldLabel, TextField } from "widgets2.slint";
 import { AppearanceTab } from "appearance.slint";
 import { ControlsState } from "controls.slint";
 import { ExtrasTab, Extras } from "hud.slint";
@@ -42,7 +42,6 @@ component LinkAdd inherits Rectangle {
 }
 
 export component SettingsPage inherits Rectangle {
-    property <[color]> accents: [#4cc2ff, #7ee0a6, #ffb454, #ff7aa8, #a99bff];
     property <[string]> page-names: [@tr("Home"), @tr("Music"), @tr("Timer"), @tr("Reminders"), @tr("Clipboard"), @tr("Agenda"), @tr("Controls")];
     function page-on(i: int) -> bool {
         return i == 0 ? Nav.show-home : (i == 1 ? Nav.show-music : (i == 2 ? Nav.show-timer : (i == 3 ? Nav.show-reminders : (i == 4 ? Nav.show-shelf : (i == 5 ? Nav.show-agenda : Nav.show-controls)))));
@@ -61,7 +60,7 @@ export component SettingsPage inherits Rectangle {
         Settings.changed();
     }
     function reset-personal() {
-        Settings.accent-index = 0; Appearance.accent-hex = ""; Settings.motion = 0;
+        Settings.motion = 0;
         Settings.changed();
     }
     function reset-pages() {
@@ -122,21 +121,6 @@ export component SettingsPage inherits Rectangle {
             title: @tr("Personal"); reset => { root.reset-personal(); }
             VerticalLayout {
                 y: 40px; spacing: Tokens.s1; alignment: start;
-                FieldLabel { text: @tr("Accent"); }
-                Rectangle {
-                    height: 36px;
-                    for c[i] in root.accents : Swatch {
-                        x: i * 40px; c: c; label: "Accent " + (i + 1);
-                        on: Appearance.accent-hex == "" && Settings.accent-index == i;
-                        clicked => { Appearance.accent-hex = ""; Settings.accent-index = i; Settings.changed(); }
-                    }
-                }
-                FieldLabel { text: @tr("Custom accent (hex)"); }
-                HexField {
-                    label: @tr("Custom accent (hex)"); text: Appearance.accent-hex;
-                    edited(s) => { Appearance.accent-hex = s; Settings.changed(); }
-                    focus-changed(f) => { Appearance.focus-input(f); }
-                }
                 FieldLabel { text: @tr("Language"); }
                 Segmented { options: ["English", "Português"]; current: Settings.language;
                     picked(i) => { Settings.language = i; Settings.changed(); } }
