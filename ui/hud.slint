@@ -2,7 +2,7 @@ import { Tokens } from "globals.slint";
 import { Motion } from "widgets.slint";
 // Live activities for the closed island (volume/brightness HUD, charging, now playing),
 // the equalizer visualizer, and the "Extras" settings tab. Driven by src/hud.rs.
-import { Theme, Nav, MusicState, Settings } from "globals.slint";
+import { Theme, Nav, MusicState, Settings, TimerState } from "globals.slint";
 import { Appearance } from "theme.slint";
 import { Switch, Segmented } from "widgets.slint";
 import { Prefs } from "prefs.slint";
@@ -179,7 +179,7 @@ export component ActivityOverlay inherits Rectangle {
         }
         Text {
             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: self.preferred-width; height: 20px;
-            text: Activity.np-time; color: Theme.text; font-size: Tokens.fs-body; font-weight: 600; vertical-alignment: center;
+            text: TimerState.active ? TimerState.time-text : Activity.np-time; color: TimerState.active ? Theme.accent : Theme.text; font-size: Tokens.fs-body; font-weight: 600; vertical-alignment: center;
         }
         Visualizer {
             x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2;

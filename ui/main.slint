@@ -1,5 +1,5 @@
 import { Tokens } from "globals.slint";
-import { Theme, Nav, Settings, MusicState, WeatherState, ShelfState } from "globals.slint";
+import { Theme, Nav, Settings, MusicState, WeatherState, ShelfState, TimerState } from "globals.slint";
 import { HomePage } from "home.slint";
 import { MusicPage } from "music.slint";
 import { TimerPage } from "timer.slint";
@@ -136,8 +136,8 @@ export component MainWindow inherits Window {
             visible: !Nav.open && Appearance.shaped && !Activity.show && !(Extras.now-playing && MusicState.playing);
             x: self.compact ? 6px : 12px; width: parent.width - 2 * self.x; height: parent.height; spacing: self.compact ? 4px : 8px; alignment: center;
             accessible-role: text;
-            accessible-label: Activity.np-time + ", " + WeatherState.temp-text;
-            Text { text: Activity.np-time; color: Theme.text; font-size: closed-info.compact ? Tokens.fs-caption : Tokens.fs-body; font-weight: 600; vertical-alignment: center; }
+            accessible-label: (TimerState.active ? TimerState.time-text : Activity.np-time) + ", " + WeatherState.temp-text;
+            Text { text: TimerState.active ? TimerState.time-text : Activity.np-time; color: TimerState.active ? Theme.accent : Theme.text; font-size: closed-info.compact ? Tokens.fs-caption : Tokens.fs-body; font-weight: 600; vertical-alignment: center; }
             Text { text: WeatherState.glyph; color: Theme.text; font-size: closed-info.compact ? Tokens.fs-caption : Tokens.fs-body; vertical-alignment: center; }
             Text { text: WeatherState.temp-text; color: Theme.text; font-size: closed-info.compact ? Tokens.fs-caption : Tokens.fs-body; vertical-alignment: center; }
         }

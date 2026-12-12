@@ -54,7 +54,7 @@ export component TimerPage inherits Rectangle {
             x: -4px; y: 48px;
             text: TimerState.time-text;
             font-size: 88px; font-weight: 300; font-family: Theme.font-light;
-            color: TimerState.active ? root.phase-color : Theme.text;
+            color: TimerState.active ? Theme.accent : Theme.text;
             accessible-role: text; accessible-label: @tr("Time remaining {0}", self.text);
         }
         Text {
