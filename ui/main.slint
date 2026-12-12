@@ -12,7 +12,7 @@ import { ControlsPage, ControlsState } from "controls.slint";
 import { OnboardingPage, OnboardState } from "onboarding.slint";
 import { Appearance } from "theme.slint";
 import { Prefs } from "prefs.slint";
-import { Motion } from "widgets.slint";
+import { Motion, Skin, Bevel } from "widgets.slint";
 import { FlarePair } from "flare.slint";
 
 export { AgendaState, ControlsState, OnboardState }
@@ -36,8 +36,10 @@ component Tab inherits Rectangle {
     accessible-label: root.label;
     accessible-checked: root.active;
     t := Text {
-        text: root.label; font-size: 17px; font-weight: 300; font-family: Theme.font-light;
-        color: root.active ? Theme.text : (ta.has-hover ? Theme.text.with-alpha(0.7) : Theme.text.with-alpha(0.5));
+        text: root.label; font-size: Skin.classic ? 14px : (Skin.luna ? 15px : 17px); font-family: Theme.font-light;
+        property <color> ink: Skin.title ? Skin.title-ink : Theme.text;
+        color: root.active ? self.ink : (ta.has-hover ? self.ink.with-alpha(Skin.title ? 0.9 : 0.7) : self.ink.with-alpha(Skin.title ? 0.72 : 0.5));
+        font-weight: Skin.classic || Skin.luna ? 700 : 300;
         transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
         animate color { duration: Motion.fast; }
         animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
@@ -45,7 +47,7 @@ component Tab inherits Rectangle {
     // accent underline marks the current tab (flat, no glow)
     Rectangle {
         y: parent.height - 2px; height: 2px; width: root.active ? parent.width : 0px; x: 0;
-        background: Theme.accent;
+        background: Skin.title ? Skin.title-ink : Theme.accent;
         animate width { duration: Motion.base; easing: Tokens.ease; }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { Nav.navigate(root.index); } }
@@ -67,7 +69,8 @@ export component MainWindow inherits Window {
             : (Nav.open || Appearance.mode != 1 ? Theme.corner : 12px);
         x: (root.width - self.width) / 2; y: 0;
         width: Nav.target-w; height: Nav.target-h;
-        background: Theme.island-bg;
+        background: Skin.island;
+        border-width: Skin.frame-w; border-color: Skin.frame;
         border-bottom-left-radius: self.r;
         border-bottom-right-radius: self.r;
         border-top-left-radius: Appearance.mode == 2 ? self.r : 0px;
@@ -91,6 +94,14 @@ export component MainWindow inherits Window {
         // Corner radii follow the size animation (same duration and curve, no overshoot); Ilha derives its radius from the height.
         animate border-bottom-left-radius, border-bottom-right-radius { duration: Appearance.mode == 2 || Appearance.anim == 3 ? 0ms : (Nav.open ? Appearance.open-ms : Appearance.close-ms); easing: cubic-bezier(0.4, 0, 0.1, 1); }
         animate opacity { duration: Nav.open ? 60ms : 120ms; delay: Nav.open ? 0ms : Appearance.close-ms * 0.6; }
+
+        // Era skins: the title band behind the tab strip, and the Windows 95/98 raised window edge
+        if Skin.title : Rectangle {
+            x: Skin.title-inset; y: Skin.title-inset; width: parent.width - 2 * Skin.title-inset; height: Skin.title-h;
+            background: Skin.title-fill;
+            opacity: content.opacity; visible: Nav.page != 8 && content.visible;
+        }
+        if Skin.bevel : Bevel { width: parent.width; height: parent.height; }
 
         // Content container has the page's final size so it does not stretch while the island animates.
         // It fades out quickly on close (a page-sized opacity layer is the expensive part of the shrink).

@@ -162,7 +162,7 @@ pub fn page_h() -> f32 {
 fn fit_height(ui: &MainWindow, shell: &Shell) {
     let custom = ui.global::<crate::Appearance>().get_theme() == 7;
     let h = match ui.global::<Settings>().get_sub_tab() {
-        1 => if custom { 702.0 } else { 630.0 },
+        1 => if custom { 818.0 } else { 746.0 }, // + the Through the years timeline
         0 => 432.0, // General: room under the Behavior column (it has the Hide the edge row)
         2 => 400.0,
         3 => 566.0,

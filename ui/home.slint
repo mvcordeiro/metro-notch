@@ -2,7 +2,7 @@ import { Tokens } from "globals.slint";
 import { Theme, Nav, HomeState, WeatherState, TimerState, ShelfState } from "globals.slint";
 import { ControlsState } from "controls.slint";
 import { AgendaState } from "agenda.slint";
-import { Motion, IconButton, IconGlyph, Button } from "widgets.slint";
+import { Motion, IconButton, IconGlyph, Button, Skin, Bevel, Gloss } from "widgets.slint";
 import { HomeLayout, HomeMeta, Tint } from "home_edit.slint";
 import { ClockW, WeatherW, NextW, MusicW, AgendaW, TimerW, RemindersW, ClipW, BatteryW, VolumeW, BrightnessW, StatsW, CalendarW, ZoneW, QuickW, MailW, NoteW, AgendaListW } from "home_widgets.slint";
 
@@ -150,11 +150,13 @@ export component HomePage inherits Rectangle {
         body := Rectangle {
             width: parent.width; height: parent.height; clip: true;
             // concentric corners: outer island radius minus the uniform inset (pad), never below the 6px tile radius
-            property <length> cr: max(6px, Theme.corner - root.pad);
+            property <length> cr: max(6px * Theme.radius-k, Theme.corner - root.pad);
             border-radius: Tokens.r-md;
-            border-bottom-left-radius: it.col == 0 && it.row + it.h == HomeLayout.rows ? self.cr : 6px;
-            border-bottom-right-radius: it.col + it.w == 4 && it.row + it.h == HomeLayout.rows ? self.cr : 6px;
-            background: HomeMeta.fill(it.kind, it.tint);
+            border-bottom-left-radius: it.col == 0 && it.row + it.h == HomeLayout.rows ? self.cr : 6px * Theme.radius-k;
+            border-bottom-right-radius: it.col + it.w == 4 && it.row + it.h == HomeLayout.rows ? self.cr : 6px * Theme.radius-k;
+            // era skins draw neutral tiles in the skin's panel style; the clock and user-tinted tiles keep their colour
+            background: Skin.flat || it.tint > 0 || it.kind == 0 ? HomeMeta.fill(it.kind, it.tint) : Skin.tile;
+            border-width: Skin.tile-border-w; border-color: Skin.tile-border;
             x: cell.shown || Theme.reduced-motion ? 0px : 20px;
             transform-scale: cell.clickable && cta.pressed && !HomeLayout.editing ? Tokens.press-scale : 1.0;
             animate x { duration: Motion.enter; easing: Tokens.ease; }
@@ -202,6 +204,8 @@ export component HomePage inherits Rectangle {
                     focus-input(f) => { HomeLayout.focus-input(f); }
                 }
             }
+            if Skin.bevel : Bevel { width: parent.width; height: parent.height; thick: false; }
+            if Skin.gloss : Gloss { width: parent.width; height: parent.height; r: parent.border-radius; strength: 0.6; }
         }
 
         // ---- edit overlay: drag anywhere to move, corners to resize, icon buttons on top ----
@@ -371,7 +375,7 @@ export component HomePage inherits Rectangle {
         animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
         if !HomeLayout.editing : Path {
             x: 7px; y: 7px; width: 16px; height: 16px; viewbox-width: 24; viewbox-height: 24;
-            commands: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"; stroke: Theme.text.with-alpha(0.85); stroke-width: 2px; fill: transparent; stroke-line-join: round;
+            commands: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"; stroke: (Skin.title ? Skin.title-ink : Theme.text).with-alpha(0.85); stroke-width: 2px; fill: transparent; stroke-line-join: round;
         }
         if HomeLayout.editing : Path {
             x: 7px; y: 7px; width: 16px; height: 16px; viewbox-width: 24; viewbox-height: 24;

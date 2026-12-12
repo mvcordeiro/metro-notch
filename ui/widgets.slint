@@ -1,6 +1,8 @@
 import { Tokens } from "globals.slint";
 import { Theme } from "globals.slint";
 import { Appearance } from "theme.slint";
+import { Skin, Bevel, Gloss } from "skin.slint";
+export { Skin, Bevel, Gloss } from "skin.slint";
 
 // Shared controls. Flat, Metro-style: no gradients or glows, 8px rhythm, press scale 0.96.
 // Motion is fully gated by Theme.reduced-motion / Appearance.anim == 3 (None), and nothing here animates at rest.
@@ -83,7 +85,9 @@ export component Segmented inherits Rectangle {
     callback picked(int);
     height: 32px;
     border-radius: Tokens.r-lg;
-    background: Theme.text.with-alpha(Tokens.a-wash);
+    background: Skin.flat ? Theme.text.with-alpha(Tokens.a-wash) : (Skin.classic ? #ffffff : Skin.control);
+    border-width: Skin.control-border-w; border-color: Skin.control-border;
+    if Skin.bevel : Bevel { width: parent.width; height: parent.height; sunken: true; }
     property <length> seg: (self.width - 4px) / max(1, root.options.length);
     // sliding indicator (inner radius = outer 8 - padding 2)
     Rectangle {
@@ -167,13 +171,16 @@ export component Chip inherits Rectangle {
     callback clicked();
     callback secondary();      // right click
     height: 28px; width: t.preferred-width + 2 * root.pad;
-    border-radius: 14px;
-    background: root.on ? Theme.accent : (ta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-fill));
-    transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
+    border-radius: 14px * Theme.radius-k;
+    background: root.on ? Theme.accent : (ta.has-hover ? Skin.control-hover : Skin.control);
+    border-width: root.on ? 0px : Skin.control-border-w; border-color: ta.has-hover ? Skin.control-border-hover : Skin.control-border;
+    transform-scale: ta.pressed && !Skin.classic ? Tokens.press-scale : 1.0;
     accessible-role: button;
     accessible-label: root.label;
     animate background { duration: Motion.fast; }
     animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
+    if Skin.bevel : Bevel { width: parent.width; height: parent.height; sunken: root.on || ta.pressed; }
+    if Skin.gloss : Gloss { width: parent.width; height: parent.height; r: parent.border-radius; }
     t := Text {
         text: root.label; font-size: Tokens.fs-caption;
         color: root.on ? Theme.on-accent : Theme.text.with-alpha(0.85);
@@ -210,9 +217,13 @@ export component Button inherits Rectangle {
     border-radius: Tokens.r-md;
     background: root.primary ? (ta.has-hover && root.enabled ? Theme.accent.brighter(0.15) : Theme.accent)
         : (root.danger ? Theme.pink.with-alpha(ta.has-hover && root.enabled ? 0.32 : Tokens.a-strong)
-        : Theme.text.with-alpha(ta.has-hover && root.enabled ? Tokens.a-strong : Tokens.a-fill));
+        : (ta.has-hover && root.enabled ? Skin.control-hover : Skin.control));
+    border-width: root.primary && Skin.classic ? 1px : Skin.control-border-w;
+    border-color: root.primary && Skin.classic ? Skin.dark : (ta.has-hover && root.enabled ? Skin.control-border-hover : Skin.control-border);
     opacity: root.enabled ? 1 : Tokens.a-disabled;
-    transform-scale: ta.pressed && root.enabled ? Tokens.press-scale : 1.0;
+    transform-scale: ta.pressed && root.enabled && !Skin.classic ? Tokens.press-scale : 1.0;
+    if Skin.bevel : Bevel { x: root.primary ? 1px : 0px; y: self.x; width: parent.width - 2 * self.x; height: parent.height - 2 * self.y; sunken: ta.pressed && root.enabled; }
+    if Skin.gloss : Gloss { width: parent.width; height: parent.height; r: parent.border-radius; }
     accessible-role: button; accessible-label: root.label;
     animate background { duration: Motion.fast; }
     animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
@@ -231,8 +242,10 @@ export component Button inherits Rectangle {
 export component IconButton inherits Rectangle {
     in property <string> label;
     in property <length> size: 30px;
-    in property <brush> fill: Theme.text.with-alpha(Tokens.a-fill);
-    in property <brush> hover-fill: root.fill.brighter(0.2);
+    in property <brush> fill: Skin.control;
+    in property <brush> hover-fill: Skin.flat ? root.fill.brighter(0.2) : Skin.control-hover;
+    // a quiet (transparent) button keeps no frame: the skin's edge only shows on hover
+    property <bool> framed: root.fill != transparent || (ta.has-hover && root.enabled);
     in property <brush> ink: Theme.text;
     in property <bool> circle: false;
     in property <string> path;
@@ -241,13 +254,17 @@ export component IconButton inherits Rectangle {
     in property <bool> enabled: true;
     callback clicked();
     width: root.size; height: root.size;
-    border-radius: root.circle ? root.size / 2 : Tokens.r-md;
+    border-radius: root.circle && !Skin.classic ? root.size / 2 : Tokens.r-md;
     background: ta.has-hover && root.enabled ? root.hover-fill : root.fill;
-    transform-scale: ta.pressed && root.enabled ? Tokens.press-scale : 1.0;
+    border-width: root.framed ? Skin.control-border-w : 0px;
+    border-color: ta.has-hover && root.enabled ? Skin.control-border-hover : Skin.control-border;
+    transform-scale: ta.pressed && root.enabled && !Skin.classic ? Tokens.press-scale : 1.0;
     accessible-role: button;
     accessible-label: root.label;
     animate background { duration: Motion.fast; }
     animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
+    if Skin.bevel && root.framed : Bevel { width: parent.width; height: parent.height; sunken: ta.pressed && root.enabled; }
+    if Skin.gloss && root.framed : Gloss { width: parent.width; height: parent.height; r: parent.border-radius; }
     if root.path != "" : Path {
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
         width: root.size * 0.5; height: root.size * 0.5; viewbox-width: 24; viewbox-height: 24; commands: root.path;

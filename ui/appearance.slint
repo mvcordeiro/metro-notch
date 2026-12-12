@@ -208,9 +208,35 @@ export component AppearanceTab inherits Rectangle {
             }
         }
     }
+    // --- Timeline: era themes in launch order. Slots are sized for the whole planned run (Windows 95 to Liquid Glass)
+    // so the strip keeps its rhythm as themes are added.
+    property <length> eras-y: 62px + (Appearance.theme == 7 ? 388px : 316px) + 16px;
+    Rectangle {
+        x: 22px; y: root.eras-y; width: parent.width - 44px; height: 104px;
+        property <int> slots: 9;
+        property <length> slot: self.width / self.slots;
+        SectionTitle { x: 0; y: 0; text: @tr("Through the years"); }
+        // the time axis
+        Rectangle { x: 0; y: 92px; width: parent.width; height: 1px; background: Theme.text.with-alpha(Tokens.a-strong); }
+        for t[i] in [
+            { n: 8, l: "Windows 95", yr: "1995", bg: #c0c0c0, ink: #000000, ac: #000080 },
+            { n: 9, l: "Windows XP", yr: "2001", bg: #ece9d8, ink: #000000, ac: #0054e3 },
+            { n: 10, l: "Windows Vista", yr: "2007", bg: #1a2838, ink: #ffffff, ac: #3ca8f0 }
+        ] : Rectangle {
+            x: i * parent.slot; y: 30px; width: parent.slot; height: 74px;
+            ThemeCard {
+                x: 3px; width: parent.width - 6px; height: 44px;
+                label: t.l; bg: t.bg; ink: t.ink; acc: t.ac; on: Appearance.theme == t.n;
+                clicked => { Appearance.theme = t.n; Settings.changed(); }
+            }
+            Rectangle { x: (parent.width - 5px) / 2; y: 60px; width: 5px; height: 5px; border-radius: 2.5px;
+                background: Appearance.theme == t.n ? Theme.accent : Theme.text.with-alpha(0.5); }
+            Text { x: 0; y: 46px; width: parent.width; height: 14px; text: t.yr; font-size: Tokens.fs-micro; color: Appearance.theme == t.n ? Theme.text : Theme.faint; horizontal-alignment: center; }
+        }
+    }
     // --- Bars: how percentages are drawn across Controls and Home
     Rectangle {
-        x: 22px; y: 62px + (Appearance.theme == 7 ? 388px : 316px) + 16px; width: parent.width - 44px; height: 118px;
+        x: 22px; y: root.eras-y + 104px + 12px; width: parent.width - 44px; height: 118px;
         SectionTitle { x: 0; y: 0; text: @tr("Stat bars"); }
         Text { x: 0; y: 28px; text: @tr("How percentages are drawn: CPU, battery, music progress"); font-size: Tokens.fs-caption; color: Theme.faint; }
         for k[i] in [@tr("Line"), @tr("Fill"), @tr("Segments")] : StatStyleCard {

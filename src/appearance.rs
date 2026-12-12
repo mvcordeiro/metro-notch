@@ -11,7 +11,7 @@ use crate::{win, Appearance, MainWindow, Theme};
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
 pub struct Cfg {
-    pub theme: i32, // 0 dark, 1 light, 2 follow windows, 3 midnight, 4 graphite, 5 sakura, 6 terminal
+    pub theme: i32, // 0 dark, 1 light, 2 follow windows, 3 midnight, 4 graphite, 5 sakura, 6 terminal, 7 custom, 8 Windows 95/98, 9 XP, 10 Vista
     pub accent_hex: String,
     pub custom_bg: String,
     pub custom_ink: String,
@@ -147,7 +147,41 @@ fn palette(theme: i32, c: &Cfg) -> Palette {
             let ink = parse_hex(&c.custom_ink).unwrap_or(if lum > 140.0 { (0x14, 0x15, 0x1a) } else { (0xf2, 0xf2, 0xf4) });
             Palette { bg, ink, accent: None, light: lum > 140.0 }
         }
+        // Timeline themes (see ui/skin.slint for the bevels, gradients and glass that go with them)
+        8 => Palette { bg: (0xc0, 0xc0, 0xc0), ink: (0, 0, 0), accent: Some((0x00, 0x00, 0x80)), light: true },
+        9 => Palette { bg: (0xec, 0xe9, 0xd8), ink: (0, 0, 0), accent: Some((0x31, 0x6a, 0xc5)), light: true },
+        10 => Palette { bg: (0x10, 0x1a, 0x24), ink: (0xff, 0xff, 0xff), accent: Some((0x3c, 0xa8, 0xf0)), light: false },
         _ => dark,
+    }
+}
+
+/// Era skin drawn by ui/skin.slint: 0 flat, 1 Classic (95/98), 2 Luna (XP), 3 Aero (Vista).
+fn skin_of(theme: i32) -> i32 {
+    match theme {
+        8 => 1,
+        9 => 2,
+        10 => 3,
+        _ => 0,
+    }
+}
+
+/// An era theme brings its own typeface unless the user picked a font other than the default.
+fn era_font(theme: i32) -> Option<(&'static str, &'static str)> {
+    match theme {
+        8 => Some(("Microsoft Sans Serif", "Microsoft Sans Serif")),
+        9 => Some(("Tahoma", "Trebuchet MS")),
+        10 => Some(("Segoe UI", "Segoe UI Light")),
+        _ => None,
+    }
+}
+
+/// An era theme brings its own window corner radius.
+fn era_corner(theme: i32) -> Option<i32> {
+    match theme {
+        8 => Some(0),
+        9 => Some(8),
+        10 => Some(8),
+        _ => None,
     }
 }
 
@@ -204,10 +238,19 @@ fn apply_palette(ui: &MainWindow, c: &Cfg, accent_idx: i32) {
     t.set_pink(adj((0xff, 0x7a, 0xa8), 0.5));
     let lum = acc.0 as f32 * 0.299 + acc.1 as f32 * 0.587 + acc.2 as f32 * 0.114;
     t.set_on_accent(if lum > 150.0 { Color::from_rgb_u8(0x08, 0x12, 0x1c) } else { Color::from_rgb_u8(255, 255, 255) });
-    t.set_corner(c.radius.clamp(0, 48) as f32);
+    t.set_skin(skin_of(c.theme));
+    t.set_corner(era_corner(c.theme).unwrap_or(c.radius).clamp(0, 48) as f32);
     let f = font_of(c);
-    t.set_font_light(if f == "Segoe UI" { "Segoe UI Light".to_string() } else { f.clone() }.into());
-    t.set_font_family(f.into());
+    match era_font(c.theme) {
+        Some((body, light)) if f == "Segoe UI" => {
+            t.set_font_light(light.into());
+            t.set_font_family(body.into());
+        }
+        _ => {
+            t.set_font_light(if f == "Segoe UI" { "Segoe UI Light".to_string() } else { f.clone() }.into());
+            t.set_font_family(f.into());
+        }
+    }
 }
 
 /// Apply theme/fonts to the UI and geometry to the shell. Called from settings::apply on every change.

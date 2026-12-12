@@ -1,0 +1,91 @@
+import { Theme, Tokens } from "globals.slint";
+
+// Era skins. A skin only restyles the existing components (fills, frames, bevels, gloss, title band); it adds no UI.
+// Theme.skin is set by src/appearance.rs from the chosen theme: 0 flat (Metro, the default), 1 Classic (Windows 95/98),
+// 2 Luna (Windows XP), 3 Aero (Windows Vista). Every value here is a pure function of Theme, so editing this file
+// in the live sandbox (cargo build --features live, SLINT_LIVE_PREVIEW=1) restyles the running app.
+export global Skin {
+    out property <bool> flat: Theme.skin == 0;
+    out property <bool> classic: Theme.skin == 1;
+    out property <bool> luna: Theme.skin == 2;
+    out property <bool> aero: Theme.skin == 3;
+
+    // ---- island body and window frame
+    out property <brush> island: self.aero
+        ? @linear-gradient(180deg, #34495ff2 0%, #1b2939f5 22%, #0d151ef8 60%, #080d13fa 100%)
+        : Theme.island-bg;
+    out property <color> frame: self.luna ? #0831d9 : (self.aero ? #ffffff66 : transparent);
+    out property <length> frame-w: self.luna ? 3px : (self.aero ? 1px : 0px);
+
+    // ---- title band behind the tab strip (95/98 caption, XP blue caption, Vista glass sheen)
+    out property <bool> title: !self.flat;
+    out property <brush> title-fill: self.classic ? @linear-gradient(90deg, #000080 0%, #1084d0 100%)
+        : self.luna ? @linear-gradient(180deg, #3d95ff 0%, #0a5fdc 9%, #0054e3 22%, #0058ee 55%, #0061fe 85%, #0048d0 100%)
+        : self.aero ? @linear-gradient(180deg, #ffffff42 0%, #ffffff1c 46%, #ffffff05 54%, #ffffff0f 100%)
+        : transparent;
+    out property <color> title-ink: self.flat ? Theme.text : #ffffff;
+    out property <length> title-inset: self.classic ? 4px : 0px;   // the 95/98 caption sits inside the 3D frame
+    out property <length> title-h: 40px;
+
+    // ---- controls (Button, IconButton, Chip, Segmented track)
+    out property <brush> control: self.classic ? #c0c0c0
+        : self.luna ? @linear-gradient(180deg, #ffffff 0%, #f7f6f1 45%, #ece9d8 85%, #d6d0c0 100%)
+        : self.aero ? @linear-gradient(180deg, #ffffff3d 0%, #ffffff1f 48%, #ffffff0a 52%, #ffffff1a 100%)
+        : Theme.text.with-alpha(Tokens.a-fill);
+    out property <brush> control-hover: self.classic ? #c0c0c0
+        : self.luna ? @linear-gradient(180deg, #ffffff 0%, #fdf8ea 45%, #f6e7c4 100%)
+        : self.aero ? @linear-gradient(180deg, #a8dcff66 0%, #5ab4f040 48%, #2a8fd833 52%, #5ec8ff4d 100%)
+        : Theme.text.with-alpha(Tokens.a-strong);
+    out property <color> control-border: self.luna ? #003c74 : (self.aero ? #000000a6 : transparent);
+    out property <color> control-border-hover: self.luna ? #e5a01a : (self.aero ? #7fd0ff : transparent);
+    out property <length> control-border-w: self.luna || self.aero ? 1px : 0px;
+
+    // ---- Home tiles
+    out property <brush> tile: self.classic ? #c0c0c0
+        : self.luna ? @linear-gradient(180deg, #ffffff 0%, #eef2fb 55%, #d6dff7 100%)
+        : self.aero ? @linear-gradient(180deg, #ffffff26 0%, #ffffff12 50%, #ffffff08 100%)
+        : Theme.tile;
+    out property <color> tile-border: self.luna ? #7f9db9 : (self.aero ? #ffffff38 : transparent);
+    out property <length> tile-border-w: self.luna || self.aero ? 1px : 0px;
+
+    // ---- 3D bevel (Classic) and glossy highlight (Aero)
+    out property <bool> bevel: self.classic;
+    out property <bool> gloss: self.aero;
+    out property <color> hi: #ffffff;
+    out property <color> light: #dfdfdf;
+    out property <color> lo: #808080;
+    out property <color> dark: #000000;
+}
+
+// Windows 95/98 3D edge drawn over its parent: raised (buttons, panels, windows) or sunken (pressed, fields, tracks).
+// thick = the 2px button/window edge, otherwise the 1px panel edge.
+export component Bevel inherits Rectangle {
+    in property <bool> sunken: false;
+    in property <bool> thick: true;
+    property <color> tl1: root.sunken ? (root.thick ? Skin.lo : Skin.lo) : Skin.hi;
+    property <color> br1: root.sunken ? Skin.hi : (root.thick ? Skin.dark : Skin.lo);
+    property <color> tl2: root.sunken ? Skin.dark : Skin.light;
+    property <color> br2: root.sunken ? Skin.light : Skin.lo;
+    Rectangle { x: 0; y: 0; width: parent.width; height: 1px; background: root.tl1; }
+    Rectangle { x: 0; y: 0; width: 1px; height: parent.height; background: root.tl1; }
+    Rectangle { x: 0; y: parent.height - 1px; width: parent.width; height: 1px; background: root.br1; }
+    Rectangle { x: parent.width - 1px; y: 0; width: 1px; height: parent.height; background: root.br1; }
+    if root.thick : Rectangle {
+        x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px;
+        Rectangle { x: 0; y: 0; width: parent.width; height: 1px; background: root.tl2; }
+        Rectangle { x: 0; y: 0; width: 1px; height: parent.height; background: root.tl2; }
+        Rectangle { x: 0; y: parent.height - 1px; width: parent.width; height: 1px; background: root.br2; }
+        Rectangle { x: parent.width - 1px; y: 0; width: 1px; height: parent.height; background: root.br2; }
+    }
+}
+
+// Aero glass highlight: a bright sheen over the top half of the area it is given (place it with the parent's size).
+export component Gloss inherits Rectangle {
+    in property <length> r: 0px;
+    in property <float> strength: 1.0;
+    Rectangle {
+        x: 1px; y: 1px; width: parent.width - 2px; height: (parent.height - 2px) * 0.48;
+        border-top-left-radius: max(0px, root.r - 1px); border-top-right-radius: self.border-top-left-radius;
+        background: @linear-gradient(180deg, #ffffff.with-alpha(0.38 * root.strength) 0%, #ffffff.with-alpha(0.10 * root.strength) 100%);
+    }
+}
