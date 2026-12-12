@@ -135,8 +135,11 @@ fn meter_tick(ui: &MainWindow) {
     ];
     LV_STATE.with(|s| s.set([slow, x, 0.0]));
     LEVELS.with(|l| {
+        // Each write repaints the window: skip changes below ~1/3 px of a bar (silence, steady tones).
         for (i, v) in next.iter().enumerate() {
-            l.set_row_data(i, *v);
+            if (v - cur[i]).abs() > 0.02 || (*v < 0.01 && cur[i] >= 0.01) {
+                l.set_row_data(i, if *v < 0.01 { 0.0 } else { *v });
+            }
         }
     });
     if !a.get_live() {
@@ -159,7 +162,7 @@ fn start_meter(ui: &MainWindow) {
     }
     let weak = ui.as_weak();
     METER_T.with(|t| {
-        t.start(TimerMode::Repeated, Duration::from_millis(33), move || {
+        t.start(TimerMode::Repeated, Duration::from_millis(40), move || {   // 25 fps is plenty for four bars
             if let Some(ui) = weak.upgrade() {
                 meter_tick(&ui);
             }

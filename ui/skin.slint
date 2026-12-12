@@ -22,13 +22,14 @@ export global Skin {
         ? @linear-gradient(180deg, #34495ff2 0%, #1b2939f5 22%, #0d151ef8 60%, #080d13fa 100%)
         // Windows 11 Mica: the base colour with a faint wallpaper tint towards the top
         : self.win11 ? @linear-gradient(180deg, #262a31 0%, #222429 30%, #202020 100%)
-        // Liquid Glass: a dark, see-through platter (no blur on Windows, so it stays fairly opaque)
-        : self.glass ? @linear-gradient(160deg, #3c3c42f5 0%, #26262af7 40%, #18181cfa 100%)
+        // Liquid Glass (macOS 26 dark): the window background stays a calm, nearly solid surface; glass is
+        // reserved for the controls and navigation layer floating above it (HIG, Materials)
+        : self.glass ? @linear-gradient(180deg, #2a2a2e 0%, #1f1f22 35%, #1c1c1e 100%)
         : Theme.island-bg;
     out property <brush> frame: self.luna ? #0831d9 : self.aero ? #ffffff66 : self.aero7 ? #6e8db5
         : self.win10 ? Theme.accent                       // Windows 10: the 1px accent-coloured window border
         : self.win11 ? #ffffff1f
-        : self.glass ? @linear-gradient(170deg, #ffffff8c 0%, #ffffff26 30%, #ffffff0d 70%, #ffffff40 100%)   // specular rim
+        : self.glass ? @linear-gradient(180deg, #ffffff38 0%, #ffffff14 18%, #ffffff0a 100%)   // window edge, lit from above
         : transparent;
     out property <length> frame-w: self.luna ? 3px : (self.aero || self.aero7 || self.win10 || self.win11 || self.glass ? 1px : 0px);
 
@@ -45,16 +46,17 @@ export global Skin {
     // The band ends 8px above the pages (which start at 44px), and the pages keep that same 8px from the window edge,
     // so content sits in an even margin: page-pad = frame (bevel 2px / Luna 3px / Aero 1px) + 8px.
     out property <length> title-h: 36px - self.title-inset;
-    out property <length> page-pad: self.classic ? 10px : (self.luna ? 11px : (self.aero || self.aero7 ? 9px : (self.glass ? 20px : 24px)));
+    out property <length> page-pad: self.classic ? 10px : (self.luna ? 11px : (self.aero || self.aero7 ? 9px : (self.glass ? 14px : 24px)));
 
     // ---- tab strip typography and selection indicator
     // 0 full-width underline (Metro pivot, 10), 1 short centred pill (Windows 11 top navigation),
     // 2 capsule behind the label (Liquid Glass tab bar)
     out property <int> tab-indicator: self.win11 ? 1 : (self.glass ? 2 : 0);
-    out property <length> tab-size: self.classic ? 14px : self.luna ? 15px : self.win11 ? 15px : self.glass ? 14px : 17px;
-    out property <int> tab-weight: self.classic || self.luna ? 700 : self.glass ? 590 : self.win10 || self.aero7 || self.win11 ? 400 : 300;
-    out property <length> tab-spacing: self.win11 || self.glass ? 2px : 17px;   // pill / capsule tabs carry their own padding
-    out property <length> tab-pad: self.win11 ? 9px : (self.glass ? 11px : 0px);
+    // Glass: macOS toolbar/segmented labels are 13pt (body), medium, semibold when selected
+    out property <length> tab-size: self.classic ? 14px : self.luna ? 15px : self.win11 ? 15px : self.glass ? 13px : 17px;
+    out property <int> tab-weight: self.classic || self.luna ? 700 : self.glass ? 500 : self.win10 || self.aero7 || self.win11 ? 400 : 300;
+    out property <length> tab-spacing: self.win11 ? 2px : (self.glass ? 0px : 17px);   // pill / capsule tabs carry their own padding
+    out property <length> tab-pad: self.win11 ? 9px : (self.glass ? 12px : 0px);
 
     // ---- icons: the system icon font of the era and the stroke weight of drawn icons
     // Segoe MDL2 Assets is the Windows 10 icon set (also the nearest match for the older skins); Fluent Icons is Windows 11's.
@@ -98,15 +100,15 @@ export global Skin {
         : self.aero ? @linear-gradient(180deg, #ffffff26 0%, #ffffff12 50%, #ffffff08 100%)
         : self.aero7 ? @linear-gradient(180deg, #ffffff 0%, #f6f9fd 60%, #eaf1fa 100%)
         : self.win11 ? #ffffff0d                         // Windows 11 card fill
-        : self.glass ? @linear-gradient(170deg, #ffffff24 0%, #ffffff0f 55%, #ffffff0a 100%)
+        // Glass: tiles are content, so they get a plain grouped-background fill (no glass in the content layer)
+        : self.glass ? #ffffff12
         : Theme.tile;
     out property <brush> tile-border: self.luna ? #7f9db9 : self.aero ? #ffffff38 : self.aero7 ? #b9cfe8
         : self.win11 ? #ffffff12
-        : self.glass ? @linear-gradient(170deg, #ffffff80 0%, #ffffff1f 35%, #ffffff0a 65%, #ffffff2e 100%)
         : transparent;
-    out property <length> tile-border-w: self.luna || self.aero || self.aero7 || self.win11 || self.glass ? 1px : 0px;
-    // floating glass platters cast a soft shadow
-    out property <length> tile-shadow: self.glass ? 16px : 0px;
+    out property <length> tile-border-w: self.luna || self.aero || self.aero7 || self.win11 ? 1px : 0px;
+    // no era draws shadows under content tiles; glass controls carry their own (see glass-shadow)
+    out property <length> tile-shadow: 0px;
     out property <color> tile-shadow-color: #00000059;
     // Metro: every widget gets its own Start-screen colour; Windows 10: Start-menu tiles in the accent colour.
     // Both carry white labels.
@@ -118,6 +120,12 @@ export global Skin {
         : k == 5 || k == 8 ? #00a300 : k == 6 ? #da532c : k == 7 ? #1e7145 : k == 9 || k == 13 ? #2b5797
         : k == 10 ? #e3a21a : k == 11 ? #1e7145 : k == 14 ? #9f00a7 : k == 15 ? #0072c6 : k == 16 ? #7e3878 : #2b5797
     }
+
+    // ---- Liquid Glass navigation layer: the floating capsule that holds the tabs
+    out property <brush> glass-fill: @linear-gradient(180deg, #ffffff24 0%, #ffffff12 55%, #ffffff0d 100%);
+    out property <brush> glass-rim: @linear-gradient(180deg, #ffffff73 0%, #ffffff1f 40%, #ffffff0d 70%, #ffffff2e 100%);
+    out property <brush> glass-selected: @linear-gradient(180deg, #ffffff33 0%, #ffffff1c 100%);
+    out property <color> glass-shadow: #00000066;
 
     // ---- 3D bevel (Classic) and glossy highlight (Aero)
     out property <bool> bevel: self.classic;

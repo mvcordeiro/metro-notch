@@ -62,7 +62,7 @@ export component ClockW inherits Rectangle {
         padding-left: 22px; padding-right: 18px; padding-top: 20px; padding-bottom: 18px; spacing: 0px;
         if root.room >= 50px && !root.side : Text { text: HomeState.greeting; color: root.fg.with-alpha(0.75); font-size: Tokens.fs-lead; overflow: elide; }
         Text {
-            text: HomeState.clock-text; color: root.fg; font-size: root.ts; font-weight: 300; font-family: Theme.font-light; overflow: elide;
+            text: HomeState.clock-text; color: root.fg; font-size: root.ts; font-weight: Theme.display-weight; font-family: Theme.font-light; overflow: elide;
         }
         Rectangle { vertical-stretch: 1; }
         if root.room >= 22px && !root.side : Text {
@@ -142,7 +142,7 @@ export component WeatherW inherits Rectangle {
         }
         Text {
             x: 16px; y: 36px; width: root.wide ? parent.width * 0.45 : parent.width - 32px; height: root.ts * 1.3; text: WeatherState.temp-text; color: Theme.text;
-            font-size: root.ts; font-weight: 300; font-family: Theme.font-light; overflow: elide; vertical-alignment: center;
+            font-size: root.ts; font-weight: Theme.display-weight; font-family: Theme.font-light; overflow: elide; vertical-alignment: center;
         }
         if root.wide || root.show-label : Text {
             x: root.wide ? parent.width * 0.5 : 16px; y: root.wide ? root.wy : root.ly; width: (root.wide ? parent.width * 0.5 : parent.width) - 32px; height: 18px;
@@ -178,7 +178,7 @@ export component NextW inherits Rectangle {
             color: root.phase; font-size: Tokens.fs-caption; font-weight: 600; overflow: elide;
         }
         if TimerState.active : Text {
-            text: TimerState.time-text; color: Skin.vivid ? Theme.text : Theme.accent; font-weight: 300; font-family: Theme.font-light; overflow: elide;
+            text: TimerState.time-text; color: Skin.vivid ? Theme.text : Theme.accent; font-weight: Theme.display-weight; font-family: Theme.font-light; overflow: elide;
             font-size: clamp(min(root.width * 0.2, root.height * 0.3), 28px, 64px);
         }
         if TimerState.active : Text { text: TimerState.running ? @tr("Running") : @tr("Paused"); color: Theme.faint; font-size: Tokens.fs-caption; }
@@ -335,7 +335,7 @@ export component TimerW inherits Rectangle {
     Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E916}"; text: TimerState.on-break ? @tr("Break") : @tr("Focus"); ink: root.phase; }
     Text {
         x: 16px; y: 36px; width: root.wide ? parent.width - 150px : parent.width - 32px; height: root.ts * 1.3; text: TimerState.time-text; color: Skin.vivid ? Theme.text : Theme.accent;
-        font-size: root.ts; font-weight: 300; font-family: Theme.font-light; overflow: elide; vertical-alignment: center;
+        font-size: root.ts; font-weight: Theme.display-weight; font-family: Theme.font-light; overflow: elide; vertical-alignment: center;
     }
     HorizontalLayout {
         x: root.wide ? parent.width - 100px : parent.width - 92px; y: root.wide ? (parent.height - 18px - 36px) / 2 + 8px : parent.height - 18px - 8px - 36px; height: 36px; width: 84px; spacing: Tokens.s2; alignment: end;
@@ -445,7 +445,7 @@ export component BatteryW inherits Rectangle {
     pct := Text {
         visible: ControlsState.has-battery;
         x: 16px; y: 34px; width: min(self.preferred-width, parent.width - 32px); height: root.fs * 1.3; text: ControlsState.battery-pct + "%";
-        color: Theme.text; font-size: root.fs; font-weight: 300; font-family: Theme.font-light; overflow: elide; vertical-alignment: center;
+        color: Theme.text; font-size: root.fs; font-weight: Theme.display-weight; font-family: Theme.font-light; overflow: elide; vertical-alignment: center;
     }
     if ControlsState.has-battery && ControlsState.charging : Path {
         x: 16px + pct.width + 8px; y: 34px + (root.fs * 1.3 - self.height) / 2; width: root.fs * 0.45; height: root.fs * 0.75;
@@ -488,7 +488,7 @@ component SliderW inherits Rectangle {
     }
     if root.big : Text {
         x: 16px; y: root.narrow ? 64px : 56px; width: parent.width - 32px; text: root.pct; color: Theme.text;
-        font-size: clamp(root.height * 0.2, 36px, 64px); font-weight: 300; font-family: Theme.font-light; overflow: elide;
+        font-size: clamp(root.height * 0.2, 36px, 64px); font-weight: Theme.display-weight; font-family: Theme.font-light; overflow: elide;
     }
     if !root.enabled : Text {
         x: 16px; y: parent.height - 56px; width: parent.width - 32px; height: 16px; text: root.note; color: Theme.faint; font-size: Tokens.fs-micro; overflow: elide;
@@ -546,7 +546,7 @@ export component StatsW inherits Rectangle {
         Text { x: 10px; y: 8px; width: parent.width - 20px; height: 14px; text: k == 0 ? "CPU" : @tr("Memory"); color: Theme.dim; font-size: Tokens.fs-micro; overflow: elide; }
         Text {
             x: 10px; y: 22px; width: parent.width - 20px; height: max(0px, parent.height - 22px - 22px);
-            text: Math.round((k == 0 ? HomeData.cpu : HomeData.ram) * 100) + "%"; color: Theme.text; font-size: root.fs; font-weight: 300; font-family: Theme.font-light;
+            text: Math.round((k == 0 ? HomeData.cpu : HomeData.ram) * 100) + "%"; color: Theme.text; font-size: root.fs; font-weight: Theme.display-weight; font-family: Theme.font-light;
             overflow: elide; vertical-alignment: center;
         }
     }
@@ -566,7 +566,7 @@ export component CalendarW inherits Rectangle {
     if !root.full && !root.strip : Rectangle {
         Text { x: 16px; y: 12px; width: parent.width - 32px; text: HomeData.weekday-name; color: root.ink; font-size: Tokens.fs-caption; font-weight: 600; overflow: elide; }
         Text {
-            x: 14px; y: 28px; text: HomeData.day; color: Theme.text; font-weight: 300; font-family: Theme.font-light;
+            x: 14px; y: 28px; text: HomeData.day; color: Theme.text; font-weight: Theme.display-weight; font-family: Theme.font-light;
             font-size: clamp(root.height * 0.44, 36px, 84px);
         }
         Text { x: 16px; y: parent.height - 28px; width: parent.width - 32px; text: HomeData.month-title; color: Theme.dim; font-size: Tokens.fs-caption; overflow: elide; }
@@ -634,11 +634,11 @@ export component ZoneW inherits Rectangle {
                 if !root.wide : VerticalLayout {
                     spacing: 0px;
                     Text { text: z.name; color: Theme.dim; font-size: Tokens.fs-micro; overflow: elide; }
-                    Text { text: z.time; color: Theme.text; font-size: Tokens.fs-display; font-weight: 300; font-family: Theme.font-light; overflow: elide; }
+                    Text { text: z.time; color: Theme.text; font-size: Tokens.fs-display; font-weight: Theme.display-weight; font-family: Theme.font-light; overflow: elide; }
                 }
                 if root.wide : Text { x: 0; width: parent.width - 100px; height: parent.height; text: z.name; color: Theme.dim; font-size: Tokens.fs-label; vertical-alignment: center; overflow: elide; }
                 if root.wide : Text {
-                    x: parent.width - 96px; width: 96px; height: parent.height; text: z.time; color: Theme.text; font-size: 24px; font-weight: 300; font-family: Theme.font-light;
+                    x: parent.width - 96px; width: 96px; height: parent.height; text: z.time; color: Theme.text; font-size: 24px; font-weight: Theme.display-weight; font-family: Theme.font-light;
                     horizontal-alignment: right; vertical-alignment: center; overflow: elide;
                 }
             }
@@ -694,7 +694,7 @@ export component MailW inherits Rectangle {
     Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E715}"; text: @tr("Gmail"); ink: root.ink; }
     Text {
         x: 16px; y: 40px; width: parent.width - 32px - (root.width >= 140px ? 0px : 0px); height: max(0px, parent.height - 56px);
-        text: @tr("Open Gmail"); color: Theme.text; font-weight: 300; font-family: Theme.font-light;
+        text: @tr("Open Gmail"); color: Theme.text; font-weight: Theme.display-weight; font-family: Theme.font-light;
         font-size: clamp(root.height * 0.22, 18px, 30px); wrap: word-wrap; overflow: elide; vertical-alignment: center;
     }
     Text {

@@ -56,7 +56,7 @@ component StatStyleCard inherits Rectangle {
         x: 6px; y: 6px + (parent.height - 12px) * 0.38; width: parent.width - 12px; height: (parent.height - 12px) * 0.62 - 0px;
         background: Theme.accent.with-alpha(0.32); border-radius: 3px;
     }
-    Text { x: 12px; y: 9px; text: "62%"; font-size: Tokens.fs-lead; font-weight: 300; color: Theme.text; }
+    Text { x: 12px; y: 9px; text: "62%"; font-size: Tokens.fs-lead; font-weight: Theme.display-weight; color: Theme.text; }
     Text { x: 12px; y: 30px; text: root.label; font-size: Tokens.fs-micro; color: root.on ? Theme.accent : Theme.dim; }
     if root.kind == 0 : Rectangle {
         x: 12px; y: parent.height - 12px; width: parent.width - 24px; height: 3px; background: Theme.text.with-alpha(Tokens.a-strong);
@@ -73,7 +73,7 @@ export component AppearanceTab inherits Rectangle {
     property <bool> fonts-open: false;
     property <[color]> accents: [#4cc2ff, #7ee0a6, #ffb454, #ff7aa8, #a99bff];
     // Theme column: up to five rows of theme cards, then the accent swatches and the hex field
-    property <int> theme-count: 8;   // cards in the list below; rows grow two at a time
+    property <int> theme-count: 9;   // cards in the list below; rows grow two at a time
     property <length> accent-y: 40px + ceil(root.theme-count / 2) * 50px + 6px;
     property <length> col-h: max(316px, root.accent-y + 92px + 40px);
     function reset-theme() { Appearance.theme = 0; Appearance.accent-hex = ""; Appearance.custom-bg = ""; Appearance.custom-ink = ""; Settings.accent-index = 0; Settings.changed(); }
@@ -95,6 +95,7 @@ export component AppearanceTab inherits Rectangle {
             TextLink { x: parent.width - self.width; y: 3px; label: @tr("Reset"); clicked => { root.reset-theme(); } }
             // Themes in launch order, two per row
             for t[i] in [
+                { n: 0, l: "Notch", yr: "Original", bg: #000000, ink: #ffffff, ac: #4cc2ff },
                 { n: 8, l: "95 / 98", yr: "1995", bg: #c0c0c0, ink: #000000, ac: #000080 },
                 { n: 9, l: "XP", yr: "2001", bg: #ece9d8, ink: #000000, ac: #0054e3 },
                 { n: 10, l: "Vista", yr: "2007", bg: #1a2838, ink: #ffffff, ac: #3ca8f0 },
@@ -102,7 +103,7 @@ export component AppearanceTab inherits Rectangle {
                 { n: 12, l: "8 Metro", yr: "2012", bg: #1d0f3c, ink: #ffffff, ac: #00aba9 },
                 { n: 13, l: "10", yr: "2015", bg: #1f1f1f, ink: #ffffff, ac: #0078d7 },
                 { n: 14, l: "11", yr: "2021", bg: #202020, ink: #ffffff, ac: #60cdff },
-                { n: 15, l: "Liquid Glass", yr: "2025", bg: #2a2a30, ink: #ffffff, ac: #0a84ff }
+                { n: 15, l: "Glass", yr: "2025", bg: #1c1c1e, ink: #ffffff, ac: #0091ff }
             ] : ThemeCard {
                 x: mod(i, 2) * (parent.width / 2 + 3px); y: 40px + floor(i / 2) * 50px; width: parent.width / 2 - 3px; height: 44px;
                 label: t.l + " · " + t.yr; bg: t.bg; ink: t.ink; acc: t.ac; on: Appearance.theme == t.n;

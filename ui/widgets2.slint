@@ -88,7 +88,7 @@ export component TextLink inherits Rectangle {
 
 // Section heading: Segoe UI Light, sentence case.
 export component SectionTitle inherits Text {
-    font-size: Tokens.fs-title; font-weight: 300; color: Theme.text; height: 30px; vertical-alignment: center;
+    font-size: Tokens.fs-title; font-weight: Theme.display-weight; color: Theme.text; height: 30px; vertical-alignment: center;
 }
 
 export component FieldLabel inherits Text {
@@ -183,12 +183,14 @@ export component Swatch inherits Rectangle {
     accessible-label: root.label;
     accessible-checkable: true;
     accessible-checked: root.on;
+    // the ring and the chip share one centre, so their corners stay concentric at any theme radius
+    property <length> r: min(Tokens.r-md, self.height / 2);
     Rectangle {
-        border-width: 2px; border-radius: Tokens.r-md;
+        border-width: 2px; border-radius: root.r;
         border-color: root.on ? Theme.text : transparent;
         animate border-color { duration: Motion.fast; }
     }
-    Rectangle { x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 8px; border-radius: 3px; background: root.c; }
+    Rectangle { x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 8px; border-radius: max(0px, root.r - 4px); background: root.c; }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
@@ -214,7 +216,7 @@ export component MiniIsland inherits Rectangle {
         HorizontalLayout {
             x: 14px; y: 8px; height: 16px; spacing: 10px; alignment: start;
             for n[i] in [@tr("Home"), @tr("Music"), @tr("Timer")] : Text {
-                text: n; font-size: Tokens.fs-micro; font-weight: 300; vertical-alignment: center;
+                text: n; font-size: Tokens.fs-micro; font-weight: Theme.display-weight; vertical-alignment: center;
                 color: i == 0 ? Theme.text : Theme.text.with-alpha(0.5);
             }
         }
@@ -371,7 +373,7 @@ export component StatTile inherits Rectangle {
     VerticalLayout {
         padding: Tokens.s3; spacing: 0px; alignment: start;
         Text { text: root.label; font-size: Tokens.fs-caption; color: Theme.dim; height: 16px; overflow: elide; }
-        Text { text: root.value; font-size: Tokens.fs-stat; font-weight: 300; color: Theme.text; height: 32px; vertical-alignment: center; overflow: elide; }
+        Text { text: root.value; font-size: Tokens.fs-stat; font-weight: Theme.display-weight; color: Theme.text; height: 32px; vertical-alignment: center; overflow: elide; }
         Text { text: root.detail; font-size: Tokens.fs-caption; color: Theme.faint; height: 16px; overflow: elide; }
     }
 }

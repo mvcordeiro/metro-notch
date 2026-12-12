@@ -7,13 +7,23 @@ export { Skin, Bevel, Gloss } from "skin.slint";
 // Shared controls. Flat, Metro-style: no gradients or glows, 8px rhythm, press scale 0.96.
 // Motion is fully gated by Theme.reduced-motion / Appearance.anim == 3 (None), and nothing here animates at rest.
 
+// Durations follow the era: 95/98 has no animation at all, XP only quick fades, Aero slower glow fades,
+// Metro/10 quick exponential moves, Windows 11 Fluent's 83/187/333ms, Liquid Glass longer spring-like moves.
 export global Motion {
-    out property <bool> off: Theme.reduced-motion || Appearance.anim == 3;
-    out property <duration> fast: self.off ? 0ms : 120ms;   // press, hover
-    out property <duration> base: self.off ? 0ms : 180ms;   // toggles, state changes
-    out property <duration> slow: self.off ? 0ms : 260ms;   // layout / reveal
-    out property <duration> slower: self.off ? 0ms : 400ms; // bars, progress
-    out property <duration> enter: Theme.reduced-motion ? 120ms : (Appearance.anim == 3 ? 0ms : 260ms);
+    out property <bool> off: Theme.reduced-motion || Appearance.anim == 3 || Skin.classic;
+    property <float> k: Skin.luna ? 0.6 : (Skin.aero || Skin.aero7 ? 1.15 : (Skin.win11 ? 1.0 : (Skin.glass ? 1.6 : (Skin.metro || Skin.win10 ? 0.85 : 1.0))));
+    out property <duration> fast: self.off ? 0ms : (Skin.win11 ? 83ms : 120ms * self.k);   // press, hover
+    out property <duration> base: self.off ? 0ms : (Skin.win11 ? 187ms : 180ms * self.k);  // toggles, state changes
+    out property <duration> slow: self.off ? 0ms : (Skin.win11 ? 333ms : 260ms * self.k);  // layout / reveal
+    out property <duration> slower: self.off ? 0ms : 400ms * self.k;                       // bars, progress
+    out property <duration> enter: Theme.reduced-motion ? 120ms : (Appearance.anim == 3 || Skin.classic ? 0ms
+        : (Skin.luna ? 120ms : (Skin.metro ? 360ms : (Skin.win11 ? 333ms : (Skin.glass ? 420ms : 260ms)))));
+    // entrance choreography: Metro's turnstile slides in from the right with a visible stagger, 10/11 rise from below,
+    // Glass grows in place, the older eras only fade
+    out property <float> enter-kx: Skin.metro ? 2 : (Skin.flat ? 1 : 0);
+    out property <length> enter-dy: Skin.win10 ? 24px : (Skin.win11 ? 16px : (Skin.glass ? 6px : 0px));
+    out property <float> enter-scale: Skin.glass ? 0.96 : 1.0;
+    out property <duration> stagger: Skin.metro ? 60ms : (Skin.flat ? 70ms : (Skin.win10 || Skin.win11 ? 35ms : (Skin.glass ? 45ms : 0ms)));
 }
 
 // Entrance wrapper: fades and slides in from the right (turnstile-like) after index * 70ms.
@@ -25,13 +35,16 @@ export component Enter inherits Rectangle {
     opacity: root.entered ? 1 : 0;
     animate opacity { duration: Motion.enter; easing: Tokens.ease; }
     vis := Rectangle {
-        x: root.entered || Theme.reduced-motion ? 0px : root.dist;
+        x: root.entered || Theme.reduced-motion ? 0px : root.dist * Motion.enter-kx;
+        y: root.entered || Theme.reduced-motion ? 0px : Motion.enter-dy;
+        transform-scale: root.entered || Theme.reduced-motion ? 1.0 : Motion.enter-scale;
         width: parent.width; height: parent.height;
-        animate x { duration: Motion.enter; easing: Tokens.ease; }
+        animate x, y { duration: Motion.enter; easing: Tokens.ease; }
+        animate transform-scale { duration: Motion.enter; easing: Tokens.ease; }
         @children
     }
     Timer {
-        interval: 16ms + root.index * 70ms;
+        interval: 16ms + root.index * Motion.stagger;
         running: !root.entered;
         triggered => { root.entered = true; }
     }

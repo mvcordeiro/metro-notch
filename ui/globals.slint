@@ -24,6 +24,9 @@ export global Theme {
     in-out property <int> skin: 0;
     // Radius scale for the Tokens radii: square corners for Classic, small rounded corners for Luna / Aero.
     // Liquid Glass: large concentric radii, capsule controls
+    // weight of large display text (clock, timer, temperature): Segoe UI Light from Vista to 10,
+    // Variable Display semibold on 11, SF Pro medium on Glass, regular where the era had no light cut
+    out property <int> display-weight: self.skin == 1 || self.skin == 2 ? 400 : (self.skin == 7 ? 600 : (self.skin == 8 ? 500 : 300));
     out property <float> radius-k: self.skin == 8 ? 2.4 : (self.skin == 7 ? 1 : (self.skin == 1 || self.skin >= 5 ? 0 : (self.skin >= 2 ? 0.6 : 1)));
 }
 
@@ -58,9 +61,14 @@ export global Tokens {
     out property <float> a-fill: 0.12;     // control fill, 1px outlines
     out property <float> a-strong: 0.2;    // hover, tracks
     out property <float> a-disabled: 0.4;  // opacity of disabled controls
-    out property <float> press-scale: 0.96;
-    // the one easing: ease-out (strong)
-    out property <easing> ease: cubic-bezier(0.23, 1, 0.32, 1);
+    // Press feedback and easing follow the era (Theme.skin): 95–7 controls sink or glow instead of shrinking,
+    // Metro/10 tilt in a little, Windows 11 barely moves, Liquid Glass squishes and springs back.
+    out property <float> press-scale: Theme.skin >= 1 && Theme.skin <= 4 ? 1.0 : (Theme.skin == 7 ? 0.98 : (Theme.skin == 8 ? 0.94 : 0.96));
+    out property <easing> ease: Theme.skin == 8 ? cubic-bezier(0.32, 1.25, 0.5, 1)   // spring-like overshoot
+        : Theme.skin == 7 ? cubic-bezier(0, 0, 0, 1)                               // Fluent "decelerate"
+        : Theme.skin == 5 || Theme.skin == 6 ? cubic-bezier(0.1, 0.9, 0.2, 1)      // Metro / MDL2 exponential out
+        : Theme.skin >= 2 && Theme.skin <= 4 ? cubic-bezier(0.25, 0.1, 0.25, 1)    // plain ease (XP, Aero)
+        : cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 export global Nav {

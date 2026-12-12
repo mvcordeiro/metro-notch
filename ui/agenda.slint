@@ -67,7 +67,7 @@ component SetupView inherits Rectangle {
         padding-left: 22px; padding-right: 22px; padding-top: Tokens.s2; padding-bottom: 14px; spacing: 30px;
         VerticalLayout {
             horizontal-stretch: 1; spacing: 9px; alignment: center;
-            Text { text: @tr("Add your calendar link"); font-size: Tokens.fs-display; font-weight: 300; color: Theme.text; }
+            Text { text: @tr("Add your calendar link"); font-size: Tokens.fs-display; font-weight: Theme.display-weight; color: Theme.text; }
             Text {
                 text: @tr("Paste the private iCal link of your calendar. Notch only downloads that link: no sign-in, nothing else is shared.");
                 font-size: Tokens.fs-caption; color: Theme.dim; wrap: word-wrap;

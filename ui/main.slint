@@ -43,9 +43,7 @@ component Tab inherits Rectangle {
     }
     if Skin.tab-indicator == 2 : Rectangle {
         border-radius: self.height / 2;
-        background: root.active ? @linear-gradient(180deg, #ffffff38 0%, #ffffff17 100%) : (ta.has-hover ? #ffffff12 : transparent);
-        border-width: root.active ? 1px : 0px;
-        border-color: @linear-gradient(170deg, #ffffff8c 0%, #ffffff1a 50%, #ffffff40 100%);
+        background: root.active ? Skin.glass-selected : (ta.has-hover ? #ffffff0d : transparent);
         animate background { duration: Motion.fast; }
     }
     t := Text {
@@ -134,9 +132,18 @@ export component MainWindow inherits Window {
             // On close the page stays put while it fades, then snaps up invisibly.
             animate y { duration: Theme.reduced-motion ? 0ms : (Nav.open ? 500ms : 1ms); delay: Nav.open ? 0ms : 150ms; easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
 
-            HorizontalLayout {
+            // Liquid Glass: the tabs float in one glass capsule (the navigation layer), selection is a lighter capsule
+            if Skin.tab-indicator == 2 && Nav.page != 8 : Rectangle {
+                x: Skin.page-pad; y: 3px; height: 34px; width: strip.preferred-width + 4px;
+                border-radius: self.height / 2;
+                background: Skin.glass-fill;
+                border-width: 1px; border-color: Skin.glass-rim;
+                drop-shadow-blur: 12px; drop-shadow-offset-y: 3px; drop-shadow-color: Skin.glass-shadow;
+            }
+            strip := HorizontalLayout {
                 // tabs line up with the page content (an era skin tightens the margin, see Skin.page-pad)
-                x: Skin.title ? Skin.page-pad : (Skin.tab-pad > 0 ? Skin.page-pad - Skin.tab-pad : 22px); y: Skin.title ? 4px : 6px; height: 30px; spacing: Skin.tab-spacing; alignment: start;
+                x: Skin.title ? Skin.page-pad : (Skin.tab-indicator == 2 ? Skin.page-pad + 2px : (Skin.tab-pad > 0 ? Skin.page-pad - Skin.tab-pad : 22px));
+                y: Skin.title ? 4px : (Skin.tab-indicator == 2 ? 5px : 6px); height: 30px; spacing: Skin.tab-spacing; alignment: start;
                 visible: Nav.page != 8;
                 if Nav.show-home : Tab { label: @tr("Home"); index: 0; }
                 if Nav.show-music : Tab { label: @tr("Music"); index: 1; }

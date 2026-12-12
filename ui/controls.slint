@@ -116,7 +116,7 @@ export component ControlsPage inherits Rectangle {
                     VerticalLayout {
                         alignment: center; spacing: 2px; padding-bottom: Tokens.s2;
                         Text { text: @tr("Battery"); font-size: Tokens.fs-caption; color: Theme.dim; height: 16px; }
-                        Text { text: ControlsState.battery-pct + "%"; font-size: Tokens.fs-stat; font-weight: 300; color: Theme.text; height: 30px; vertical-alignment: center; }
+                        Text { text: ControlsState.battery-pct + "%"; font-size: Tokens.fs-stat; font-weight: Theme.display-weight; color: Theme.text; height: 30px; vertical-alignment: center; }
                     }
                 }
                 Rectangle {

@@ -53,7 +53,7 @@ export component TimerPage inherits Rectangle {
         Text {
             x: -4px; y: 48px;
             text: TimerState.time-text;
-            font-size: 88px; font-weight: 300; font-family: Theme.font-light;
+            font-size: 88px; font-weight: Theme.display-weight; font-family: Theme.font-light;
             color: TimerState.active ? Theme.accent : Theme.text;
             accessible-role: text; accessible-label: @tr("Time remaining {0}", self.text);
         }
@@ -118,7 +118,7 @@ export component TimerPage inherits Rectangle {
         Text { x: 0; y: 8px; text: @tr("Local time"); color: Theme.dim; font-size: Tokens.fs-body; }
         Text {
             x: 0; y: 32px; text: TimerState.local-time; color: Theme.text;
-            font-size: 48px; font-weight: 300; font-family: Theme.font-light;
+            font-size: 48px; font-weight: Theme.display-weight; font-family: Theme.font-light;
         }
         if !ZonesState.picking : VerticalLayout {
             x: 0; y: 100px; width: parent.width; height: parent.height - 108px; spacing: Tokens.s1; alignment: start;
@@ -126,7 +126,7 @@ export component TimerPage inherits Rectangle {
                 height: 36px; border-radius: Tokens.r-md; background: Theme.text.with-alpha(Tokens.a-wash);
                 border-width: 1px; border-color: Theme.text.with-alpha(Tokens.a-fill);
                 Text { x: 10px; y: 3px; width: parent.width - 52px; text: z.name; font-size: Tokens.fs-micro; color: Theme.dim; overflow: elide; }
-                Text { x: 10px; y: 16px; text: z.time; font-size: Tokens.fs-lead; font-weight: 300; font-family: Theme.font-light; color: Theme.text; }
+                Text { x: 10px; y: 16px; text: z.time; font-size: Tokens.fs-lead; font-weight: Theme.display-weight; font-family: Theme.font-light; color: Theme.text; }
                 Rectangle {
                     x: parent.width - 30px; width: 30px; height: parent.height; opacity: zt.has-hover ? 1 : 0.5;
                     accessible-role: button; accessible-label: @tr("Remove");

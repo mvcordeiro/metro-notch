@@ -13,7 +13,7 @@ export component ShelfPage inherits Rectangle {
         padding-left: 30px; padding-right: 30px; spacing: 0px;
         Rectangle {
             height: 40px;
-            Text { x: 0; text: @tr("Clipboard"); color: Theme.text; font-size: 24px; font-weight: 300; font-family: Theme.font-light; vertical-alignment: center; }
+            Text { x: 0; text: @tr("Clipboard"); color: Theme.text; font-size: 24px; font-weight: Theme.display-weight; font-family: Theme.font-light; vertical-alignment: center; }
             Text { x: 124px; text: ShelfState.paused ? @tr("Paused") : @tr("{0} items", ShelfState.clips.length); color: Theme.faint; font-size: Tokens.fs-caption; vertical-alignment: center; }
             HorizontalLayout {
                 alignment: end; spacing: Tokens.s2; padding-top: Tokens.s1; padding-bottom: Tokens.s1;

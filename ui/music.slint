@@ -86,7 +86,7 @@ export component MusicPage inherits Rectangle {
             index: 1; x: 0; y: 0; width: parent.width; height: 64px;
             Text {
                 x: 0; y: 0; width: parent.width - 96px; height: 36px;
-                text: MusicState.title; color: Theme.text; font-size: Tokens.fs-display; font-weight: 300; font-family: Theme.font-light;
+                text: MusicState.title; color: Theme.text; font-size: Tokens.fs-display; font-weight: Theme.display-weight; font-family: Theme.font-light;
                 overflow: elide; vertical-alignment: center;
             }
             Text {
@@ -109,7 +109,7 @@ export component MusicPage inherits Rectangle {
                 alignment: center; spacing: Tokens.s1;
                 visible: MusicState.has-lyrics && Prefs.show-lyrics;
                 Text { text: MusicState.lyrics.prev; color: Theme.text.with-alpha(0.35); font-size: Tokens.fs-label; height: 18px; overflow: elide; }
-                Text { text: MusicState.lyrics.cur; color: Theme.text; font-size: 24px; font-weight: 300; font-family: Theme.font-light; height: 34px; overflow: elide; }
+                Text { text: MusicState.lyrics.cur; color: Theme.text; font-size: 24px; font-weight: Theme.display-weight; font-family: Theme.font-light; height: 34px; overflow: elide; }
                 Text { text: MusicState.lyrics.next; color: Theme.text.with-alpha(0.55); font-size: Tokens.fs-body; height: 20px; overflow: elide; }
                 Text { text: MusicState.lyrics.next2; color: Theme.text.with-alpha(0.35); font-size: Tokens.fs-label; height: 18px; overflow: elide; }
             }

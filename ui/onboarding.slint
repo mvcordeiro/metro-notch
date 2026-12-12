@@ -40,7 +40,7 @@ component Words inherits Rectangle {
         for w[i] in root.words : Rectangle {
             width: wt.preferred-width; height: root.height; clip: true;
             wt := Text {
-                text: w; font-size: root.size; font-weight: 300; color: Theme.text; vertical-alignment: center;
+                text: w; font-size: root.size; font-weight: Theme.display-weight; color: Theme.text; vertical-alignment: center;
                 y: root.on ? 0px : root.size * 0.75; opacity: root.on ? 1 : 0;
                 animate y { duration: Theme.reduced-motion ? 0ms : 520ms; delay: Theme.reduced-motion ? 0ms : root.delay + i * 70ms; easing: Tokens.ease; }
                 animate opacity { duration: Motion.slow; delay: Theme.reduced-motion ? 0ms : root.delay + i * 70ms; easing: Tokens.ease; }
@@ -130,7 +130,7 @@ component Hero inherits Rectangle {
             // Tabs
             for n[i] in [@tr("Home"), @tr("Music"), @tr("Timer"), @tr("Reminders")] : Text {
                 x: root.tab0 + i * (root.tabw + 6px); y: 3px; width: root.tabw; height: 16px;
-                text: n; font-size: 9px; font-weight: 300; horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+                text: n; font-size: 9px; font-weight: Theme.display-weight; horizontal-alignment: center; vertical-alignment: center; overflow: elide;
                 color: i == root.tab ? Theme.text : Theme.text.with-alpha(0.5);
                 animate color { duration: Motion.base; }
             }
@@ -150,7 +150,7 @@ component Hero inherits Rectangle {
                     opacity: root.p >= 8 ? 1 : 0;
                     animate opacity { duration: Motion.slow; easing: Tokens.ease; }
                     Text { x: 24px * root.k; y: 24px * root.k; text: @tr("Good morning"); color: Theme.on-accent.with-alpha(0.75); font-size: root.fs(16px); }
-                    Text { x: 20px * root.k; y: 44px * root.k; text: "9:41"; color: Theme.on-accent; font-size: 88px * root.k; font-weight: 300; font-family: Theme.font-light; }
+                    Text { x: 20px * root.k; y: 44px * root.k; text: "9:41"; color: Theme.on-accent; font-size: 88px * root.k; font-weight: Theme.display-weight; font-family: Theme.font-light; }
                     Text { x: 24px * root.k; y: parent.height - 40px * root.k; text: @tr("Mon, 9 Dec"); color: Theme.on-accent.with-alpha(0.75); font-size: root.fs(16px); }
                 }
                 Rectangle {
@@ -158,7 +158,7 @@ component Hero inherits Rectangle {
                     opacity: root.p >= 9 ? 1 : 0;
                     animate opacity { duration: Motion.slow; easing: Tokens.ease; }
                     Text { x: 14px * root.k; y: 10px * root.k; text: "\u{26C5}"; color: Theme.amber; font-size: 24px * root.k; }
-                    Text { x: 14px * root.k; y: 34px * root.k; text: "18°"; color: Theme.text; font-size: 38px * root.k; font-weight: 300; font-family: Theme.font-light; }
+                    Text { x: 14px * root.k; y: 34px * root.k; text: "18°"; color: Theme.text; font-size: 38px * root.k; font-weight: Theme.display-weight; font-family: Theme.font-light; }
                     Text { x: 14px * root.k; y: parent.height - 24px * root.k; width: parent.width - 16px * root.k; text: @tr("Partly cloudy"); color: Theme.text; font-size: root.fs(13px); overflow: elide; }
                 }
                 Rectangle {
@@ -223,7 +223,7 @@ component Hero inherits Rectangle {
                 opacity: root.tab == 2 ? 1 : 0; visible: self.opacity > 0.01;
                 animate opacity { duration: Motion.base; }
                 Text { x: root.pad; y: 12px; text: (root.secs >= 1500 ? "25" : "24") + ":" + (mod(root.secs, 60) < 10 ? "0" : "") + mod(root.secs, 60);
-                    color: Theme.text; font-size: 54px; font-weight: 300; font-family: Theme.font-light; }
+                    color: Theme.text; font-size: 54px; font-weight: Theme.display-weight; font-family: Theme.font-light; }
                 Text { x: root.pad + 2px; y: 78px; text: @tr("Focus"); color: Theme.green; font-size: Tokens.fs-micro; font-weight: 600; }
                 Rectangle {
                     x: root.pad + 2px; y: 100px; width: 150px; height: 3px; border-radius: 1.5px; background: Theme.text.with-alpha(Tokens.a-fill);

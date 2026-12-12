@@ -156,8 +156,8 @@ fn palette(theme: i32, c: &Cfg) -> Palette {
         13 => Palette { bg: (0x1f, 0x1f, 0x1f), ink: (0xff, 0xff, 0xff), accent: Some((0x00, 0x78, 0xd7)), light: false },
         // Windows 11 dark: Mica #202020, the dark-mode accent (light blue, dark text on it)
         14 => Palette { bg: (0x20, 0x20, 0x20), ink: (0xff, 0xff, 0xff), accent: Some((0x60, 0xcd, 0xff)), light: false },
-        // Liquid Glass (dark): system background and system blue
-        15 => Palette { bg: (0x1c, 0x1c, 0x1e), ink: (0xff, 0xff, 0xff), accent: Some((0x0a, 0x84, 0xff)), light: false },
+        // Liquid Glass (macOS 26 dark): window background and the 2025 system blue
+        15 => Palette { bg: (0x1c, 0x1c, 0x1e), ink: (0xff, 0xff, 0xff), accent: Some((0x00, 0x91, 0xff)), light: false },
         _ => dark,
     }
 }
@@ -210,7 +210,7 @@ fn era_corner(theme: i32) -> Option<i32> {
         9 => Some(8),
         10 | 11 | 14 => Some(8),
         12 | 13 => Some(0),
-        15 => Some(28),
+        15 => Some(28),   // concentric: 28 window, 14 page margin, 14 tiles
         _ => None,
     }
 }
@@ -269,7 +269,7 @@ fn apply_palette(ui: &MainWindow, c: &Cfg, accent_idx: i32) {
     // system status colours of the era
     let status: Option<[Rgb; 3]> = match c.theme {
         14 => Some([(0x6c, 0xcb, 0x5f), (0xfc, 0xe1, 0x00), (0xff, 0x99, 0xa4)]),   // Windows 11 dark: success, caution, critical
-        15 => Some([(0x30, 0xd1, 0x58), (0xff, 0x9f, 0x0a), (0xff, 0x37, 0x5f)]),   // Apple dark: green, orange, pink
+        15 => Some([(0x30, 0xd1, 0x58), (0xff, 0x92, 0x30), (0xff, 0x42, 0x45)]),   // Apple 2025 dark: green, orange, red
         _ => None,
     };
     if let Some([g, a, k]) = status {
