@@ -14,7 +14,12 @@ export component MTile inherits Rectangle {
     in property <brush> tint: Theme.accent;
     in property <length> label-size: 14px;
     callback clicked();
+    // set by a page for the tile that sits in the island's bottom corner, so it stays concentric with it
+    in property <length> bl: Tokens.r-md;
+    in property <length> br: Tokens.r-md;
     border-radius: Tokens.r-md;
+    border-top-left-radius: Tokens.r-md; border-top-right-radius: Tokens.r-md;
+    border-bottom-left-radius: root.bl; border-bottom-right-radius: root.br;
     background: root.on ? root.tint : (ta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.tile);
     transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
     animate background { duration: Motion.fast; }
@@ -306,7 +311,12 @@ export component ToolTile inherits Rectangle {
     in property <string> glyph;
     in property <string> label;
     callback clicked();
+    // set by a page for the tile that sits in the island's bottom corner, so it stays concentric with it
+    in property <length> bl: Tokens.r-md;
+    in property <length> br: Tokens.r-md;
     border-radius: Tokens.r-md;
+    border-top-left-radius: Tokens.r-md; border-top-right-radius: Tokens.r-md;
+    border-bottom-left-radius: root.bl; border-bottom-right-radius: root.br;
     background: ta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.tile;
     transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
     animate background { duration: Motion.fast; }

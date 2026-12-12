@@ -1,4 +1,5 @@
 import { Theme, Tokens } from "globals.slint";
+import { Appearance } from "theme.slint";
 
 // Era skins. A skin only restyles the existing components (fills, frames, bevels, gloss, title band, icon font,
 // stroke weight, tab typography and indicator, shadows); it adds no UI.
@@ -16,6 +17,12 @@ export global Skin {
     out property <bool> win10: Theme.skin == 6;
     out property <bool> win11: Theme.skin == 7;
     out property <bool> glass: Theme.skin == 8;
+
+    // ---- outer shape: Ilha mode rounds all four corners with at least 28px (see main.slint), whatever the era's
+    // radius. Anything sitting in a corner uses `inner-r(margin)` so it stays concentric instead of poking out.
+    out property <bool> rounded-top: Appearance.mode == 2;
+    out property <length> outer-r: Appearance.mode == 2 ? max(Theme.corner, 28px) : Theme.corner;
+    public pure function inner-r(margin: length, own: length) -> length { max(own, self.outer-r - margin) }
 
     // ---- island body and window frame
     out property <brush> island: self.aero

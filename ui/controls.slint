@@ -3,7 +3,7 @@ import { Motion } from "widgets.slint";
 import { Theme } from "globals.slint";
 import { Prefs } from "prefs.slint";
 import { MTile, ToolTile, StateTile, StatTile, Card } from "widgets2.slint";
-import { Slider, IconGlyph } from "widgets.slint";
+import { Slider, IconGlyph, Skin } from "widgets.slint";
 
 export struct CustomAction { label: string, cmd: string }
 
@@ -162,18 +162,18 @@ export component ControlsPage inherits Rectangle {
         // 4. Tools
         HorizontalLayout {
             spacing: Tokens.s2; vertical-stretch: 1;
-            ToolTile { glyph: "\u{E7C5}"; label: @tr("Screenshot"); clicked => { ControlsState.tool(0); } }
+            ToolTile { glyph: "\u{E7C5}"; label: @tr("Screenshot"); bl: ControlsState.custom.length == 0 ? Skin.inner-r(14px, Tokens.r-md) : Tokens.r-md; clicked => { ControlsState.tool(0); } }
             ToolTile { glyph: "\u{E714}"; label: @tr("Screen record"); clicked => { ControlsState.tool(1); } }
             ToolTile { glyph: "\u{E749}"; label: @tr("Print screen"); clicked => { ControlsState.tool(2); } }
             ToolTile { glyph: "\u{E72E}"; label: @tr("Lock PC"); clicked => { ControlsState.tool(3); } }
             ToolTile { glyph: "\u{E713}"; label: @tr("Settings"); clicked => { ControlsState.tool(4); } }
             ToolTile { glyph: "\u{E9D9}"; label: @tr("Task Manager"); clicked => { ControlsState.tool(5); } }
-            ToolTile { glyph: "\u{E74D}"; label: @tr("Empty bin"); clicked => { ControlsState.tool(7); } }
+            ToolTile { glyph: "\u{E74D}"; label: @tr("Empty bin"); br: ControlsState.custom.length == 0 ? Skin.inner-r(14px, Tokens.r-md) : Tokens.r-md; clicked => { ControlsState.tool(7); } }
         }
         if ControlsState.custom.length > 0 : HorizontalLayout {
             spacing: Tokens.s2; height: 40px;
             for a[i] in ControlsState.custom : MTile {
-                label: a.label; label-size: 12px; tint: Theme.amber;
+                label: a.label; label-size: 12px; tint: Theme.amber; bl: i == 0 ? Skin.inner-r(14px, Tokens.r-md) : Tokens.r-md; br: i == ControlsState.custom.length - 1 ? Skin.inner-r(14px, Tokens.r-md) : Tokens.r-md;
                 clicked => { ControlsState.run-custom(i); }
             }
         }

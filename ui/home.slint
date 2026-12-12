@@ -150,7 +150,7 @@ export component HomePage inherits Rectangle {
         body := Rectangle {
             width: parent.width; height: parent.height; clip: true;
             // concentric corners: outer island radius minus the uniform inset (pad), never below the 6px tile radius
-            property <length> cr: max(6px * Theme.radius-k, Theme.corner - root.pad);
+            property <length> cr: max(6px * Theme.radius-k, Skin.outer-r - root.pad);   // concentric with the island (Ilha: at least 28px)
             border-radius: Tokens.r-md;
             border-bottom-left-radius: it.col == 0 && it.row + it.h == HomeLayout.rows ? self.cr : 6px * Theme.radius-k;
             border-bottom-right-radius: it.col + it.w == 4 && it.row + it.h == HomeLayout.rows ? self.cr : 6px * Theme.radius-k;
@@ -205,7 +205,12 @@ export component HomePage inherits Rectangle {
                     focus-input(f) => { HomeLayout.focus-input(f); }
                 }
             }
-            if Skin.bevel : Bevel { width: parent.width; height: parent.height; thick: false; }
+            // the straight 3D edge cannot follow a rounded island corner: corner tiles get the same edge as a lit rim
+            if Skin.bevel && body.border-bottom-left-radius == 0 && body.border-bottom-right-radius == 0 : Bevel { width: parent.width; height: parent.height; thick: false; }
+            if Skin.bevel && (body.border-bottom-left-radius > 0 || body.border-bottom-right-radius > 0) : Rectangle {
+                border-bottom-left-radius: body.border-bottom-left-radius; border-bottom-right-radius: body.border-bottom-right-radius;
+                border-width: 1px; border-color: @linear-gradient(135deg, Skin.hi 0%, Skin.hi 45%, Skin.lo 55%, Skin.lo 100%);
+            }
             if Skin.gloss : Gloss { width: parent.width; height: parent.height; r: parent.border-radius; strength: 0.6; }
         }
 
@@ -366,7 +371,9 @@ export component HomePage inherits Rectangle {
 
     // ---- Edit / Done toggle: top-right corner of the island, Home only ----
     Rectangle {
-        z: 50; y: Skin.title ? -40px : -38px; height: 30px; border-radius: Tokens.r-sm;
+        z: 50; y: Skin.title ? -40px : -38px; height: 30px;
+        // top-right corner of the island: concentric with a rounded (Ilha) top, else the theme's small radius
+        border-radius: Skin.rounded-top ? min(self.height / 2, Skin.inner-r(root.pad, Tokens.r-sm)) : Tokens.r-sm;
         width: 30px; x: parent.width - self.width - root.pad;
         background: HomeLayout.editing ? (eta.has-hover ? Theme.accent.brighter(0.15) : Theme.accent) : (eta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-wash));
         transform-scale: eta.pressed ? Tokens.press-scale : 1.0;
