@@ -1,55 +1,78 @@
 import { Theme, Tokens } from "globals.slint";
 
 // Era skins. A skin only restyles the existing components (fills, frames, bevels, gloss, title band); it adds no UI.
-// Theme.skin is set by src/appearance.rs from the chosen theme: 0 flat (Metro, the default), 1 Classic (Windows 95/98),
-// 2 Luna (Windows XP), 3 Aero (Windows Vista). Every value here is a pure function of Theme, so editing this file
-// in the live sandbox (cargo build --features live, SLINT_LIVE_PREVIEW=1) restyles the running app.
+// Theme.skin is set by src/appearance.rs from the chosen theme: 0 flat (the original look), 1 Classic (Windows 95/98),
+// 2 Luna (XP), 3 Aero (Vista), 4 Aero 7 (Windows 7), 5 Metro (Windows 8), 6 Windows 10. Every value here is a pure
+// function of Theme, so editing this file in the live sandbox (scripts/sandbox.ps1) restyles the running app.
 export global Skin {
     out property <bool> flat: Theme.skin == 0;
     out property <bool> classic: Theme.skin == 1;
     out property <bool> luna: Theme.skin == 2;
     out property <bool> aero: Theme.skin == 3;
+    out property <bool> aero7: Theme.skin == 4;
+    out property <bool> metro: Theme.skin == 5;
+    out property <bool> win10: Theme.skin == 6;
 
     // ---- island body and window frame
     out property <brush> island: self.aero
         ? @linear-gradient(180deg, #34495ff2 0%, #1b2939f5 22%, #0d151ef8 60%, #080d13fa 100%)
         : Theme.island-bg;
-    out property <color> frame: self.luna ? #0831d9 : (self.aero ? #ffffff66 : transparent);
-    out property <length> frame-w: self.luna ? 3px : (self.aero ? 1px : 0px);
+    out property <color> frame: self.luna ? #0831d9 : (self.aero ? #ffffff66 : (self.aero7 ? #6e8db5 : (self.win10 ? #3a3a3a : transparent)));
+    out property <length> frame-w: self.luna ? 3px : (self.aero || self.aero7 || self.win10 ? 1px : 0px);
 
-    // ---- title band behind the tab strip (95/98 caption, XP blue caption, Vista glass sheen)
-    out property <bool> title: !self.flat;
+    // ---- title band behind the tab strip (95/98 caption, XP blue caption, Vista dark glass, 7 sky glass)
+    // Metro and Windows 10 have no caption: the tabs stay a flat pivot.
+    out property <bool> title: self.classic || self.luna || self.aero || self.aero7;
     out property <brush> title-fill: self.classic ? @linear-gradient(90deg, #000080 0%, #1084d0 100%)
         : self.luna ? @linear-gradient(180deg, #3d95ff 0%, #0a5fdc 9%, #0054e3 22%, #0058ee 55%, #0061fe 85%, #0048d0 100%)
         : self.aero ? @linear-gradient(180deg, #ffffff42 0%, #ffffff1c 46%, #ffffff05 54%, #ffffff0f 100%)
+        : self.aero7 ? @linear-gradient(180deg, #e3eefb 0%, #cfe0f4 45%, #b9d1ee 55%, #c6dbf2 100%)
         : transparent;
-    out property <color> title-ink: self.flat ? Theme.text : #ffffff;
+    out property <color> title-ink: !self.title ? Theme.text : (self.aero7 ? #1e3250 : #ffffff);
     out property <length> title-inset: self.classic ? 4px : 0px;   // the 95/98 caption sits inside the 3D frame
     // The band ends 8px above the pages (which start at 44px), and the pages keep that same 8px from the window edge,
     // so content sits in an even margin: page-pad = frame (bevel 2px / Luna 3px / Aero 1px) + 8px.
     out property <length> title-h: 36px - self.title-inset;
-    out property <length> page-pad: self.classic ? 10px : (self.luna ? 11px : (self.aero ? 9px : 24px));
+    out property <length> page-pad: self.classic ? 10px : (self.luna ? 11px : (self.aero || self.aero7 ? 9px : 24px));
+    // tab type: 95/XP bold captions, Metro's big light pivots, Windows 10's regular weight
+    out property <int> tab-weight: self.classic || self.luna ? 700 : (self.win10 || self.aero7 ? 400 : 300);
 
     // ---- controls (Button, IconButton, Chip, Segmented track)
     out property <brush> control: self.classic ? #c0c0c0
         : self.luna ? @linear-gradient(180deg, #ffffff 0%, #f7f6f1 45%, #ece9d8 85%, #d6d0c0 100%)
         : self.aero ? @linear-gradient(180deg, #ffffff3d 0%, #ffffff1f 48%, #ffffff0a 52%, #ffffff1a 100%)
+        : self.aero7 ? @linear-gradient(180deg, #f2f2f2 0%, #ebebeb 49%, #dddddd 51%, #cfcfcf 100%)
+        : self.metro ? transparent
+        : self.win10 ? #ffffff1f
         : Theme.text.with-alpha(Tokens.a-fill);
     out property <brush> control-hover: self.classic ? #c0c0c0
         : self.luna ? @linear-gradient(180deg, #ffffff 0%, #fdf8ea 45%, #f6e7c4 100%)
         : self.aero ? @linear-gradient(180deg, #a8dcff66 0%, #5ab4f040 48%, #2a8fd833 52%, #5ec8ff4d 100%)
+        : self.aero7 ? @linear-gradient(180deg, #eaf6fd 0%, #d9f0fc 49%, #bee6fd 51%, #a7d9f5 100%)
+        : self.metro ? #ffffff26
+        : self.win10 ? #ffffff1f
         : Theme.text.with-alpha(Tokens.a-strong);
-    out property <color> control-border: self.luna ? #003c74 : (self.aero ? #000000a6 : transparent);
-    out property <color> control-border-hover: self.luna ? #e5a01a : (self.aero ? #7fd0ff : transparent);
-    out property <length> control-border-w: self.luna || self.aero ? 1px : 0px;
+    out property <color> control-border: self.luna ? #003c74 : (self.aero ? #000000a6 : (self.aero7 ? #707070 : (self.metro ? Theme.text : transparent)));
+    out property <color> control-border-hover: self.luna ? #e5a01a : (self.aero ? #7fd0ff : (self.aero7 ? #3c7fb1 : (self.metro ? Theme.text : (self.win10 ? #ffffff70 : transparent))));
+    out property <length> control-border-w: self.luna || self.aero || self.aero7 ? 1px : (self.metro || self.win10 ? 2px : 0px);
 
     // ---- Home tiles
     out property <brush> tile: self.classic ? #c0c0c0
         : self.luna ? @linear-gradient(180deg, #ffffff 0%, #eef2fb 55%, #d6dff7 100%)
         : self.aero ? @linear-gradient(180deg, #ffffff26 0%, #ffffff12 50%, #ffffff08 100%)
+        : self.aero7 ? @linear-gradient(180deg, #ffffff 0%, #f6f9fd 60%, #eaf1fa 100%)
+        : self.win10 ? #2b2b2b
         : Theme.tile;
-    out property <color> tile-border: self.luna ? #7f9db9 : (self.aero ? #ffffff38 : transparent);
-    out property <length> tile-border-w: self.luna || self.aero ? 1px : 0px;
+    out property <color> tile-border: self.luna ? #7f9db9 : (self.aero ? #ffffff38 : (self.aero7 ? #b9cfe8 : transparent));
+    out property <length> tile-border-w: self.luna || self.aero || self.aero7 ? 1px : 0px;
+    // Metro: every widget gets its own Start-screen colour (tiles carry white text)
+    out property <bool> vivid: self.metro;
+    public pure function tile-of(k: int) -> brush {
+        !self.vivid ? self.tile
+        : k == 1 ? #2d89ef : k == 2 ? #603cba : k == 3 ? #f09609 : k == 4 || k == 12 || k == 17 ? #b91d47
+        : k == 5 || k == 8 ? #00a300 : k == 6 ? #da532c : k == 7 ? #1e7145 : k == 9 || k == 13 ? #2b5797
+        : k == 10 ? #e3a21a : k == 11 ? #1e7145 : k == 14 ? #9f00a7 : k == 15 ? #0072c6 : k == 16 ? #7e3878 : #2b5797
+    }
 
     // ---- 3D bevel (Classic) and glossy highlight (Aero)
     out property <bool> bevel: self.classic;

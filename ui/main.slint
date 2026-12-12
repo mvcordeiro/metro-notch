@@ -39,7 +39,7 @@ component Tab inherits Rectangle {
         text: root.label; font-size: Skin.classic ? 14px : (Skin.luna ? 15px : 17px); font-family: Theme.font-light;
         property <color> ink: Skin.title ? Skin.title-ink : Theme.text;
         color: root.active ? self.ink : (ta.has-hover ? self.ink.with-alpha(Skin.title ? 0.9 : 0.7) : self.ink.with-alpha(Skin.title ? 0.72 : 0.5));
-        font-weight: Skin.classic || Skin.luna ? 700 : 300;
+        font-weight: Skin.tab-weight;
         transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
         animate color { duration: Motion.fast; }
         animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
@@ -117,7 +117,7 @@ export component MainWindow inherits Window {
 
             HorizontalLayout {
                 // tabs line up with the page content (an era skin tightens the margin, see Skin.page-pad)
-                x: Skin.flat ? 22px : Skin.page-pad; y: Skin.flat ? 6px : 4px; height: 30px; spacing: 17px; alignment: start;
+                x: Skin.title ? Skin.page-pad : 22px; y: Skin.title ? 4px : 6px; height: 30px; spacing: 17px; alignment: start;
                 visible: Nav.page != 8;
                 if Nav.show-home : Tab { label: @tr("Home"); index: 0; }
                 if Nav.show-music : Tab { label: @tr("Music"); index: 1; }

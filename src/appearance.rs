@@ -11,7 +11,7 @@ use crate::{win, Appearance, MainWindow, Theme};
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
 pub struct Cfg {
-    pub theme: i32, // 0 dark, 1 light, 2 follow windows, 3 midnight, 4 graphite, 5 sakura, 6 terminal, 7 custom, 8 Windows 95/98, 9 XP, 10 Vista
+    pub theme: i32, // 0 dark, 1 light, 2 follow windows, 3 midnight, 4 graphite, 5 sakura, 6 terminal, 7 custom, 8 Windows 95/98, 9 XP, 10 Vista, 11 Windows 7, 12 Windows 8, 13 Windows 10
     pub accent_hex: String,
     pub custom_bg: String,
     pub custom_ink: String,
@@ -151,6 +151,9 @@ fn palette(theme: i32, c: &Cfg) -> Palette {
         8 => Palette { bg: (0xc0, 0xc0, 0xc0), ink: (0, 0, 0), accent: Some((0x00, 0x00, 0x80)), light: true },
         9 => Palette { bg: (0xec, 0xe9, 0xd8), ink: (0, 0, 0), accent: Some((0x31, 0x6a, 0xc5)), light: true },
         10 => Palette { bg: (0x10, 0x1a, 0x24), ink: (0xff, 0xff, 0xff), accent: Some((0x3c, 0xa8, 0xf0)), light: false },
+        11 => Palette { bg: (0xf5, 0xf8, 0xfc), ink: (0x1e, 0x1e, 0x1e), accent: Some((0x33, 0x99, 0xff)), light: true },
+        12 => Palette { bg: (0x1d, 0x0f, 0x3c), ink: (0xff, 0xff, 0xff), accent: Some((0x00, 0xab, 0xa9)), light: false },
+        13 => Palette { bg: (0x1f, 0x1f, 0x1f), ink: (0xff, 0xff, 0xff), accent: Some((0x00, 0x78, 0xd7)), light: false },
         _ => dark,
     }
 }
@@ -161,6 +164,9 @@ fn skin_of(theme: i32) -> i32 {
         8 => 1,
         9 => 2,
         10 => 3,
+        11 => 4,
+        12 => 5,
+        13 => 6,
         _ => 0,
     }
 }
@@ -170,7 +176,8 @@ fn era_font(theme: i32) -> Option<(&'static str, &'static str)> {
     match theme {
         8 => Some(("Microsoft Sans Serif", "Microsoft Sans Serif")),
         9 => Some(("Tahoma", "Trebuchet MS")),
-        10 => Some(("Segoe UI", "Segoe UI Light")),
+        10 | 11 | 12 => Some(("Segoe UI", "Segoe UI Light")),
+        13 => Some(("Segoe UI", "Segoe UI Semilight")),
         _ => None,
     }
 }
@@ -180,7 +187,8 @@ fn era_corner(theme: i32) -> Option<i32> {
     match theme {
         8 => Some(0),
         9 => Some(8),
-        10 => Some(8),
+        10 | 11 => Some(8),
+        12 | 13 => Some(0),
         _ => None,
     }
 }

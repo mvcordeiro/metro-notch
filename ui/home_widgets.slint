@@ -4,7 +4,7 @@ import { ControlsState } from "controls.slint";
 import { AgendaState, DayNav } from "agenda.slint";
 import { ZonesState } from "timer.slint";
 import { Prefs } from "prefs.slint";
-import { Motion, Chip, IconButton, IconGlyph } from "widgets.slint";
+import { Motion, Chip, IconButton, IconGlyph, Skin } from "widgets.slint";
 import { StatBar } from "widgets2.slint";
 import { HomeLayout, HomeData, HomeMeta, Tint } from "home_edit.slint";
 
@@ -178,7 +178,7 @@ export component NextW inherits Rectangle {
             color: root.phase; font-size: Tokens.fs-caption; font-weight: 600; overflow: elide;
         }
         if TimerState.active : Text {
-            text: TimerState.time-text; color: Theme.accent; font-weight: 300; font-family: Theme.font-light; overflow: elide;
+            text: TimerState.time-text; color: Skin.vivid ? Theme.text : Theme.accent; font-weight: 300; font-family: Theme.font-light; overflow: elide;
             font-size: clamp(min(root.width * 0.2, root.height * 0.3), 28px, 64px);
         }
         if TimerState.active : Text { text: TimerState.running ? @tr("Running") : @tr("Paused"); color: Theme.faint; font-size: Tokens.fs-caption; }
@@ -334,13 +334,13 @@ export component TimerW inherits Rectangle {
     }
     Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E916}"; text: TimerState.on-break ? @tr("Break") : @tr("Focus"); ink: root.phase; }
     Text {
-        x: 16px; y: 36px; width: root.wide ? parent.width - 150px : parent.width - 32px; height: root.ts * 1.3; text: TimerState.time-text; color: Theme.accent;
+        x: 16px; y: 36px; width: root.wide ? parent.width - 150px : parent.width - 32px; height: root.ts * 1.3; text: TimerState.time-text; color: Skin.vivid ? Theme.text : Theme.accent;
         font-size: root.ts; font-weight: 300; font-family: Theme.font-light; overflow: elide; vertical-alignment: center;
     }
     HorizontalLayout {
         x: root.wide ? parent.width - 100px : parent.width - 92px; y: root.wide ? (parent.height - 18px - 36px) / 2 + 8px : parent.height - 18px - 8px - 36px; height: 36px; width: 84px; spacing: Tokens.s2; alignment: end;
         IconButton { circle: true;
-            size: 36px; label: TimerState.running ? @tr("Pause") : @tr("Start"); fill: root.phase; ink: Theme.on-accent;
+            size: 36px; label: TimerState.running ? @tr("Pause") : @tr("Start"); fill: root.phase; ink: Skin.vivid ? Skin.tile-of(5) : Theme.on-accent;
             path: TimerState.running ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4.5v15l13-7.5z";
             clicked => { TimerState.toggle(); }
         }

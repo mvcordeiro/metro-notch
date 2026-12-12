@@ -1,3 +1,4 @@
+import { Skin } from "skin.slint";
 import { Theme } from "globals.slint";
 import { ControlsState } from "controls.slint";
 import { WeatherState, MusicState, TimerState, RemindersState, ShelfState, HomeState } from "globals.slint";
@@ -83,7 +84,8 @@ export global HomeMeta {
         : k == 0 ? Theme.accent : k == 1 ? Theme.amber.with-alpha(0.2) : k == 3 ? Theme.pink.with-alpha(0.18) : Theme.tile
     }
     public pure function ink(k: int, t: int) -> color {
-        Tint.color(t, k == 0 ? Theme.on-accent : k == 1 || k == 10 || k == 16 ? Theme.amber : k == 2 || k == 5 || k == 8 ? Theme.green
+        // Metro tiles are vivid colours with white labels
+        Skin.vivid && t == 0 && k != 0 ? #ffffff : Tint.color(t, k == 0 ? Theme.on-accent : k == 1 || k == 10 || k == 16 ? Theme.amber : k == 2 || k == 5 || k == 8 ? Theme.green
             : k == 3 || k == 15 ? Theme.pink : Theme.accent-text)
     }
     public pure function fg(k: int, t: int) -> color { k == 0 && t == 0 ? Theme.on-accent : Theme.text }
