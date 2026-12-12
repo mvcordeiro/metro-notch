@@ -2743,7 +2743,7 @@ dependencies = [
 
 [[package]]
 name = "notch"
-version = "0.2.5"
+version = "0.3.0"
 dependencies = [
  "embed-resource",
  "image",
