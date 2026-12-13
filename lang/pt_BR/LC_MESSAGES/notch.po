@@ -946,3 +946,72 @@ msgstr "Legendas ao vivo"
 
 msgid "Do not disturb"
 msgstr "Não perturbe"
+
+msgid "Paired Bluetooth devices"
+msgstr "Dispositivos Bluetooth emparelhados"
+
+msgid "Paired devices"
+msgstr "Dispositivos emparelhados"
+
+msgid "Checking Bluetooth"
+msgstr "Verificando Bluetooth"
+
+msgid "Bluetooth devices unavailable"
+msgstr "Dispositivos Bluetooth indisponíveis"
+
+msgid "No paired Bluetooth devices"
+msgstr "Nenhum dispositivo Bluetooth emparelhado"
+
+msgid "Disconnected"
+msgstr "Desconectado"
+
+msgid "Bluetooth battery"
+msgstr "Bateria Bluetooth"
+
+msgid "Battery of connected Bluetooth devices"
+msgstr "Bateria dos dispositivos Bluetooth conectados"
+
+msgid "Join meeting"
+msgstr "Entrar na reunião"
+
+msgid "Mute microphone"
+msgstr "Silenciar microfone"
+
+msgid "Unmute microphone"
+msgstr "Reativar microfone"
+
+msgid "Upcoming meeting"
+msgstr "Próxima reunião"
+
+msgid "Camera mirror"
+msgstr "Espelho da câmera"
+
+msgid "Camera unavailable or in use"
+msgstr "Câmera indisponível ou em uso"
+
+msgid "Opening camera"
+msgstr "Abrindo câmera"
+
+msgid "Copy text from screen"
+msgstr "Copiar texto da tela"
+
+msgid "Reading selected text"
+msgstr "Lendo texto selecionado"
+
+msgid "Text copied to the clipboard"
+msgstr "Texto copiado para a área de transferência"
+
+msgid "No text found in the selection"
+msgstr "Nenhum texto encontrado na seleção"
+
+msgid "Windows OCR could not read the selection"
+msgstr "O OCR do Windows não conseguiu ler a seleção"
+
+msgid "Could not write to the clipboard"
+msgstr "Não foi possível copiar para a área de transferência"
+
+msgid "Could not capture the screen"
+msgstr "Não foi possível capturar a tela"
+
+msgid "Drag across text to copy it. Press Esc to cancel."
+msgstr "Arraste sobre o texto para copiá-lo. Pressione Esc para cancelar."

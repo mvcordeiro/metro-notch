@@ -4,7 +4,7 @@ import { ControlsState } from "controls.slint";
 import { AgendaState } from "agenda.slint";
 import { Motion, IconButton, IconGlyph, Button, Skin, Bevel, Gloss } from "widgets.slint";
 import { HomeLayout, HomeMeta, Tint } from "home_edit.slint";
-import { ClockW, WeatherW, NextW, MusicW, AgendaW, TimerW, RemindersW, ClipW, BatteryW, VolumeW, BrightnessW, StatsW, CalendarW, ZoneW, QuickW, MailW, NoteW, AgendaListW, AgentsWidget } from "home_widgets.slint";
+import { ClockW, WeatherW, NextW, MusicW, AgendaW, TimerW, RemindersW, ClipW, BatteryW, VolumeW, BrightnessW, StatsW, CalendarW, ZoneW, QuickW, MailW, NoteW, AgendaListW, AgentsWidget, BluetoothBatteryWidget } from "home_widgets.slint";
 
 // L-shaped corner mark that doubles as the resize handle (only the corners are drawn, not a full outline).
 component Corner inherits Rectangle {
@@ -354,6 +354,7 @@ export component HomePage inherits Rectangle {
                 if it.kind == 5 : TimerW { width: parent.width; height: parent.height; tint: it.tint; }
                 if it.kind == 6 : RemindersW { width: parent.width; height: parent.height; tint: it.tint; }
                 if it.kind == 7 : ClipW { width: parent.width; height: parent.height; tint: it.tint; }
+                if it.kind == 19 : BluetoothBatteryWidget { width: parent.width; height: parent.height; }
                 if it.kind == 8 : BatteryW { width: parent.width; height: parent.height; tint: it.tint; }
                 if it.kind == 9 : VolumeW { width: parent.width; height: parent.height; tint: it.tint; }
                 if it.kind == 10 : BrightnessW { width: parent.width; height: parent.height; tint: it.tint; }

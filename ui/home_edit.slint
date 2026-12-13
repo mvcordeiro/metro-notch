@@ -72,7 +72,7 @@ export global HomeMeta {
         : k == 4 ? @tr("Next event") : k == 5 ? @tr("Timer") : k == 6 ? @tr("Reminders") : k == 7 ? @tr("Clipboard")
         : k == 8 ? @tr("Battery") : k == 9 ? @tr("Volume") : k == 10 ? @tr("Brightness") : k == 11 ? @tr("System")
         : k == 12 ? @tr("Calendar") : k == 13 ? @tr("World clock") : k == 14 ? @tr("Quick actions") : k == 15 ? @tr("Gmail")
-        : k == 17 ? @tr("Agenda") : k == 18 ? @tr("Agents") : @tr("Note")
+        : k == 17 ? @tr("Agenda") : k == 19 ? @tr("Bluetooth battery") : k == 18 ? @tr("Agents") : @tr("Note")
     }
     public pure function blurb(k: int) -> string {
         k == 0 ? @tr("Time, greeting and date") : k == 1 ? @tr("Temperature and forecast") : k == 2 ? @tr("Timer or next reminder")
@@ -81,14 +81,14 @@ export global HomeMeta {
         : k == 9 ? @tr("Quick volume slider") : k == 10 ? @tr("Quick brightness slider") : k == 11 ? @tr("CPU, memory and disk")
         : k == 12 ? @tr("Mini month calendar") : k == 13 ? @tr("Another time zone") : k == 14 ? @tr("Screenshot, lock and more")
         : k == 15 ? @tr("Open Gmail in your browser") : k == 17 ? @tr("Your next events at a glance")
-        : k == 18 ? @tr("Agent status and usage limits") : @tr("Free text note")
+        : k == 19 ? @tr("Battery of connected Bluetooth devices") : k == 18 ? @tr("Agent status and usage limits") : @tr("Free text note")
     }
     public pure function glyph(k: int) -> string {
         k == 0 ? "\u{E823}" : k == 1 ? "\u{E753}" : k == 2 ? "\u{E81C}" : k == 3 ? "\u{E8D6}"
         : k == 4 ? "\u{E787}" : k == 5 ? "\u{E916}" : k == 6 ? "\u{E7BA}" : k == 7 ? "\u{F0E3}"
         : k == 8 ? "\u{EBAA}" : k == 9 ? "\u{E995}" : k == 10 ? "\u{E706}" : k == 11 ? "\u{E950}"
         : k == 12 ? "\u{E163}" : k == 13 ? "\u{E909}" : k == 14 ? "\u{E7C5}" : k == 15 ? "\u{E715}"
-        : k == 17 ? "\u{E787}" : k == 18 ? "\u{E99A}" : "\u{E70B}"
+        : k == 17 ? "\u{E787}" : k == 19 ? "\u{E702}" : k == 18 ? "\u{E99A}" : "\u{E70B}"
     }
     // Colour of the tile body and of the accents drawn on it.
     public pure function fill(k: int, t: int) -> color {

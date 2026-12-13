@@ -1,3 +1,4 @@
+import { MeetingState, MeetingHud } from "meeting.slint";
 import { Tokens } from "globals.slint";
 import { Theme, Nav, Settings, MusicState, WeatherState, ShelfState, TimerState } from "globals.slint";
 import { HomePage } from "home.slint";
@@ -7,7 +8,7 @@ import { RemindersPage } from "reminders.slint";
 import { ShelfPage } from "shelf.slint";
 import { SettingsPage } from "settings.slint";
 import { AgendaPage, AgendaState } from "agenda.slint";
-import { ControlsPage, ControlsState, WifiRow } from "controls.slint";
+import { ControlsPage, ControlsState, WifiRow, BluetoothRow } from "controls.slint";
 import { AgentsPage, AgentsState, AgentLogo } from "agents.slint";
 import { OnboardingPage, OnboardState } from "onboarding.slint";
 import { Appearance } from "theme.slint";
@@ -16,7 +17,9 @@ import { Motion, Skin, Bevel } from "widgets.slint";
 import { NavIcon } from "nav_icon.slint";
 import { FlarePair } from "flare.slint";
 
-export { AgendaState, ControlsState, WifiRow, OnboardState, AgentsState }
+export { AgendaState, ControlsState, WifiRow, BluetoothRow, OnboardState, AgentsState }
+export { OcrSelection } from "ocr.slint";
+export { MeetingState }
 export { Skin } from "skin.slint";
 export { Appearance } from "theme.slint";
 export { ZonesState, ZoneRow } from "timer.slint";
@@ -187,7 +190,8 @@ export component MainWindow inherits Window {
                 }
             }
             pages := Rectangle {
-                y: Nav.page == 8 ? 0px : 44px; height: parent.height - self.y;
+                y: Nav.page == 8 ? 0px : 44px;
+                height: parent.height - self.y - (MeetingState.show && Nav.page != 8 ? 42px : 0px);
                 if Nav.page == 0 : HomePage { }
                 if Nav.page == 1 : MusicPage { }
                 if Nav.page == 2 : TimerPage { }
@@ -198,6 +202,10 @@ export component MainWindow inherits Window {
                 if Nav.page == 7 : ControlsPage { }
                 if Nav.page == 8 : OnboardingPage { }
                 if Nav.page == 9 : AgentsPage { }
+            }
+            if MeetingState.show && Nav.page != 8 : MeetingHud {
+                y: parent.height - 42px;
+                x: Skin.page-pad; width: parent.width - 2 * self.x; height: 34px;
             }
         }
 

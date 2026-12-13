@@ -275,6 +275,14 @@ impl Shell {
         } else if p == 2 {
             h = crate::timer::page_h(); // Timer grows when the custom steppers show
         }
+        if p == 7 {
+            if let Some(ui) = self.ui() {
+                h = ui.global::<crate::ControlsState>().get_target_height().min(self.max_page_h());
+            }
+        }
+        if p != 8 && self.ui().is_some_and(|ui| ui.global::<crate::MeetingState>().get_show()) {
+            h += crate::meeting::HUD_HEIGHT;
+        }
         (w * self.0.borrow().geo.scale, h)
     }
 

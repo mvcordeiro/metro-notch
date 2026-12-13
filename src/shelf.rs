@@ -447,7 +447,11 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
     DefWindowProcW(h, m, w, l)
 }
 
-unsafe fn set_text(hwnd: HWND, t: &str) -> bool {
+pub fn copy_private_text(hwnd: HWND, text: &str) -> bool {
+    unsafe { set_text(hwnd, text, true) }
+}
+
+unsafe fn set_text(hwnd: HWND, t: &str, private: bool) -> bool {
     let u: Vec<u16> = t.encode_utf16().chain(std::iter::once(0)).collect();
     let Ok(g) = GlobalAlloc(GMEM_MOVEABLE, u.len() * 2) else { return false };
     let p = GlobalLock(g) as *mut u16;
@@ -466,12 +470,29 @@ unsafe fn set_text(hwnd: HWND, t: &str) -> bool {
         let _ = GlobalFree(Some(g));
         return false;
     }
+    if private && !mark_private() {
+        let _ = CloseClipboard();
+        let _ = GlobalFree(Some(g));
+        return false;
+    }
     let ok = SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(g.0))).is_ok();
     let _ = CloseClipboard();
     if !ok {
         let _ = GlobalFree(Some(g));
     }
     ok
+}
+
+unsafe fn mark_private() -> bool {
+    for name in [w!("ExcludeClipboardContentFromMonitorProcessing"), w!("CanIncludeInClipboardHistory"), w!("CanUploadToCloudClipboard")] {
+        let format = RegisterClipboardFormatW(name);
+        let Ok(marker) = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, 4) else { return false };
+        if format == 0 || SetClipboardData(format, Some(HANDLE(marker.0))).is_err() {
+            let _ = GlobalFree(Some(marker));
+            return false;
+        }
+    }
+    true
 }
 
 unsafe fn set_image(hwnd: HWND, w: u32, h: u32, d: &[u8]) -> bool {
@@ -549,7 +570,7 @@ pub fn init(ui: &MainWindow, _shell: &Shell) {
         let ok = unsafe {
             match &it.full {
                 Some((w, h, d)) => set_image(st.hwnd, *w, *h, d),
-                None => set_text(st.hwnd, &it.text),
+                None => set_text(st.hwnd, &it.text, false),
             }
         };
         if ok {

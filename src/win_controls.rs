@@ -2,6 +2,7 @@ use std::cell::Cell;
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Power::*;
+use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 thread_local! {
@@ -28,8 +29,15 @@ impl Pin {
         unsafe {
             SetWindowPos(
                 self.hwnd,
-                Some(if enabled { HWND_TOPMOST } else { HWND_NOTOPMOST }),
-                0, 0, 0, 0,
+                Some(if enabled {
+                    HWND_TOPMOST
+                } else {
+                    HWND_NOTOPMOST
+                }),
+                0,
+                0,
+                0,
+                0,
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
             )
         }
@@ -38,7 +46,9 @@ impl Pin {
 }
 
 pub fn remember_foreground(hwnd: HWND) {
-    if hwnd != HWND::default() {
+    let mut process = 0;
+    let window_thread = unsafe { GetWindowThreadProcessId(hwnd, Some(&mut process)) };
+    if window_thread != 0 && process != unsafe { GetCurrentProcessId() } {
         FOREGROUND.set(hwnd);
     }
 }
@@ -59,7 +69,12 @@ pub fn toggle_pin() -> Result<String, ()> {
         return Err(());
     }
     let style = unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) };
-    let pin = Pin { hwnd, thread, process, was_topmost: style as u32 & WS_EX_TOPMOST.0 != 0 };
+    let pin = Pin {
+        hwnd,
+        thread,
+        process,
+        was_topmost: style as u32 & WS_EX_TOPMOST.0 != 0,
+    };
     let mut title = [0u16; 512];
     let length = unsafe { GetWindowTextW(hwnd, &mut title) } as usize;
     pin.set_topmost(true)?;
@@ -100,6 +115,9 @@ mod tests {
     fn identifies_untitled_windows_and_preserves_unicode_titles() {
         assert_eq!(window_label(&[], 123), "PID 123");
         assert_eq!(window_label(&[32], 123), "PID 123");
-        assert_eq!(window_label(&"Reunião".encode_utf16().collect::<Vec<_>>(), 123), "Reunião");
+        assert_eq!(
+            window_label(&"Reunião".encode_utf16().collect::<Vec<_>>(), 123),
+            "Reunião"
+        );
     }
 }

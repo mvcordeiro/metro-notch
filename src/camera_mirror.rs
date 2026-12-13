@@ -1,0 +1,339 @@
+use std::cell::RefCell;
+use std::ptr;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{mpsc, Arc};
+use std::time::{Duration, Instant};
+
+use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer};
+use windows::core::{implement, Interface, Ref, HRESULT};
+use windows::Win32::Media::MediaFoundation::*;
+use windows::Win32::System::Com::{
+    CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_MULTITHREADED,
+};
+
+use crate::shell::Shell;
+use crate::{ControlsState, MainWindow, Nav};
+
+const WIDTH: usize = 320;
+const HEIGHT: usize = 180;
+const STREAM: u32 = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
+const FRAME_INTERVAL: Duration = Duration::from_millis(67);
+type Frame = SharedPixelBuffer<Rgb8Pixel>;
+type Sample = windows::core::Result<Option<Frame>>;
+
+fn unavailable() -> windows::core::Error {
+    windows::core::Error::from_hresult(HRESULT(0x80004005_u32 as i32))
+}
+
+struct Com;
+impl Drop for Com {
+    fn drop(&mut self) {
+        unsafe { CoUninitialize() };
+    }
+}
+
+struct MediaFoundation;
+impl Drop for MediaFoundation {
+    fn drop(&mut self) {
+        let _ = unsafe { MFShutdown() };
+    }
+}
+
+struct Source(IMFMediaSource);
+impl Drop for Source {
+    fn drop(&mut self) {
+        let _ = unsafe { self.0.Shutdown() };
+    }
+}
+
+fn attributes(capacity: u32) -> windows::core::Result<IMFAttributes> {
+    let mut attrs = None;
+    unsafe { MFCreateAttributes(&mut attrs, capacity)? };
+    attrs.ok_or_else(unavailable)
+}
+
+fn camera() -> windows::core::Result<Source> {
+    let attrs = attributes(1)?;
+    unsafe {
+        attrs.SetGUID(
+            &MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE,
+            &MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID,
+        )?;
+        let mut devices = ptr::null_mut();
+        let mut count = 0;
+        MFEnumDeviceSources(&attrs, &mut devices, &mut count)?;
+        if devices.is_null() {
+            return Err(unavailable());
+        }
+        // Media Foundation allocates the array with COM and transfers ownership of each reference.
+        let entries = std::slice::from_raw_parts_mut(devices, count as usize);
+        let first = entries.first_mut().and_then(Option::take);
+        for entry in entries {
+            entry.take();
+        }
+        CoTaskMemFree(Some(devices.cast()));
+        Ok(Source(first.ok_or_else(unavailable)?.ActivateObject()?))
+    }
+}
+
+#[implement(IMFSourceReaderCallback)]
+struct Callback {
+    frames: mpsc::Sender<Sample>,
+    format: Arc<AtomicU64>,
+}
+
+impl IMFSourceReaderCallback_Impl for Callback_Impl {
+    fn OnReadSample(
+        &self,
+        status: HRESULT,
+        _: u32,
+        flags: u32,
+        _: i64,
+        sample: Ref<IMFSample>,
+    ) -> windows::core::Result<()> {
+        let result = status.ok().and_then(|()| {
+            let invalid = MF_SOURCE_READERF_ERROR.0
+                | MF_SOURCE_READERF_ENDOFSTREAM.0
+                | MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED.0;
+            if flags & invalid as u32 != 0 {
+                return Err(unavailable());
+            }
+            sample
+                .as_ref()
+                .map(|sample| frame(sample, self.format.load(Ordering::Relaxed)))
+                .transpose()
+        });
+        let _ = self.frames.send(result);
+        Ok(())
+    }
+
+    fn OnFlush(&self, _: u32) -> windows::core::Result<()> {
+        Ok(())
+    }
+
+    fn OnEvent(&self, _: u32, _: Ref<IMFMediaEvent>) -> windows::core::Result<()> {
+        Ok(())
+    }
+}
+
+fn frame(sample: &IMFSample, format: u64) -> windows::core::Result<Frame> {
+    let (width, height) = ((format >> 32) as usize, format as u32 as usize);
+    if width == 0 || height == 0 || width > 4096 || height > 4096 {
+        return Err(unavailable());
+    }
+    unsafe {
+        let buffer = sample.ConvertToContiguousBuffer()?;
+        if let Ok(planar) = buffer.cast::<IMF2DBuffer>() {
+            let (mut row, mut pitch) = (ptr::null_mut(), 0);
+            planar.Lock2D(&mut row, &mut pitch)?;
+            let result = if row.is_null() || (pitch.unsigned_abs() as usize) < width * 4 {
+                Err(unavailable())
+            } else {
+                Ok(mirror(width, height, |x, y| {
+                    let pixel = row.offset(y as isize * pitch as isize).add(x * 4);
+                    [*pixel.add(2), *pixel.add(1), *pixel]
+                }))
+            };
+            let _ = planar.Unlock2D();
+            return result;
+        }
+        let (mut data, mut len) = (ptr::null_mut(), 0);
+        buffer.Lock(&mut data, None, Some(&mut len))?;
+        let stride = width * 4;
+        let result = if data.is_null() || (len as usize) < stride * height {
+            Err(unavailable())
+        } else {
+            let bytes = std::slice::from_raw_parts(data, len as usize);
+            Ok(mirror(width, height, |x, y| {
+                let offset = (height - 1 - y) * stride + x * 4;
+                [bytes[offset + 2], bytes[offset + 1], bytes[offset]]
+            }))
+        };
+        let _ = buffer.Unlock();
+        result
+    }
+}
+
+fn mirror(width: usize, height: usize, pixel: impl Fn(usize, usize) -> [u8; 3]) -> Frame {
+    let crop_width = width.min(height * WIDTH / HEIGHT).max(1);
+    let crop_height = height.min(width * HEIGHT / WIDTH).max(1);
+    let left = (width - crop_width) / 2;
+    let top = (height - crop_height) / 2;
+    let mut output = Frame::new(WIDTH as u32, HEIGHT as u32);
+    let pixels = output.make_mut_slice();
+    for y in 0..HEIGHT {
+        for x in 0..WIDTH {
+            let [r, g, b] = pixel(
+                left + crop_width - 1 - x * crop_width / WIDTH,
+                top + y * crop_height / HEIGHT,
+            );
+            pixels[y * WIDTH + x] = Rgb8Pixel { r, g, b };
+        }
+    }
+    output
+}
+
+fn preview(cancel: &AtomicBool, frame_ready: impl Fn(Frame)) -> windows::core::Result<()> {
+    unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
+    let _com = Com;
+    unsafe { MFStartup(MF_VERSION, 0)? };
+    let _platform = MediaFoundation;
+    if cancel.load(Ordering::Acquire) {
+        return Ok(());
+    }
+    let source = camera()?;
+
+    let (frames, samples) = mpsc::channel();
+    let format = Arc::new(AtomicU64::new(0));
+    let callback: IMFSourceReaderCallback = Callback {
+        frames,
+        format: format.clone(),
+    }
+    .into();
+    let attrs = attributes(2)?;
+    unsafe {
+        attrs.SetUnknown(&MF_SOURCE_READER_ASYNC_CALLBACK, &callback)?;
+        attrs.SetUINT32(&MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1)?;
+        let reader = MFCreateSourceReaderFromMediaSource(&source.0, &attrs)?;
+        let mut best: Option<(u64, IMFMediaType)> = None;
+        for index in 0..128 {
+            let Ok(media) = reader.GetNativeMediaType(STREAM, index) else {
+                break;
+            };
+            let Ok(size) = media.GetUINT64(&MF_MT_FRAME_SIZE) else {
+                continue;
+            };
+            let (w, h) = (size >> 32, size & 0xffff_ffff);
+            let rate = media.GetUINT64(&MF_MT_FRAME_RATE).unwrap_or((15 << 32) | 1);
+            let fps = (rate >> 32) / (rate & 0xffff_ffff).max(1);
+            let score = w.abs_diff(WIDTH as u64) + h.abs_diff(HEIGHT as u64) + 8 * fps.abs_diff(15);
+            if best.as_ref().is_none_or(|(previous, _)| score < *previous) {
+                best = Some((score, media));
+            }
+        }
+        if let Some((_, native)) = best {
+            reader.SetCurrentMediaType(STREAM, None, &native)?;
+        }
+        let output = MFCreateMediaType()?;
+        output.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
+        output.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_RGB32)?;
+        reader.SetCurrentMediaType(STREAM, None, &output)?;
+        let current = reader.GetCurrentMediaType(STREAM)?;
+        format.store(current.GetUINT64(&MF_MT_FRAME_SIZE)?, Ordering::Relaxed);
+
+        let mut last_frame = Instant::now();
+        while !cancel.load(Ordering::Acquire) {
+            let started = Instant::now();
+            reader.ReadSample(STREAM, 0, None, None, None, None)?;
+            loop {
+                if cancel.load(Ordering::Acquire) {
+                    return Ok(());
+                }
+                match samples.recv_timeout(Duration::from_millis(25)) {
+                    Ok(result) => {
+                        if let Some(frame) = result? {
+                            last_frame = Instant::now();
+                            if !cancel.load(Ordering::Acquire) {
+                                frame_ready(frame);
+                            }
+                        }
+                        break;
+                    }
+                    Err(mpsc::RecvTimeoutError::Timeout)
+                        if last_frame.elapsed() < Duration::from_secs(2) => {}
+                    Err(_) => return Err(unavailable()),
+                }
+            }
+            if last_frame.elapsed() >= Duration::from_secs(2) {
+                return Err(unavailable());
+            }
+            std::thread::sleep(FRAME_INTERVAL.saturating_sub(started.elapsed()));
+        }
+    }
+    Ok(())
+}
+
+pub fn init(ui: &MainWindow, shell: &Shell) {
+    let session = Rc::new(RefCell::new(None::<Arc<AtomicBool>>));
+    let weak = ui.as_weak();
+    let current = session.clone();
+    ui.global::<ControlsState>().on_open_camera(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        if current.borrow().is_some() {
+            return;
+        }
+        let g = ui.global::<ControlsState>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        current.replace(Some(cancel.clone()));
+        g.set_camera_panel(true);
+        g.set_camera_error(false);
+        let weak = weak.clone();
+        std::thread::spawn(move || {
+            let result = preview(&cancel, |frame| {
+                let guard = cancel.clone();
+                let _ = weak.upgrade_in_event_loop(move |ui| {
+                    if guard.load(Ordering::Acquire) {
+                        return;
+                    }
+                    let g = ui.global::<ControlsState>();
+                    g.set_camera_frame(Image::from_rgb8(frame));
+                    g.set_camera_ready(true);
+                });
+            });
+            if result.is_err() {
+                let _ = weak.upgrade_in_event_loop(move |ui| {
+                    if cancel.load(Ordering::Acquire) {
+                        return;
+                    }
+                    let g = ui.global::<ControlsState>();
+                    g.set_camera_ready(false);
+                    g.set_camera_error(true);
+                    g.set_camera_frame(Image::default());
+                });
+            }
+        });
+    });
+    let weak = ui.as_weak();
+    let current = session.clone();
+    ui.global::<ControlsState>().on_close_camera(move || {
+        if let Some(cancel) = current.take() {
+            cancel.store(true, Ordering::Release);
+        }
+        if let Some(ui) = weak.upgrade() {
+            clear(&ui);
+        }
+    });
+    shell.on_view_change(move |ui| {
+        let nav = ui.global::<Nav>();
+        if !nav.get_open() || nav.get_page() != 7 {
+            if let Some(cancel) = session.take() {
+                cancel.store(true, Ordering::Release);
+            }
+            clear(ui);
+        }
+    });
+}
+
+fn clear(ui: &MainWindow) {
+    let g = ui.global::<ControlsState>();
+    g.set_camera_panel(false);
+    g.set_camera_ready(false);
+    g.set_camera_error(false);
+    g.set_camera_frame(Image::default());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mirrors_horizontally_and_keeps_vertical_order() {
+        let frame = mirror(320, 180, |x, y| [(x % 256) as u8, y as u8, 0]);
+        let frame = frame.as_slice();
+        assert_eq!(frame.len(), WIDTH * HEIGHT);
+        assert_eq!(frame[0].r, (319 % 256) as u8);
+        assert_eq!(frame[319].r, 0);
+        assert_eq!(frame[179 * WIDTH].g, 179);
+    }
+}

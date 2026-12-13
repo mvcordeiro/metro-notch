@@ -158,31 +158,6 @@ fn launch(target: PCWSTR) -> bool {
     (h.0 as isize) > 32
 }
 
-fn open_camera() {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    std::thread::spawn(|| {
-        unsafe {
-            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-        }
-        if launch(w!("microsoft.windows.camera:")) {
-            return;
-        }
-        if std::process::Command::new("cmd")
-            .args(["/C", "start", "", "microsoft.windows.camera:"])
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .is_ok()
-        {
-            return;
-        }
-        let _ = std::process::Command::new("explorer.exe")
-            .arg("shell:AppsFolder\\Microsoft.WindowsCamera_8wekyb3d8bbwe!App")
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn();
-    });
-}
-
 fn key(vks: &[VIRTUAL_KEY]) {
     let mk = |vk: VIRTUAL_KEY, up: bool| INPUT {
         r#type: INPUT_KEYBOARD,
@@ -326,6 +301,9 @@ fn sync_stats(ui: &MainWindow) {
 pub fn init(ui: &MainWindow, shell: &Shell) {
     init_actions(ui, shell);
     init_wifi(ui, shell);
+    init_bluetooth(ui, shell);
+    crate::camera_mirror::init(ui, shell);
+    crate::ocr::init(ui, shell);
     shell.on_view_change(sync_stats);
     { let w = ui.as_weak();
       ui.global::<ControlsState>().on_toggle_radio(move |bt| {
@@ -338,6 +316,14 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
       }); }
     let g = ui.global::<ControlsState>();
     let audio: Rc<RefCell<Option<Audio>>> = Rc::new(RefCell::new(None));
+    let (w, sh) = (ui.as_weak(), shell.clone());
+    g.on_resize(move || {
+        let Some(ui) = w.upgrade() else { return };
+        let nav = ui.global::<crate::Nav>();
+        if nav.get_open() && nav.get_page() == 7 {
+            sh.relayout_current(nav.get_page_h());
+        }
+    });
 
     { let (w, a) = (ui.as_weak(), audio.clone());
       g.on_refresh(move || if let Some(ui) = w.upgrade() { refresh(&ui, &a); }); }
@@ -373,13 +359,6 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
               Err(()) => g.set_pin_error(true),
           }
       }); }
-    {
-        let sh = shell.clone();
-        g.on_open_camera(move || {
-            sh.close();
-            open_camera();
-        });
-    }
     { let sh = shell.clone();
       g.on_tool(move |i| {
           // Capture tools need the island out of the way first.
@@ -394,7 +373,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
               9 => { let _ = launch(w!("ms-settings:network-airplanemode")); }
               10 => { let _ = launch(w!("ms-settings:batterysaver")); }
               11 => { let _ = launch(w!("ms-settings:nightlight")); }
-              12 => { let _ = launch(w!("ms-settings:easeofaccess-closedcaptioning")); }
+              12 => key(&[VK_LWIN, VK_CONTROL, VIRTUAL_KEY(u16::from(b'L'))]),
               13 => { let _ = launch(w!("ms-settings:notifications")); }
               14 => { let _ = launch(w!("ms-settings:bluetooth")); }
               _ => {}
@@ -462,6 +441,41 @@ fn init_wifi(ui: &MainWindow, shell: &Shell) {
             let g = ui.global::<ControlsState>();
             g.set_wifi_panel(false);
             g.set_wifi_requested(false);
+        }
+    });
+}
+
+fn init_bluetooth(ui: &MainWindow, shell: &Shell) {
+    use slint::{ModelRc, VecModel};
+
+    let w = ui.as_weak();
+    ui.global::<ControlsState>().on_load_bluetooth(move || {
+        let Some(ui) = w.upgrade() else { return };
+        let g = ui.global::<ControlsState>();
+        if g.get_bluetooth_busy() { return; }
+        g.set_bluetooth_busy(true);
+        let w = w.clone();
+        std::thread::spawn(move || {
+            let result = crate::bt_battery::paired();
+            let _ = w.upgrade_in_event_loop(move |ui| {
+                let g = ui.global::<ControlsState>();
+                g.set_bluetooth_busy(false);
+                g.set_bluetooth_error(result.is_err());
+                let rows = result.unwrap_or_default().into_iter().map(|device| crate::BluetoothRow {
+                    name: device.name.into(),
+                    connected: device.connected,
+                    battery: device.battery.map(i32::from).unwrap_or(-1),
+                }).collect::<Vec<_>>();
+                let batteries = rows.iter().filter(|row| row.connected && row.battery >= 0).cloned().collect::<Vec<_>>();
+                g.set_peripherals(ModelRc::new(VecModel::from(rows)));
+                g.set_peripheral_batteries(ModelRc::new(VecModel::from(batteries)));
+            });
+        });
+    });
+    shell.on_view_change(|ui| {
+        let nav = ui.global::<crate::Nav>();
+        if !nav.get_open() || nav.get_page() != 7 {
+            ui.global::<ControlsState>().set_bluetooth_panel(false);
         }
     });
 }

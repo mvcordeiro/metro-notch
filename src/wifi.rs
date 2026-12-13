@@ -61,12 +61,16 @@ impl Network {
     }
 
     pub fn supported(&self) -> bool {
-        self.connected() || (self.entry.bNetworkConnectable.as_bool()
-            && (!self.needs_password() || self.security().is_some()))
+        self.connected()
+            || (self.entry.bNetworkConnectable.as_bool()
+                && (!self.needs_password() || self.security().is_some()))
     }
 
     fn security(&self) -> Option<&'static str> {
-        match (self.entry.dot11DefaultAuthAlgorithm, self.entry.dot11DefaultCipherAlgorithm) {
+        match (
+            self.entry.dot11DefaultAuthAlgorithm,
+            self.entry.dot11DefaultCipherAlgorithm,
+        ) {
             (DOT11_AUTH_ALGO_RSNA_PSK, DOT11_CIPHER_ALGO_CCMP) => Some("WPA2PSK"),
             (DOT11_AUTH_ALGO_WPA3_SAE, DOT11_CIPHER_ALGO_CCMP) => Some("WPA3SAE"),
             _ => None,
@@ -112,14 +116,21 @@ fn profile_xml(ssid: &[u8], security: &str, password: &str) -> Option<String> {
         return None;
     }
     let hex: String = ssid.iter().map(|b| format!("{b:02X}")).collect();
-    let key = password.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let key = password
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
     Some(format!(
         r#"<WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1"><name>Notch-{hex}</name><SSIDConfig><SSID><hex>{hex}</hex></SSID></SSIDConfig><connectionType>ESS</connectionType><connectionMode>manual</connectionMode><MSM><security><authEncryption><authentication>{security}</authentication><encryption>AES</encryption><useOneX>false</useOneX></authEncryption><sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>{key}</keyMaterial></sharedKey></security></MSM></WLANProfile>"#
     ))
 }
 
 fn status(code: u32) -> Result<(), u32> {
-    if code == 0 { Ok(()) } else { Err(code) }
+    if code == 0 {
+        Ok(())
+    } else {
+        Err(code)
+    }
 }
 
 pub fn networks() -> Result<Vec<Network>, u32> {
@@ -129,7 +140,10 @@ pub fn networks() -> Result<Vec<Network>, u32> {
     let interfaces = Allocation(NonNull::new(interfaces).ok_or(13u32)?);
     let interfaces = interfaces.0.as_ptr();
     let rows = unsafe {
-        std::slice::from_raw_parts(ptr::addr_of!((*interfaces).InterfaceInfo).cast::<WLAN_INTERFACE_INFO>(), (*interfaces).dwNumberOfItems as usize)
+        std::slice::from_raw_parts(
+            ptr::addr_of!((*interfaces).InterfaceInfo).cast::<WLAN_INTERFACE_INFO>(),
+            (*interfaces).dwNumberOfItems as usize,
+        )
     };
     let mut result = Vec::new();
     let mut failure = None;
@@ -144,19 +158,32 @@ pub fn networks() -> Result<Vec<Network>, u32> {
         let list = Allocation(NonNull::new(list).ok_or(13u32)?);
         let list = list.0.as_ptr();
         let entries = unsafe {
-            std::slice::from_raw_parts(ptr::addr_of!((*list).Network).cast::<WLAN_AVAILABLE_NETWORK>(), (*list).dwNumberOfItems as usize)
+            std::slice::from_raw_parts(
+                ptr::addr_of!((*list).Network).cast::<WLAN_AVAILABLE_NETWORK>(),
+                (*list).dwNumberOfItems as usize,
+            )
         };
-        result.extend(entries.iter().filter(|entry| entry.dot11Ssid.uSSIDLength > 0).map(|entry| Network {
-            interface: guid,
-            entry: *entry,
-        }));
+        result.extend(
+            entries
+                .iter()
+                .filter(|entry| entry.dot11Ssid.uSSIDLength > 0)
+                .map(|entry| Network {
+                    interface: guid,
+                    entry: *entry,
+                }),
+        );
     }
     if result.is_empty() {
         if let Some(code) = failure {
             return Err(code);
         }
     }
-    result.sort_by_key(|network| (std::cmp::Reverse(network.connected()), std::cmp::Reverse(network.signal())));
+    result.sort_by_key(|network| {
+        (
+            std::cmp::Reverse(network.connected()),
+            std::cmp::Reverse(network.signal()),
+        )
+    });
     Ok(result)
 }
 

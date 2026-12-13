@@ -237,6 +237,15 @@ fn render(ui: &MainWindow) {
         let vd = if matches!(s.view_days, 1 | 3 | 5 | 7) { s.view_days } else { 1 };
         (if s.demo || !s.links.is_empty() { 2 } else { 0 }, s.inflight > 0, s.err.clone(), collect_events(s, n, off), links, fetched, s.shift, vd)
     });
+    crate::meeting::update_invites(events.iter()
+        .filter(|event| !event.link.is_empty() && !event.all_day && !event.is_task)
+        .map(|event| crate::meeting::Invite {
+            start: event.start,
+            end: event.end,
+            title: event.title.clone(),
+            url: event.link.clone(),
+        })
+        .collect());
     let g = ui.global::<AgendaState>();
     g.set_stage(stage);
     g.set_busy(busy);

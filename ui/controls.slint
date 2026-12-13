@@ -5,6 +5,7 @@ import { Prefs } from "prefs.slint";
 import { MTile, ToolTile, StateTile, StatTile, Card } from "widgets2.slint";
 import { Slider, IconGlyph, Skin } from "widgets.slint";
 
+export struct BluetoothRow { name: string, connected: bool, battery: int }
 export struct WifiRow { name: string, connected: bool, signal: int, needs-password: bool, supported: bool }
 
 export struct CustomAction { label: string, cmd: string }
@@ -21,7 +22,17 @@ export global ControlsState {
     in-out property <string> battery-text: "";
     in-out property <bool> dark: true;
     in-out property <bool> awake: false;
+    in-out property <bool> camera-panel;
+    in-out property <bool> camera-ready;
+    in-out property <bool> camera-error;
+    in-out property <image> camera-frame;
+    in-out property <bool> ocr-busy;
+    in-out property <int> ocr-status;
+    callback start-ocr();
+    callback ocr-finished(int);
+    callback ocr-select(int, int, int, int, image);
     callback open-camera();
+    callback close-camera();
     in-out property <float> cpu;
     in-out property <float> ram;
     in-out property <string> ram-text;
@@ -33,6 +44,12 @@ export global ControlsState {
     in-out property <string> net-up: "0 B/s";
     in-out property <int> bt: -1;    // -1 unavailable, 0 off, 1 on
     in-out property <int> wifi: -1;
+    in-out property <bool> bluetooth-panel;
+    in-out property <bool> bluetooth-busy;
+    in-out property <bool> bluetooth-error;
+    in-out property <[BluetoothRow]> peripherals;
+    in-out property <[BluetoothRow]> peripheral-batteries;
+    callback load-bluetooth();
     in-out property <bool> wifi-panel;
     in-out property <bool> wifi-busy;
     in-out property <bool> wifi-error;
@@ -41,6 +58,15 @@ export global ControlsState {
     callback load-wifi();
     callback change-wifi(int, string);
     callback toggle-radio(bool);     // true = Bluetooth, false = Wi-Fi
+    out property <length> slider-height: max(has-battery ? 80px : 0px,
+        has-volume && has-brightness ? 96px : has-volume || has-brightness ? 56px : 0px);
+    out property <length> target-height: camera-panel ? 296px :
+        wifi-panel ? 164px + min(networks.length, 7) * 36px :
+        bluetooth-panel ? 156px + min(peripherals.length, 7) * 32px :
+        400px + (slider-height > 0px ? slider-height + 8px : 0px)
+            + (custom.length > 0 ? 48px : 0px)
+            + (ocr-status != 0 || ocr-busy ? 32px : 0px);
+    callback resize();
     callback refresh();             // page became visible: re-read everything
     callback set-volume(float);
     callback toggle-mute();
@@ -105,7 +131,7 @@ component WifiPanel inherits Rectangle {
             Button {
                 text: @tr("Refresh");
                 enabled: !ControlsState.wifi-busy;
-                clicked => { root.selected = -1; ControlsState.wifi-requested = false; ControlsState.load-wifi(); }
+                clicked => { root.selected = -1; ControlsState.focus-input(false); ControlsState.wifi-requested = false; ControlsState.load-wifi(); }
             }
         }
         Text {
@@ -174,12 +200,70 @@ component WifiPanel inherits Rectangle {
     }
 }
 
+component BluetoothPanel inherits Rectangle {
+    VerticalLayout {
+        padding: Tokens.s4;
+        spacing: Tokens.s2;
+        HorizontalLayout {
+            spacing: Tokens.s2;
+            Button { text: @tr("Back"); clicked => { ControlsState.bluetooth-panel = false; } }
+            Text { text: @tr("Paired Bluetooth devices"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+            Button { text: @tr("Bluetooth settings"); clicked => { ControlsState.tool(14); } }
+            Button { text: @tr("Refresh"); enabled: !ControlsState.bluetooth-busy; clicked => { ControlsState.load-bluetooth(); } }
+        }
+        Text {
+            text: ControlsState.bluetooth-busy ? @tr("Checking Bluetooth") :
+                ControlsState.bluetooth-error ? @tr("Bluetooth devices unavailable") :
+                ControlsState.peripherals.length == 0 ? @tr("No paired Bluetooth devices") : "";
+            color: Theme.dim;
+        }
+        ScrollView {
+            VerticalLayout {
+                spacing: Tokens.s2;
+                for device in ControlsState.peripherals : HorizontalLayout {
+                    spacing: Tokens.s2;
+                    IconGlyph { text: "\u{E702}"; color: Theme.accent; width: 24px; }
+                    Text { text: device.name; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
+                    Text { text: device.connected ? @tr("Connected") : @tr("Disconnected"); color: Theme.dim; }
+                    if device.battery >= 0 : Text { text: device.battery + "%"; color: Theme.text; }
+                }
+            }
+        }
+    }
+}
+
+component CameraPanel inherits Rectangle {
+    VerticalLayout {
+        padding: Tokens.s4;
+        spacing: Tokens.s2;
+        alignment: start;
+        HorizontalLayout {
+            spacing: Tokens.s2;
+            Button { text: @tr("Back"); clicked => { ControlsState.close-camera(); } }
+            Text { text: @tr("Camera mirror"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+        }
+        if ControlsState.camera-ready : Image {
+            source: ControlsState.camera-frame;
+            height: 180px;
+            image-fit: contain;
+        }
+        if !ControlsState.camera-ready : Text {
+            text: ControlsState.camera-error ? @tr("Camera unavailable or in use") : @tr("Opening camera");
+            color: Theme.dim;
+            horizontal-alignment: center;
+        }
+    }
+}
+
 export component ControlsPage inherits Rectangle {
+    property <length> desired-height: ControlsState.target-height;
     init => { ControlsState.refresh(); }
-    if !ControlsState.wifi-panel : VerticalLayout {
+    changed desired-height => { ControlsState.resize(); }
+    if !ControlsState.wifi-panel && !ControlsState.bluetooth-panel && !ControlsState.camera-panel : VerticalLayout {
         padding-left: max(Tokens.s4, Skin.page-pad); padding-right: max(Tokens.s4, Skin.page-pad); padding-top: 6px; padding-bottom: 14px; spacing: Tokens.s2;
         // 1. Volume + brightness in one compact card, battery beside it
-        HorizontalLayout {
+        if ControlsState.slider-height > 0px : HorizontalLayout {
+            height: ControlsState.slider-height;
             spacing: Tokens.s2;
             Card {
                 horizontal-stretch: 1;
@@ -255,7 +339,7 @@ export component ControlsPage inherits Rectangle {
                 glyph: "\u{E702}"; label: @tr("Bluetooth"); state: ControlsState.bt;
                 clicked => { ControlsState.toggle-radio(true); }
             }
-            ToolTile { glyph: "\u{E713}"; label: @tr("Bluetooth settings"); clicked => { ControlsState.tool(14); } }
+            ToolTile { glyph: "\u{E76C}"; label: @tr("Paired devices"); clicked => { ControlsState.bluetooth-panel = true; ControlsState.load-bluetooth(); } }
             ToolTile { glyph: "\u{E722}"; label: @tr("Camera"); clicked => { ControlsState.open-camera(); } }
         }
         HorizontalLayout {
@@ -282,10 +366,20 @@ export component ControlsPage inherits Rectangle {
                 horizontal-stretch: 2;
             }
         }
+        if ControlsState.ocr-status != 0 || ControlsState.ocr-busy : Text {
+            text: ControlsState.ocr-busy ? @tr("Reading selected text") :
+                ControlsState.ocr-status == 1 ? @tr("Text copied to the clipboard") :
+                ControlsState.ocr-status == 2 ? @tr("No text found in the selection") :
+                ControlsState.ocr-status == 3 ? @tr("Windows OCR could not read the selection") :
+                ControlsState.ocr-status == 4 ? @tr("Could not write to the clipboard") : @tr("Could not capture the screen");
+            color: Theme.dim;
+            height: 24px; vertical-alignment: center;
+        }
         // 4. Tools
         HorizontalLayout {
-            spacing: Tokens.s2; vertical-stretch: 1;
+            spacing: Tokens.s2; height: 44px;
             ToolTile { glyph: "\u{E7C5}"; label: @tr("Screenshot"); bl: ControlsState.custom.length == 0 ? Skin.inner-r(14px, Tokens.r-md) : Tokens.r-md; clicked => { ControlsState.tool(0); } }
+            ToolTile { glyph: "\u{E8A4}"; label: @tr("Copy text from screen"); clicked => { ControlsState.start-ocr(); } }
             ToolTile { glyph: "\u{E714}"; label: @tr("Screen record"); clicked => { ControlsState.tool(1); } }
             ToolTile { glyph: "\u{E72E}"; label: @tr("Lock PC"); clicked => { ControlsState.tool(3); } }
             ToolTile { glyph: "\u{E713}"; label: @tr("Settings"); clicked => { ControlsState.tool(4); } }
@@ -299,4 +393,6 @@ export component ControlsPage inherits Rectangle {
         }
     }
     if ControlsState.wifi-panel : WifiPanel {}
+    if ControlsState.bluetooth-panel : BluetoothPanel {}
+    if ControlsState.camera-panel : CameraPanel {}
 }
