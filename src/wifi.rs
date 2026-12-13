@@ -125,12 +125,17 @@ fn profile_xml(ssid: &[u8], security: &str, password: &str) -> Option<String> {
     ))
 }
 
-fn status(code: u32) -> Result<(), u32> {
-    if code == 0 {
-        Ok(())
-    } else {
-        Err(code)
-    }
+fn dedup_networks(mut result: Vec<Network>) -> Vec<Network> {
+    result.sort_by_key(|network| {
+        (
+            std::cmp::Reverse(network.connected()),
+            std::cmp::Reverse(network.saved()),
+            std::cmp::Reverse(network.signal()),
+        )
+    });
+    let mut seen = std::collections::HashSet::<(u128, Vec<u8>)>::new();
+    result.retain(|network| seen.insert((network.interface.to_u128(), network.ssid().to_vec())));
+    result
 }
 
 pub fn networks() -> Result<Vec<Network>, u32> {
@@ -178,13 +183,15 @@ pub fn networks() -> Result<Vec<Network>, u32> {
             return Err(code);
         }
     }
-    result.sort_by_key(|network| {
-        (
-            std::cmp::Reverse(network.connected()),
-            std::cmp::Reverse(network.signal()),
-        )
-    });
-    Ok(result)
+    Ok(dedup_networks(result))
+}
+
+fn status(code: u32) -> Result<(), u32> {
+    if code == 0 {
+        Ok(())
+    } else {
+        Err(code)
+    }
 }
 
 #[cfg(test)]
@@ -198,5 +205,26 @@ mod tests {
         assert!(xml.contains("<keyMaterial>pass&lt;&amp;&gt;word</keyMaterial>"));
         assert!(profile_xml(b"ssid", "WPA2PSK", "short").is_none());
         assert!(profile_xml(b"ssid", "WPA2PSK", "abc\x00defg").is_none());
+    }
+
+    #[test]
+    fn dedup_keeps_connected_entry_per_ssid() {
+        let mk = |name: &[u8], flags: u32, signal: u32| {
+            let mut entry = WLAN_AVAILABLE_NETWORK::default();
+            entry.dot11Ssid.uSSIDLength = name.len() as u32;
+            entry.dot11Ssid.ucSSID[..name.len()].copy_from_slice(name);
+            entry.dwFlags = flags;
+            entry.wlanSignalQuality = signal;
+            Network { interface: GUID::zeroed(), entry }
+        };
+        let rows = dedup_networks(vec![
+            mk(b"OfficeWiFi", 0, 95),
+            mk(b"OfficeWiFi", WLAN_AVAILABLE_NETWORK_CONNECTED | WLAN_AVAILABLE_NETWORK_HAS_PROFILE, 88),
+            mk(b"Guest", 0, 70),
+        ]);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].name(), "OfficeWiFi");
+        assert!(rows[0].connected());
+        assert_eq!(rows[1].name(), "Guest");
     }
 }

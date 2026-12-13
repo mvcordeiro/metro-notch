@@ -61,8 +61,8 @@ export global ControlsState {
     out property <length> slider-height: max(has-battery ? 80px : 0px,
         has-volume && has-brightness ? 96px : has-volume || has-brightness ? 56px : 0px);
     out property <length> target-height: camera-panel ? 296px :
-        wifi-panel ? 164px + min(networks.length, 7) * 36px :
-        bluetooth-panel ? 156px + min(peripherals.length, 7) * 32px :
+        wifi-panel ? 164px + min(max(networks.length, wifi-busy ? 4 : 1), 7) * 36px :
+        bluetooth-panel ? 156px + min(max(peripherals.length, bluetooth-busy ? 4 : 1), 7) * 32px :
         400px + (slider-height > 0px ? slider-height + 8px : 0px)
             + (custom.length > 0 ? 48px : 0px)
             + (ocr-status != 0 || ocr-busy ? 32px : 0px);
@@ -148,11 +148,14 @@ component WifiPanel inherits Rectangle {
                 for network[i] in ControlsState.networks : VerticalLayout {
                     spacing: 4px;
                     HorizontalLayout {
+                        height: 30px;
                         spacing: Tokens.s2;
                         Text {
                             text: network.name;
                             color: Theme.text;
-                            wrap: word-wrap;
+                            overflow: elide;
+                            min-width: 0px;
+                            preferred-width: 0px;
                             vertical-alignment: center;
                             horizontal-stretch: 1;
                         }
@@ -221,11 +224,20 @@ component BluetoothPanel inherits Rectangle {
             VerticalLayout {
                 spacing: Tokens.s2;
                 for device in ControlsState.peripherals : HorizontalLayout {
+                    height: 26px;
                     spacing: Tokens.s2;
                     IconGlyph { text: "\u{E702}"; color: Theme.accent; width: 24px; }
-                    Text { text: device.name; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
-                    Text { text: device.connected ? @tr("Connected") : @tr("Disconnected"); color: Theme.dim; }
-                    if device.battery >= 0 : Text { text: device.battery + "%"; color: Theme.text; }
+                    Text {
+                        text: device.name;
+                        color: Theme.text;
+                        overflow: elide;
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Text { text: device.connected ? @tr("Connected") : @tr("Disconnected"); color: Theme.dim; vertical-alignment: center; }
+                    if device.battery >= 0 : Text { text: device.battery + "%"; color: Theme.text; vertical-alignment: center; }
                 }
             }
         }

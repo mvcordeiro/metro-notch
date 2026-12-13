@@ -1,8 +1,6 @@
-use std::cell::RefCell;
 use std::ptr;
-use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer};
@@ -254,22 +252,66 @@ fn preview(cancel: &AtomicBool, frame_ready: impl Fn(Frame)) -> windows::core::R
     Ok(())
 }
 
+#[derive(Clone, Default)]
+struct Session(Arc<Mutex<Option<Arc<AtomicBool>>>>);
+
+struct SessionGuard {
+    session: Session,
+    cancel: Arc<AtomicBool>,
+}
+
+impl Drop for SessionGuard {
+    fn drop(&mut self) {
+        self.session.finish(&self.cancel);
+    }
+}
+
+impl Session {
+    fn try_start(&self) -> Option<(Arc<AtomicBool>, SessionGuard)> {
+        let mut active = self.0.lock().unwrap();
+        if active.is_some() {
+            return None;
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        *active = Some(cancel.clone());
+        let guard = SessionGuard {
+            session: self.clone(),
+            cancel: cancel.clone(),
+        };
+        Some((cancel, guard))
+    }
+
+    fn stop(&self) {
+        if let Some(cancel) = self.0.lock().unwrap().take() {
+            cancel.store(true, Ordering::Release);
+        }
+    }
+
+    fn finish(&self, cancel: &Arc<AtomicBool>) {
+        let mut active = self.0.lock().unwrap();
+        if active.as_ref().is_some_and(|cur| Arc::ptr_eq(cur, cancel)) {
+            *active = None;
+        }
+    }
+}
+
 pub fn init(ui: &MainWindow, shell: &Shell) {
-    let session = Rc::new(RefCell::new(None::<Arc<AtomicBool>>));
+    let session = Session::default();
     let weak = ui.as_weak();
     let current = session.clone();
     ui.global::<ControlsState>().on_open_camera(move || {
         let Some(ui) = weak.upgrade() else { return };
-        if current.borrow().is_some() {
+        let Some((cancel, guard)) = current.try_start() else {
             return;
-        }
+        };
         let g = ui.global::<ControlsState>();
-        let cancel = Arc::new(AtomicBool::new(false));
-        current.replace(Some(cancel.clone()));
         g.set_camera_panel(true);
+        g.set_camera_ready(false);
         g.set_camera_error(false);
+        g.set_camera_frame(Image::default());
         let weak = weak.clone();
         std::thread::spawn(move || {
+            let _guard = guard;
             let result = preview(&cancel, |frame| {
                 let guard = cancel.clone();
                 let _ = weak.upgrade_in_event_loop(move |ui| {
@@ -281,6 +323,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
                     g.set_camera_ready(true);
                 });
             });
+            drop(_guard);
             if result.is_err() {
                 let _ = weak.upgrade_in_event_loop(move |ui| {
                     if cancel.load(Ordering::Acquire) {
@@ -297,9 +340,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
     let weak = ui.as_weak();
     let current = session.clone();
     ui.global::<ControlsState>().on_close_camera(move || {
-        if let Some(cancel) = current.take() {
-            cancel.store(true, Ordering::Release);
-        }
+        current.stop();
         if let Some(ui) = weak.upgrade() {
             clear(&ui);
         }
@@ -307,9 +348,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
     shell.on_view_change(move |ui| {
         let nav = ui.global::<Nav>();
         if !nav.get_open() || nav.get_page() != 7 {
-            if let Some(cancel) = session.take() {
-                cancel.store(true, Ordering::Release);
-            }
+            session.stop();
             clear(ui);
         }
     });
@@ -335,5 +374,29 @@ mod tests {
         assert_eq!(frame[0].r, (319 % 256) as u8);
         assert_eq!(frame[319].r, 0);
         assert_eq!(frame[179 * WIDTH].g, 179);
+    }
+
+    #[test]
+    fn session_reopens_after_stop_or_thread_exit() {
+        let session = Session::default();
+
+        // Open -> reject duplicate -> stop -> reopen immediately while old thread is still unwinding.
+        let (first_cancel, first_guard) = session.try_start().expect("first open");
+        assert!(session.try_start().is_none(), "duplicate open blocked while active");
+        session.stop();
+        assert!(first_cancel.load(Ordering::Acquire), "stop cancels active session");
+
+        let (second_cancel, second_guard) = session.try_start().expect("reopen after stop");
+        assert!(!second_cancel.load(Ordering::Acquire));
+
+        // Late exit of the first worker must not clear the newly reopened session.
+        drop(first_guard);
+        assert!(session.try_start().is_none(), "second session stays active after stale guard drop");
+
+        // When the active worker thread exits (normal or error), its guard clears the session so reopen works.
+        drop(second_guard);
+        let (third_cancel, third_guard) = session.try_start().expect("reopen after worker exit");
+        assert!(!third_cancel.load(Ordering::Acquire));
+        drop(third_guard);
     }
 }

@@ -1134,18 +1134,32 @@ export component AgendaListW inherits Rectangle {
 
 export component AgentsWidget inherits Rectangle {
     in property <int> tint;
+    property <length> pad: 10px;
+    property <length> head-h: 18px;
+    property <length> gap: 6px;
+    property <length> card-h: 58px;
+    property <length> row-step: root.card-h + root.gap;
+    property <length> inner-w: max(0px, root.width - 2 * root.pad);
+    property <int> cols: root.inner-w >= 320px && AgentsState.agents.length > 1
+        ? min(AgentsState.agents.length, max(2, Math.floor((root.inner-w + root.gap) / 172px)))
+        : 1;
+    property <length> card-w: root.cols > 1 ? (root.inner-w - (root.cols - 1) * root.gap) / root.cols : root.inner-w;
+    property <length> avail: max(0px, root.height - 2 * root.pad - root.head-h - 4px);
+    property <int> vis-rows: max(1, Math.floor((root.avail + root.gap) / root.row-step));
+    property <int> total-rows: AgentsState.agents.length > 0 ? Math.floor((AgentsState.agents.length + root.cols - 1) / root.cols) : 0;
+    property <length> view-h: min(root.avail, root.vis-rows * root.row-step - root.gap);
     clip: true;
     VerticalLayout {
-        padding: 12px;
+        padding: root.pad;
         spacing: 4px;
         alignment: start;
         HorizontalLayout {
-            height: 20px;
+            height: root.head-h;
             spacing: 6px;
             Text { text: @tr("Agents"); color: Theme.faint; font-size: 11px; font-weight: 700; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
         }
         if AgentsState.agents.length == 0 : Rectangle {
-            height: max(0px, root.height - 44px);
+            height: root.avail;
             Text {
                 width: parent.width; height: parent.height;
                 text: AgentsState.refreshing ? @tr("Loading agents...") : @tr("No agents detected");
@@ -1154,11 +1168,14 @@ export component AgentsWidget inherits Rectangle {
             }
         }
         if AgentsState.agents.length > 0 : Flickable {
-            height: max(0px, root.height - 44px);
+            height: root.view-h;
             content-width: self.width;
-            content-height: max(self.height, AgentsState.agents.length * 60px);
+            content-height: max(self.height, root.total-rows * root.row-step - root.gap);
             for ag[i] in AgentsState.agents : Rectangle {
-                y: i * 60px; width: parent.width; height: 56px;
+                x: Math.mod(i, root.cols) * (root.card-w + root.gap);
+                y: Math.floor(i / root.cols) * root.row-step;
+                width: root.card-w;
+                height: root.card-h;
                 border-radius: 6px;
                 background: Theme.tile;
                 property <float> h5: AgentsState.display-pct(ag.h5-pct, AgentsState.show-remaining);
@@ -1167,15 +1184,15 @@ export component AgentsWidget inherits Rectangle {
                     padding-left: 8px; padding-right: 8px; padding-top: 5px; padding-bottom: 5px;
                     spacing: 3px;
                     HorizontalLayout {
-                        spacing: 6px;
+                        spacing: 5px;
                         height: 15px;
                         AgentLogo { id: ag.id; name: ag.name; size: 12px; y: (parent.height - self.height) / 2; }
                         Text { text: ag.name; color: Theme.text; font-size: 11px; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
                     }
                     if ag.limit-mode == 0 : HorizontalLayout {
-                        spacing: 6px;
+                        spacing: 4px;
                         height: 13px;
-                        Text { text: ag.bar1-label != "" ? ag.bar1-label : "5h"; color: Theme.dim; font-size: 10px; width: 32px; vertical-alignment: center; overflow: elide; }
+                        Text { text: ag.bar1-label != "" ? ag.bar1-label : "5h"; color: Theme.dim; font-size: 10px; width: 24px; vertical-alignment: center; overflow: elide; }
                         StatBar {
                             horizontal-stretch: 1; height: 13px; thick: 4px;
                             fraction: h5 < 0 ? 0.0 : clamp(h5 / 100.0, 0.0, 1.0);
@@ -1183,13 +1200,13 @@ export component AgentsWidget inherits Rectangle {
                         }
                         Text {
                             text: h5 < 0 ? "--" : Math.round(h5) + "%";
-                            color: Theme.text; font-size: 10px; width: 34px; horizontal-alignment: right; vertical-alignment: center;
+                            color: Theme.text; font-size: 10px; width: 30px; horizontal-alignment: right; vertical-alignment: center;
                         }
                     }
                     if ag.limit-mode == 0 && (ag.wk-pct >= 0 || ag.bar2-label != "") : HorizontalLayout {
-                        spacing: 6px;
+                        spacing: 4px;
                         height: 13px;
-                        Text { text: ag.bar2-label != "" ? ag.bar2-label : "7d"; color: Theme.dim; font-size: 10px; width: 32px; vertical-alignment: center; overflow: elide; }
+                        Text { text: ag.bar2-label != "" ? ag.bar2-label : "7d"; color: Theme.dim; font-size: 10px; width: 24px; vertical-alignment: center; overflow: elide; }
                         StatBar {
                             horizontal-stretch: 1; height: 13px; thick: 4px;
                             fraction: wk < 0 ? 0.0 : clamp(wk / 100.0, 0.0, 1.0);
@@ -1197,17 +1214,17 @@ export component AgentsWidget inherits Rectangle {
                         }
                         Text {
                             text: wk < 0 ? "--" : Math.round(wk) + "%";
-                            color: Theme.text; font-size: 10px; width: 34px; horizontal-alignment: right; vertical-alignment: center;
+                            color: Theme.text; font-size: 10px; width: 30px; horizontal-alignment: right; vertical-alignment: center;
                         }
                     }
                     if ag.limit-mode == 1 : HorizontalLayout {
-                        spacing: 8px;
-                        height: 26px;
+                        spacing: 6px;
+                        height: 28px;
                         Text { text: "5h: " + ag.usage-5h; color: Theme.text; font-size: 10px; vertical-alignment: center; overflow: elide; }
                         Text { text: "7d: " + ag.usage-wk; color: Theme.dim; font-size: 10px; vertical-alignment: center; overflow: elide; }
                     }
                     if ag.limit-mode == 2 : Text {
-                        height: 26px;
+                        height: 28px;
                         text: @tr("Detected · no quota API");
                         color: Theme.dim; font-size: 10px; vertical-alignment: center; overflow: elide;
                     }

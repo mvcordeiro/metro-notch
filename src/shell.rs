@@ -1,7 +1,7 @@
 //! Island window state machine: hover/open/close, sizing, page navigation, visibility.
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Timer, TimerMode};
 use windows::Win32::Foundation::HWND;
@@ -31,6 +31,13 @@ const TOL_Y: f32 = 4.0; // ... and below it
 const LINE_WIN: (f32, f32) = (LINE_VIS.0 + 2.0 * TOL_X, LINE_VIS.1 + TOL_Y);
 const OPEN_TOL: f32 = 4.0; // hover tolerance around the open island, logical px
 const EXTRA_PAD: f32 = 8.0; // window padding callers add around a closed activity pill (width)
+/// Grace window after an open page/sub-panel resizes so shrinking under the cursor does not
+/// trigger a spurious close from WM_MOUSELEAVE or the 100 ms cursor poll.
+const RESIZE_GRACE: Duration = Duration::from_millis(1500);
+
+fn resize_grace_active(until: Option<Instant>, now: Instant) -> bool {
+    until.is_some_and(|deadline| now < deadline)
+}
 
 fn now_playing_window(geo: crate::appearance::Geo) -> (f32, f32) {
     let (width, height) = geo.now_playing_body();
@@ -60,6 +67,7 @@ struct Inner {
     shrink_t: Timer,
     poll_t: Timer,      // while open: re-checks the cursor, because the OS sends one single leave message
     sticky: bool,       // opened from the tray / hotkey with the cursor elsewhere: stay open until it has been hovered once
+    resize_grace_until: Option<Instant>,
     listeners: Vec<Rc<dyn Fn(&MainWindow)>>,
     act: Option<(f32, f32)>, // live-activity pill (HUD / charging) window size while closed
     np: Option<(f32, f32)>,  // now-playing mini activity window size while closed
@@ -90,6 +98,7 @@ impl Shell {
             shrink_t: Timer::default(),
             poll_t: Timer::default(),
             sticky: false,
+            resize_grace_until: None,
             listeners: Vec::new(),
             act: None,
             np: None,
@@ -431,6 +440,9 @@ impl Shell {
                 self.0.borrow().hover_t.stop();
                 return;
             }
+            if self.in_resize_grace() {
+                return;
+            }
             if self.ui().map(|u| u.global::<Nav>().get_page() == 8).unwrap_or(false) {
                 return; // keep the welcome tour open
             }
@@ -620,6 +632,7 @@ impl Shell {
         self.0.borrow_mut().open = false;
         self.0.borrow_mut().hover = false;
         self.0.borrow_mut().sticky = false;
+        self.0.borrow_mut().resize_grace_until = None;
         self.0.borrow().poll_t.stop();
         self.0.borrow().hover_t.stop();
         self.0.borrow().close_t.stop();
@@ -653,13 +666,29 @@ impl Shell {
         self.apply_targets(true);
     }
 
+    fn in_resize_grace(&self) -> bool {
+        resize_grace_active(self.0.borrow().resize_grace_until, Instant::now())
+    }
+
+    fn arm_resize_grace(&self) {
+        let mut i = self.0.borrow_mut();
+        i.resize_grace_until = Some(Instant::now() + RESIZE_GRACE);
+        i.close_t.stop();
+        if !i.sticky {
+            i.hover = true;
+        }
+    }
+
     /// Home changed height (third row appeared or went away while the island is open): resize smoothly.
-    /// Same as `relayout_page` but for whatever page is showing (Timer custom row).
+    /// Same as `relayout_page` but for whatever page is showing (Timer custom row, Controls sub-panels).
     pub fn relayout_current(&self, old_h: f32) {
         if !self.is_open() {
             return;
         }
-        let (w, _) = self.current_page_size();
+        let (w, new_h) = self.current_page_size();
+        if (new_h - old_h).abs() > 0.5 {
+            self.arm_resize_grace();
+        }
         self.layout_open(Some((w, old_h)));
         self.apply_targets(true);
     }
@@ -672,7 +701,10 @@ impl Shell {
         if ui.global::<Nav>().get_page() != 0 {
             return;
         }
-        let (w, _) = self.current_page_size();
+        let (w, new_h) = self.current_page_size();
+        if (new_h - old_h).abs() > 0.5 {
+            self.arm_resize_grace();
+        }
         self.layout_open(Some((w, old_h)));
         self.apply_targets(true);
     }
@@ -684,5 +716,21 @@ impl Shell {
         if !on && self.is_open() && !win::cursor_in_window(self.0.borrow().hwnd) {
             self.hover_changed(false);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resize_grace_window_protects_until_deadline() {
+        let now = Instant::now();
+        assert!(!resize_grace_active(None, now));
+        let deadline = now + RESIZE_GRACE;
+        assert!(resize_grace_active(Some(deadline), now));
+        assert!(resize_grace_active(Some(deadline), now + Duration::from_millis(800)));
+        assert!(!resize_grace_active(Some(deadline), deadline));
+        assert!(!resize_grace_active(Some(deadline), deadline + Duration::from_millis(1)));
     }
 }
