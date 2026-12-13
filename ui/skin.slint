@@ -21,8 +21,8 @@ export global Skin {
     // ---- outer shape: Ilha mode rounds all four corners with at least 28px (see main.slint), whatever the era's
     // radius. Anything sitting in a corner uses `inner-r(margin)` so it stays concentric instead of poking out.
     out property <bool> rounded-top: Appearance.mode == 2;
-    out property <length> outer-r: Appearance.mode == 2 ? max(Theme.corner, 28px) : Theme.corner;
-    public pure function inner-r(margin: length, own: length) -> length { max(own, self.outer-r - margin) }
+    out property <length> outer-r: self.rounded-top ? max(Theme.corner, 28px) : Theme.corner;
+    public pure function inner-r(margin: length, own: length) -> length { max(own, min(Appearance.inner-radius * 1px, self.outer-r - margin)) }
 
     // ---- island body and window frame
     out property <brush> island: self.aero
@@ -53,16 +53,22 @@ export global Skin {
     // The band ends 8px above the pages (which start at 44px), and the pages keep that same 8px from the window edge,
     // so content sits in an even margin: page-pad = frame (bevel 2px / Luna 3px / Aero 1px) + 8px.
     out property <length> title-h: 36px - self.title-inset;
-    out property <length> page-pad: self.classic ? 10px : (self.luna ? 11px : (self.aero || self.aero7 ? 9px : (self.glass ? 14px : 24px)));
+    out property <length> page-pad: max(
+        self.classic ? 10px : (self.luna ? 11px : (self.aero || self.aero7 ? 9px : (self.glass ? 14px : 24px))),
+        self.frame-w + (self.outer-r - Math.sqrt(2) * self.outer-r / 2));
+
+    // At 4px from the top, a rounded island still cuts into the sides of the caption.
+    out property <length> header-pad: max(self.page-pad - self.tab-pad,
+        self.frame-w + (self.rounded-top ? self.outer-r - Math.sqrt(8 * (self.outer-r / 1px) - 16) * 1px : 0px));
 
     // ---- tab strip typography and selection indicator
     // 0 full-width underline (flat, Metro pivot, 10, Glass), 1 short centred pill (Windows 11 top navigation)
     out property <int> tab-indicator: self.win11 ? 1 : 0;
     // Glass: macOS toolbar/segmented labels are 13pt (body), medium, semibold when selected
-    out property <length> tab-size: self.classic ? 14px : self.luna ? 15px : self.win11 || self.glass ? 15px : 17px;
+    out property <length> tab-size: self.classic ? 14px : self.luna ? 15px : self.win11 || self.glass ? 15px : 16px;
     out property <int> tab-weight: self.classic || self.luna ? 700 : self.glass ? 500 : self.win10 || self.aero7 || self.win11 ? 400 : 300;
-    out property <length> tab-spacing: self.win11 ? 2px : 17px;   // pill / capsule tabs carry their own padding
-    out property <length> tab-pad: self.win11 ? 9px : 0px;
+    out property <length> tab-spacing: self.win11 ? 2px : 14px;   // pill / capsule tabs carry their own padding
+    out property <length> tab-pad: self.win11 ? 8px : 0px;
 
     // ---- icons: the system icon font of the era and the stroke weight of drawn icons
     // Segoe MDL2 Assets is the Windows 10 icon set (also the nearest match for the older skins); Fluent Icons is Windows 11's.

@@ -28,6 +28,7 @@ pub enum WinEvent {
     Click,
     MiddleClick,
     Drop, // files dropped; take them with `take_dropped()`
+    CaptureLost,
 }
 
 pub const MENU_SETTINGS: u32 = 1;
@@ -123,6 +124,31 @@ pub fn set_focusable(hwnd: HWND, on: bool) {
 
 pub fn primary_screen_width_px() -> i32 {
     unsafe { GetSystemMetrics(SM_CXSCREEN) }
+}
+
+pub fn work_area_height_px() -> i32 {
+    unsafe {
+        let mut r = RECT::default();
+        if SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut r as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)).is_ok() {
+            (r.bottom - r.top).max(400)
+        } else {
+            GetSystemMetrics(SM_CYSCREEN).max(400)
+        }
+    }
+}
+
+pub fn set_capture(hwnd: HWND, on: bool) {
+    unsafe {
+        if on {
+            let _ = windows::Win32::UI::Input::KeyboardAndMouse::SetCapture(hwnd);
+        } else if windows::Win32::UI::Input::KeyboardAndMouse::GetCapture() == hwnd {
+            let _ = windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture();
+        }
+    }
+}
+
+pub fn left_button_down() -> bool {
+    unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 }
 }
 
 /// Place the window (physical px) on the primary monitor: align 0 left / 1 center / 2 right, plus offsets.
@@ -250,6 +276,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_HOTKEY => emit(WinEvent::Hotkey),
         WM_LBUTTONUP => emit(WinEvent::Click),
         WM_MBUTTONUP => emit(WinEvent::MiddleClick),
+        WM_CAPTURECHANGED => emit(WinEvent::CaptureLost),
         WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
             let delta = ((wp.0 >> 16) & 0xFFFF) as u16 as i16 as i32;
             let h = WHEEL.with(|w| w.borrow().clone());

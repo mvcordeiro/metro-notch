@@ -1,5 +1,6 @@
 import { Skin } from "skin.slint";
 import { Tokens } from "globals.slint";
+import { LikeButton } from "music_like.slint";
 import { Motion } from "widgets.slint";
 // Live activities for the closed island (volume/brightness HUD, charging, now playing),
 // the equalizer visualizer, and the "Extras" settings tab. Driven by src/hud.rs.
@@ -21,6 +22,8 @@ export global Activity {
     // Rust owns the window size for the closed state: told when the now-playing mini appears/disappears.
     callback np-changed(bool);
     in-out property <string> np-time;   // local clock shown in the middle of the now-playing notch
+    in-out property <length> np-w: 240px;
+    in-out property <length> np-h: 40px;
     // Real audio levels (0..1, one per equalizer bar) polled from the default output meter while the now-playing
     // notch is visible. `live` is false when no meter is available: the bars then use their own animation.
     in-out property <[float]> levels: [0, 0, 0, 0];
@@ -104,13 +107,13 @@ component ActIcon inherits Rectangle {
 // Placed once in MainWindow, above the island. Both pills grow out of the closed notch.
 export component ActivityOverlay inherits Rectangle {
     property <bool> hud-on: Activity.show && !Nav.open;
-    property <bool> np-on: Extras.now-playing && !Extras.hide-edge && MusicState.playing && !Nav.open && !Activity.show && Appearance.mode != 3;
-    // Closed now-playing notch: art square left, local time centre, equalizer right.
-    property <length> np-h: Appearance.mode == 2 ? 38px : 40px;
-    property <length> np-w: Appearance.shaped ? Appearance.closed-w * 1px + 120px : 240px;
+    out property <bool> np-on: Extras.now-playing && !Extras.hide-edge && MusicState.playing && !Nav.open && !Activity.show && Appearance.mode != 3;
+    // Closed now-playing notch: concentric album art on the left, local time/timer centered, equalizer on the right.
+    property <length> np-h: Activity.np-h;
     property <length> np-r: Appearance.mode == 2 ? root.np-h / 2 : 16px;  // outer corner radius (Ilha: fully rounded pill)
-    property <length> np-inset: 6px;    // art inset from the left and bottom edges
+    property <length> np-inset: 6px;    // symmetric art inset from left, top and bottom edges
     property <length> np-art: root.np-h - 2 * root.np-inset;
+    property <length> np-art-r: max(4px, root.np-r - root.np-inset); // exact concentric inner radius with outer left curve
     changed np-on => { Activity.np-changed(self.np-on); }
 
     FlarePair { bx: evp.x; bw: evp.width; alpha: evp.opacity; }
@@ -155,7 +158,7 @@ export component ActivityOverlay inherits Rectangle {
     // Now playing: small art on the left, equalizer on the right of the notch
     npp := Rectangle {
         x: (root.width - self.width) / 2; y: 0;
-        width: root.np-on ? root.np-w : Nav.target-w;
+        width: root.np-on ? Activity.np-w : Nav.target-w;
         height: root.np-on ? root.np-h : Nav.target-h;
         background: Theme.island-bg;
         border-bottom-left-radius: root.np-on ? root.np-r : 4px; border-bottom-right-radius: self.border-bottom-left-radius;
@@ -164,20 +167,40 @@ export component ActivityOverlay inherits Rectangle {
         clip: true;
         animate width, height { duration: Motion.slower; easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
         animate opacity { duration: root.np-on ? 150ms : 200ms; }
+        // Concentric album art: left/top/bottom inset == np-inset so inner_r = max(4px, outer_r - inset) shares the exact outer corner center.
         Rectangle {
-            // concentric: inner radius = outer radius - inset
-            x: root.np-inset; y: root.np-inset; width: root.np-art; height: root.np-art; border-radius: max(2px, root.np-r - root.np-inset); clip: true;
+            x: root.np-inset; y: root.np-inset;
+            width: root.np-art; height: root.np-art;
+            border-radius: root.np-art-r; clip: true;
             background: Theme.text.with-alpha(Tokens.a-fill);
             if MusicState.has-art : Image { source: MusicState.art; width: parent.width; height: parent.height; image-fit: cover; }
-            if !MusicState.has-art : Text { text: "♪"; color: Theme.faint; font-size: Tokens.fs-caption; horizontal-alignment: center; vertical-alignment: center; }
+            if !MusicState.has-art : Text { text: "\u{266A}"; color: Theme.faint; font-size: Tokens.fs-caption; horizontal-alignment: center; vertical-alignment: center; }
         }
-        Text {
-            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: self.preferred-width; height: 20px;
-            text: TimerState.active ? TimerState.time-text : Activity.np-time; color: TimerState.active ? Theme.accent : Theme.text; font-size: Tokens.fs-body; font-weight: 600; vertical-alignment: center;
+        if TimerState.active || Activity.np-time != "" : Text {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(self.preferred-width, max(0px, parent.width - 2 * (root.np-inset + root.np-art + 8px)));
+            text: TimerState.active ? TimerState.time-text : Activity.np-time;
+            color: TimerState.active ? Theme.accent : Theme.text;
+            font-size: Tokens.fs-body; font-weight: 600;
+            horizontal-alignment: center; vertical-alignment: center; overflow: elide;
         }
-        Visualizer {
-            x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2;
-            width: 20px; height: 16px; active: root.np-on; live: Activity.live; levels: Activity.levels;
+        HorizontalLayout {
+            x: 0px;
+            y: (parent.height - self.height) / 2;
+            width: parent.width;
+            height: 20px;
+            padding-right: Appearance.mode == 2 ? 14px : 12px;
+            spacing: 8px;
+            alignment: end;
+            Rectangle {
+                width: 20px; height: 20px;
+                Visualizer {
+                    x: 0px; y: 2px;
+                    width: 20px; height: 16px;
+                    active: root.np-on; live: Activity.live; levels: Activity.levels;
+                }
+            }
         }
     }
 }

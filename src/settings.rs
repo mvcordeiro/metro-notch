@@ -93,7 +93,7 @@ fn push_to_ui(ui: &MainWindow, c: &Config) {
     n.set_show_shelf(c.pages[4]);
     n.set_show_agenda(c.pages[5]);
     n.set_show_controls(c.pages[6]);
-    crate::appearance::push(ui, &c.appearance, c.corners);
+    crate::appearance::push(ui, &c.appearance);
     crate::hud::push(ui, &c.extras);
 }
 

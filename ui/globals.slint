@@ -87,7 +87,7 @@ export global Nav {
     in-out property <length> target-w: 128px;
     in-out property <length> target-h: 4px;
     // Size of the page content area (only changes on open/navigate, so content never squashes during close).
-    in-out property <length> page-w: 700px;
+    in-out property <length> page-w: 820px;
     in-out property <length> page-h: 376px;
     callback navigate(int);
     callback request-close();
@@ -168,7 +168,7 @@ export global ShelfState {
     callback toggle-pause();
 }
 
-export struct ForecastDay { label: string, glyph: string, hi: string, lo: string }
+export struct ForecastDay { label: string, glyph: string, code: int, hi: string, lo: string }
 
 export global WeatherState {
     in-out property <[ForecastDay]> forecast;
@@ -176,6 +176,8 @@ export global WeatherState {
     in-out property <string> temp-text: "--°";
     in-out property <string> label: "Weather";
     in-out property <string> glyph: "☁";
+    in-out property <int> code: 3;
+    in-out property <bool> is-day: true;
     in-out property <string> hi-lo: "";
     in-out property <string> updated-hint: "";
     in-out property <string> city;

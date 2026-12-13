@@ -255,7 +255,7 @@ export component StatBar inherits Rectangle {
     in property <length> tile-radius: 0px;
     property <float> f: clamp(root.fraction, 0.0, 1.0);
     height: 14px;
-    if Prefs.stat-style == 0 : Rectangle {
+    if Prefs.stat-style == 0 || (Prefs.stat-style == 1 && root.tile-w <= 0px) : Rectangle {
         x: 0px; y: (parent.height - root.thick) / 2; width: parent.width; height: root.thick; border-radius: root.thick / 2;
         background: Theme.text.with-alpha(Tokens.a-strong);
         Rectangle {
@@ -263,7 +263,7 @@ export component StatBar inherits Rectangle {
             animate width { duration: Motion.slower; easing: Tokens.ease; }
         }
     }
-    if Prefs.stat-style == 1 : Rectangle {
+    if Prefs.stat-style == 1 && root.tile-w > 0px : Rectangle {
         x: root.tile-x - root.x; y: root.tile-y - root.y + root.tile-h * (1 - root.f); width: root.tile-w; height: root.tile-h * root.f;
         background: root.tint.with-alpha(0.28); border-radius: root.tile-radius;
         animate y, height { duration: Motion.slower; easing: Tokens.ease; }
@@ -293,9 +293,9 @@ export component LabeledSlider inherits Rectangle {
     property <int> drag: root.value;
     callback committed(int);
     height: Tokens.hit-lg;
-    Text { x: 0; y: 0; height: 18px; text: root.label; font-size: Tokens.fs-caption; color: Theme.dim; vertical-alignment: center; }
-    Text {
-        x: parent.width - self.width; width: 90px; y: 0; height: 18px; text: root.shown + root.suffix;
+    Text { x: 0; y: 0; width: Math.max(0px, reading.x - 6px); height: 18px; text: root.label; font-size: Tokens.fs-caption; color: Theme.dim; vertical-alignment: center; overflow: elide; }
+    reading := Text {
+        x: parent.width - self.width; width: self.preferred-width; y: 0; height: 18px; text: root.shown + root.suffix;
         font-size: Tokens.fs-caption; font-weight: 600; color: Theme.text; horizontal-alignment: right; vertical-alignment: center;
     }
     sl := Slider {
@@ -352,14 +352,14 @@ export component StateTile inherits Rectangle {
     accessible-checked: root.on;
     accessible-action-default => { if root.state >= 0 { root.clicked(); } }
     HorizontalLayout {
-        padding-left: Tokens.s3; padding-right: Tokens.s3; spacing: 10px;
+        padding-left: 10px; padding-right: 10px; spacing: 8px;
         IconGlyph { text: root.glyph; font-size: Tokens.fs-title; width: 24px; color: root.on ? Theme.on-accent : Theme.text; }
         VerticalLayout {
             alignment: center; spacing: 2px;
             Text { text: root.label; font-size: Tokens.fs-caption; height: 16px; overflow: elide; color: root.on ? Theme.on-accent.with-alpha(0.8) : Theme.dim; }
             Text {
                 text: root.state < 0 ? @tr("N/A") : (root.on ? @tr("On") : @tr("Off"));
-                font-size: Tokens.fs-lead; height: 22px; font-weight: root.on ? 600 : 300; color: root.on ? Theme.on-accent : Theme.text;
+                font-size: Tokens.fs-body; height: 20px; font-weight: root.on ? 600 : 300; overflow: elide; color: root.on ? Theme.on-accent : Theme.text;
             }
         }
     }

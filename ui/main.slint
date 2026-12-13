@@ -7,15 +7,17 @@ import { RemindersPage } from "reminders.slint";
 import { ShelfPage } from "shelf.slint";
 import { SettingsPage } from "settings.slint";
 import { AgendaPage, AgendaState } from "agenda.slint";
-import { AgendaListW } from "home_widgets.slint";
 import { ControlsPage, ControlsState } from "controls.slint";
+import { AgentsPage, AgentsState, AgentLogo } from "agents.slint";
 import { OnboardingPage, OnboardState } from "onboarding.slint";
 import { Appearance } from "theme.slint";
 import { Prefs } from "prefs.slint";
 import { Motion, Skin, Bevel } from "widgets.slint";
+import { NavIcon } from "nav_icon.slint";
 import { FlarePair } from "flare.slint";
 
-export { AgendaState, ControlsState, OnboardState }
+export { AgendaState, ControlsState, OnboardState, AgentsState }
+export { Skin } from "skin.slint";
 export { Appearance } from "theme.slint";
 export { ZonesState, ZoneRow } from "timer.slint";
 export { Prefs, TimerPreset } from "prefs.slint";
@@ -29,10 +31,17 @@ export { Theme, Nav, TimerState, MusicState, RemindersState, ShelfState, Weather
 
 component Tab inherits Rectangle {
     in property <string> label;
+    in property <string> icon;
     in property <int> index;
     property <bool> active: Nav.page == root.index;
+    property <bool> show-label: Appearance.nav-title-mode == 0 || root.active || ta.has-hover;
     property <color> ink: Skin.title ? Skin.title-ink : Theme.text;
-    width: t.preferred-width + 2 * Skin.tab-pad; height: 30px;
+    property <color> fg: root.active ? root.ink : (ta.has-hover ? root.ink.with-alpha(Skin.title ? 0.9 : 0.7) : root.ink.with-alpha(Skin.title ? 0.72 : (Skin.tab-indicator > 0 || Skin.glass ? 0.62 : 0.5)));
+    min-width: root.show-label ? self.preferred-width : 28px;
+    preferred-width: max(28px, (Appearance.nav-title-mode == 1 ? (root.show-label ? 24px + t.preferred-width : 24px) : t.preferred-width + 2px) + 2 * Skin.tab-pad);
+    max-width: self.preferred-width;
+    animate preferred-width { duration: Motion.fast; easing: Tokens.ease; }
+    height: 30px;
     accessible-role: tab;
     accessible-label: root.label;
     accessible-checked: root.active;
@@ -41,11 +50,15 @@ component Tab inherits Rectangle {
         border-radius: 4px; background: ta.has-hover && !root.active ? #ffffff0f : transparent;
         animate background { duration: Motion.fast; }
     }
+    if Appearance.nav-title-mode == 1 : NavIcon { x: root.show-label ? Skin.tab-pad : (parent.width - 16px) / 2; y: (parent.height - 16px) / 2; symbol: root.index; solid: root.icon; ink: root.fg; }
     t := Text {
-        x: Skin.tab-pad;
+        visible: root.show-label;
+        x: Appearance.nav-title-mode == 1 ? Skin.tab-pad + 22px : Skin.tab-pad;
+        width: max(0px, parent.width - self.x - Skin.tab-pad);
+        vertical-alignment: center;
         text: root.label; font-size: Skin.tab-size; font-family: Theme.font-light;
         font-weight: Skin.glass && root.active ? 600 : Skin.tab-weight;
-        color: root.active ? root.ink : (ta.has-hover ? root.ink.with-alpha(Skin.title ? 0.9 : 0.7) : root.ink.with-alpha(Skin.title ? 0.72 : (Skin.tab-indicator > 0 || Skin.glass ? 0.62 : 0.5)));
+        color: root.fg;
         transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
         animate color { duration: Motion.fast; }
         animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
@@ -72,6 +85,7 @@ export component MainWindow inherits Window {
     title: "Metro Notch";
     default-font-family: Theme.font-family;
 
+    in property <string> version-label;
     property <duration> open-ms: Appearance.open-ms;
 
     // Island (black body). Open/close share one curve for width, height and corner radii so the shape morphs as a unit.
@@ -82,7 +96,7 @@ export component MainWindow inherits Window {
         x: (root.width - self.width) / 2; y: 0;
         width: Nav.target-w; height: Nav.target-h;
         background: Skin.island;
-        border-width: Skin.frame-w; border-color: Skin.frame;
+        border-width: Appearance.mode == 1 ? 0px : Skin.frame-w; border-color: Skin.frame;
         border-bottom-left-radius: self.r;
         border-bottom-right-radius: self.r;
         border-top-left-radius: Appearance.mode == 2 ? self.r : 0px;
@@ -116,9 +130,9 @@ export component MainWindow inherits Window {
             border-top-right-radius: self.border-top-left-radius;
             opacity: content.opacity; visible: Nav.page != 8 && content.visible;
         }
-        if Skin.bevel && isl.r == 0 : Bevel { width: parent.width; height: parent.height; }
+        if Appearance.mode != 1 && Skin.bevel && isl.r == 0 : Bevel { width: parent.width; height: parent.height; }
         // a rounded island (Ilha mode, or a corner radius) cannot use the straight 3D edge: draw it as a lit rim
-        if Skin.bevel && isl.r > 0 : Rectangle {
+        if Appearance.mode != 1 && Skin.bevel && isl.r > 0 : Rectangle {
             border-radius: isl.r; border-width: 1px;
             border-color: @linear-gradient(135deg, Skin.hi 0%, Skin.hi 45%, Skin.dark 55%, Skin.dark 100%);
             Rectangle {
@@ -140,20 +154,37 @@ export component MainWindow inherits Window {
             // On close the page stays put while it fades, then snaps up invisibly.
             animate y { duration: Theme.reduced-motion ? 0ms : (Nav.open ? 500ms : 1ms); delay: Nav.open ? 0ms : 150ms; easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
 
-            strip := HorizontalLayout {
-                // tabs line up with the page content (an era skin tightens the margin, see Skin.page-pad)
-                // every theme: the first tab's label starts on the page margin, like the sub-tabs and page content
-                x: Skin.page-pad - Skin.tab-pad;
-                y: Skin.title ? 4px : 6px; height: 30px; spacing: Skin.tab-spacing; alignment: start;
+            header := Rectangle {
+                x: Skin.header-pad;
+                width: max(0px, parent.width - 2 * self.x - (Nav.page == 0 ? 38px : 0px));
+                y: Skin.title ? 4px : 6px; height: 30px;
+                clip: true;
                 visible: Nav.page != 8;
-                if Nav.show-home : Tab { label: @tr("Home"); index: 0; }
-                if Nav.show-music : Tab { label: @tr("Music"); index: 1; }
-                if Nav.show-timer : Tab { label: @tr("Timer"); index: 2; }
-                if Nav.show-reminders : Tab { label: @tr("Reminders"); index: 3; }
-                if Nav.show-shelf : Tab { label: @tr("Clipboard"); index: 4; }
-                if Nav.show-agenda : Tab { label: @tr("Agenda"); index: 6; }
-                if Nav.show-controls : Tab { label: @tr("Controls"); index: 7; }
-                Tab { label: @tr("Settings"); index: 5; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: Skin.tab-spacing;
+                        alignment: start;
+                        horizontal-stretch: 1;
+                        if Nav.show-home : Tab { label: @tr("Home"); icon: "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"; index: 0; }
+                        if Nav.show-music : Tab { label: @tr("Music"); icon: "M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"; index: 1; }
+                        if Nav.show-timer : Tab { label: @tr("Timer"); icon: "M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42A8.962 8.962 0 0 0 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9a8.994 8.994 0 0 0 7.03-14.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"; index: 2; }
+                        if Nav.show-reminders : Tab { label: @tr("Reminders"); icon: "M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"; index: 3; }
+                        if Nav.show-shelf : Tab { label: @tr("Clipboard"); icon: "M19 2h-4.18C14.4.84 13.3 0 12 0c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1z"; index: 4; }
+                        if Nav.show-agenda : Tab { label: @tr("Agenda"); icon: "M19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11z"; index: 6; }
+                        if Nav.show-controls : Tab { label: @tr("Controls"); icon: "M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"; index: 7; }
+                        Tab { label: @tr("Agents"); icon: "M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2z"; index: 9; }
+                        Tab { label: @tr("Settings"); icon: "M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"; index: 5; }
+                    }
+                    Text {
+                        text: root.version-label;
+                        width: self.preferred-width + 8px;
+                        font-size: Tokens.fs-micro;
+                        color: (Skin.title ? Skin.title-ink : Theme.text).with-alpha(0.72);
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                }
             }
             pages := Rectangle {
                 y: Nav.page == 8 ? 0px : 44px; height: parent.height - self.y;
@@ -163,22 +194,36 @@ export component MainWindow inherits Window {
                 if Nav.page == 3 : RemindersPage { }
                 if Nav.page == 4 : ShelfPage { }
                 if Nav.page == 5 : SettingsPage { }
-                if Nav.page == 6 : AgendaPage { AgendaListW { width: parent.width; height: parent.height; tint: 0; } }
+                if Nav.page == 6 : AgendaPage { }
                 if Nav.page == 7 : ControlsPage { }
                 if Nav.page == 8 : OnboardingPage { }
+                if Nav.page == 9 : AgentsPage { }
             }
         }
 
-        // Keep useful information in the closed Notch / Island, even while a timer runs.
+        // Edge keeps its native idle line. Shaped idle bodies use their full inner width.
         closed-info := HorizontalLayout {
-            property <bool> compact: parent.width < 150px;
-            visible: !Nav.open && Appearance.shaped && !Activity.show && !(Extras.now-playing && MusicState.playing);
-            x: self.compact ? 6px : 12px; width: parent.width - 2 * self.x; height: parent.height; spacing: self.compact ? 4px : 8px; alignment: center;
-            accessible-role: text;
-            accessible-label: (TimerState.active ? TimerState.time-text : Activity.np-time) + ", " + WeatherState.temp-text;
-            Text { text: TimerState.active ? TimerState.time-text : Activity.np-time; color: TimerState.active ? Theme.accent : Theme.text; font-size: closed-info.compact ? Tokens.fs-caption : Tokens.fs-body; font-weight: 600; vertical-alignment: center; }
-            Text { text: WeatherState.glyph; color: Theme.text; font-size: closed-info.compact ? Tokens.fs-caption : Tokens.fs-body; vertical-alignment: center; }
-            Text { text: WeatherState.temp-text; color: Theme.text; font-size: closed-info.compact ? Tokens.fs-caption : Tokens.fs-body; vertical-alignment: center; }
+            property <bool> compact: self.width < 150px;
+            property <string> clock: TimerState.active ? TimerState.time-text : Activity.np-time;
+            property <bool> weather: WeatherState.glyph != "" || WeatherState.temp-text != "";
+            property <int> count: (self.clock != "" ? 1 : 0) + (self.weather ? 1 : 0);
+            property <length> inset: Skin.frame-w + (Appearance.mode == 2 ? 13px : 10px);
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            padding-left: self.inset; padding-right: self.inset;
+            padding-top: Skin.frame-w; padding-bottom: Skin.frame-w;
+            spacing: self.compact ? 4px : 8px;
+            alignment: self.count > 1 ? space-between : center;
+            visible: !Nav.open && Appearance.shaped && !Activity.show && !activities.np-on;
+            if closed-info.clock != "" : Text {
+                text: closed-info.clock; color: TimerState.active ? Theme.accent : Theme.text;
+                font-size: closed-info.compact ? Tokens.fs-caption : Tokens.fs-body;
+                font-weight: 600; vertical-alignment: center; overflow: elide;
+            }
+            if closed-info.weather : Text {
+                text: WeatherState.glyph + (WeatherState.glyph != "" && WeatherState.temp-text != "" ? " " : "") + WeatherState.temp-text;
+                color: Theme.text; font-size: closed-info.compact ? Tokens.fs-caption : Tokens.fs-body;
+                vertical-alignment: center; overflow: elide;
+            }
         }
 
         if ShelfState.copy-feedback != "" && Nav.open : Rectangle {
@@ -199,10 +244,10 @@ export component MainWindow inherits Window {
     }
 
     // Notch mode: concave quarter-circle flares blending the island into the screen edge
-    FlarePair { bx: isl.x; bw: isl.width; }
+    FlarePair { bx: isl.x; bw: isl.width; bh: isl.height; br: isl.r; }
 
     // Closed-state live activities (volume/brightness HUD, charging, now playing)
-    ActivityOverlay { x: 0; y: 0; width: root.width; height: root.height; }
+    activities := ActivityOverlay { x: 0; y: 0; width: root.width; height: root.height; }
 
     // Idle line (closed, no timer)
     Rectangle {
@@ -210,7 +255,7 @@ export component MainWindow inherits Window {
         width: 128px; height: 4px;
         border-bottom-left-radius: 2px; border-bottom-right-radius: 2px;
         background: Theme.text.with-alpha(0.6);
-        opacity: (!Nav.open && !Extras.hide-edge && Appearance.mode == 0 && !(Extras.now-playing && MusicState.playing && !Activity.show)) ? 1 : 0;
+        opacity: (!Nav.open && !Extras.hide-edge && Appearance.mode == 0 && !activities.np-on) ? 1 : 0;
         animate opacity { duration: 250ms; }
     }
 

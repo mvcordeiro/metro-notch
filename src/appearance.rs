@@ -25,12 +25,14 @@ pub struct Cfg {
     pub font: i32, // legacy index, used only when `font_name` is empty
     pub font_name: String,
     pub radius: i32, // px; -1 = not set yet (migrate from the old 3-step `corners`)
+    pub inner_radius: i32,
+    pub nav_title_mode: i32,
     pub anim_speed: i32, // percent
 }
 
 impl Default for Cfg {
     fn default() -> Self {
-        Cfg { theme: 0, accent_hex: String::new(), custom_bg: String::new(), custom_ink: String::new(), mode: 0, h_align: 1, h_offset: 0, top_margin: 0, width_scale: 100, closed_w: 200, anim: 0, font: 0, font_name: String::new(), radius: -1, anim_speed: 100 }
+        Cfg { theme: 0, accent_hex: String::new(), custom_bg: String::new(), custom_ink: String::new(), mode: 0, h_align: 1, h_offset: 0, top_margin: 0, width_scale: 100, closed_w: 200, anim: 0, font: 0, font_name: String::new(), radius: -1, inner_radius: 14, nav_title_mode: 0, anim_speed: 100 }
     }
 }
 
@@ -74,6 +76,12 @@ impl Geo {
             _ => None,
         }
     }
+
+    /// Now-playing body size, before the native window's transparent margins.
+    pub fn now_playing_body(&self) -> (f32, f32) {
+        let width = self.closed_body().map_or(240.0, |(w, _)| w + 120.0);
+        (width, if self.mode == 2 { 38.0 } else { 40.0 })
+    }
 }
 
 pub fn read(ui: &MainWindow) -> Cfg {
@@ -93,15 +101,17 @@ pub fn read(ui: &MainWindow) -> Cfg {
         font: 0,
         font_name: a.get_font_name().to_string(),
         radius: a.get_radius(),
+        inner_radius: a.get_inner_radius(),
+        nav_title_mode: a.get_nav_title_mode(),
         anim_speed: a.get_anim_speed(),
     }
 }
 
 pub fn resolved_radius(c: &Cfg, corners: i32) -> i32 {
-    if c.radius >= 0 { c.radius.clamp(0, 48) } else { [4, 24, 40][corners.clamp(0, 2) as usize] }
+    if c.radius >= 0 { c.radius.clamp(0, 48) } else { era_corner(c.theme).unwrap_or([4, 24, 40][corners.clamp(0, 2) as usize]) }
 }
 
-pub fn push(ui: &MainWindow, c: &Cfg, corners: i32) {
+pub fn push(ui: &MainWindow, c: &Cfg) {
     let a = ui.global::<Appearance>();
     a.set_theme(c.theme);
     a.set_accent_hex(c.accent_hex.clone().into());
@@ -115,7 +125,9 @@ pub fn push(ui: &MainWindow, c: &Cfg, corners: i32) {
     a.set_closed_w(c.closed_w);
     a.set_anim(c.anim);
     a.set_font_name(font_of(c).into());
-    a.set_radius(resolved_radius(c, corners));
+    a.set_radius(c.radius.clamp(-1, 48));
+    a.set_inner_radius(c.inner_radius.clamp(2, 28));
+    a.set_nav_title_mode(c.nav_title_mode.clamp(0, 1));
     a.set_anim_speed(c.anim_speed.clamp(50, 200));
 }
 
@@ -280,7 +292,7 @@ fn apply_palette(ui: &MainWindow, c: &Cfg, accent_idx: i32) {
     let lum = acc.0 as f32 * 0.299 + acc.1 as f32 * 0.587 + acc.2 as f32 * 0.114;
     t.set_on_accent(if lum > 150.0 { Color::from_rgb_u8(0x08, 0x12, 0x1c) } else { Color::from_rgb_u8(255, 255, 255) });
     t.set_skin(skin_of(c.theme));
-    t.set_corner(era_corner(c.theme).unwrap_or(c.radius).clamp(0, 48) as f32);
+    t.set_corner(resolved_radius(c, ui.global::<crate::Settings>().get_corners()) as f32);
     let f = font_of(c);
     match era_font(c.theme) {
         Some((body, light)) if f == "Segoe UI" => {
@@ -299,6 +311,7 @@ pub fn apply(ui: &MainWindow, shell: &Shell, c: &Cfg, accent_idx: i32) {
     apply_palette(ui, c, accent_idx);
     LAST.with(|l| *l.borrow_mut() = Some(Applied { ui: ui.as_weak(), cfg: c.clone(), accent_idx }));
     shell.set_geo(Geo::from_cfg(c));
+    crate::home_layout::relayout();
 }
 
 /// Wire UI callbacks owned by this module.

@@ -153,8 +153,34 @@ fn battery() -> Option<(i32, bool)> {
     Some((s.BatteryLifePercent as i32, s.ACLineStatus == 1 || s.BatteryFlag & 8 != 0))
 }
 
-fn launch(target: PCWSTR) {
-    unsafe { ShellExecuteW(None, w!("open"), target, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL); }
+fn launch(target: PCWSTR) -> bool {
+    let h = unsafe { ShellExecuteW(None, w!("open"), target, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+    (h.0 as isize) > 32
+}
+
+fn open_camera() {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    std::thread::spawn(|| {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        }
+        if launch(w!("microsoft.windows.camera:")) {
+            return;
+        }
+        if std::process::Command::new("cmd")
+            .args(["/C", "start", "", "microsoft.windows.camera:"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .is_ok()
+        {
+            return;
+        }
+        let _ = std::process::Command::new("explorer.exe")
+            .arg("shell:AppsFolder\\Microsoft.WindowsCamera_8wekyb3d8bbwe!App")
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn();
+    });
 }
 
 fn key(vks: &[VIRTUAL_KEY]) {
@@ -341,18 +367,25 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
           }
           if let Some(ui) = w.upgrade() { ui.global::<ControlsState>().set_awake(aw.get()); }
       }); }
+    {
+        let sh = shell.clone();
+        g.on_open_camera(move || {
+            sh.close();
+            open_camera();
+        });
+    }
     { let sh = shell.clone();
       g.on_tool(move |i| {
           // Capture tools need the island out of the way first.
           if matches!(i, 0 | 1 | 2) { sh.close(); }
           match i {
-              0 => launch(w!("ms-screenclip:")),
+              0 => { let _ = launch(w!("ms-screenclip:")); }
               1 => key(&[VK_LWIN, VK_SHIFT, VK_R]),
               2 => key(&[VK_SNAPSHOT]),
               3 => unsafe { let _ = windows::Win32::System::Shutdown::LockWorkStation(); },
-              4 => launch(w!("ms-settings:")),
-              5 => launch(w!("taskmgr.exe")),
-              6 => launch(w!("calc.exe")),
+              4 => { let _ = launch(w!("ms-settings:")); }
+              5 => { let _ = launch(w!("taskmgr.exe")); }
+              6 => { let _ = launch(w!("calc.exe")); }
               7 => unsafe { let _ = SHEmptyRecycleBinW(Some(sh.hwnd()), PCWSTR::null(), 0); },
               8 => unsafe { let _ = PostMessageW(Some(sh.hwnd()), WM_SYSCOMMAND, WPARAM(0xF170), LPARAM(2)); },
               _ => {}

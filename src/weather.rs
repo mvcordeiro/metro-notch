@@ -30,6 +30,7 @@ struct Cache {
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
 struct Day {
     date: String, // "2026-12-11"
     code: i32,
@@ -95,15 +96,15 @@ fn describe_en(code: i32, day: bool) -> (&'static str, &'static str) {
     match code {
         0 => ("Clear sky", if day { "☀" } else { "☾" }),
         1 => ("Mainly clear", if day { "☀" } else { "☾" }),
-        2 => ("Partly cloudy", if day { "⛅" } else { "☁" }),
+        2 => ("Partly cloudy", if day { "☀" } else { "☁" }),
         3 => ("Overcast", "☁"),
         45 | 48 => ("Fog", "≋"),
-        51..=57 => ("Drizzle", "🌦"),
-        61..=67 => ("Rain", "🌧"),
+        51..=57 => ("Drizzle", "☂"),
+        61..=67 => ("Rain", "☂"),
         71..=77 => ("Snow", "❄"),
-        80..=82 => ("Showers", "🌧"),
+        80..=82 => ("Showers", "☂"),
         85 | 86 => ("Snow showers", "❄"),
-        95..=99 => ("Thunderstorm", "⛈"),
+        95..=99 => ("Thunderstorm", "⚡"),
         _ => ("Weather", "☁"),
     }
 }
@@ -122,6 +123,8 @@ fn render(ui: &MainWindow, c: &Cache) {
         w.set_temp_text(format!("{}°", fmt_temp(c.temp_c, c.fahrenheit)).into());
         w.set_label(label.into());
         w.set_glyph(glyph.into());
+        w.set_code(c.code);
+        w.set_is_day(c.is_day);
         w.set_hi_lo(format!("{} {}°  {} {}°", crate::settings::t("H", "Máx"),  fmt_temp(c.hi_c, c.fahrenheit), crate::settings::t("L", "Mín"), fmt_temp(c.lo_c, c.fahrenheit)).into());
         w.set_updated_hint(format!("{} {}", crate::settings::t("updated", "atualizado"), c.updated).into());
         const EN: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -129,10 +132,11 @@ fn render(ui: &MainWindow, c: &Cache) {
         let fc: Vec<ForecastDay> = c
             .days
             .iter()
-            .take(3)
+            .take(5)
             .map(|d| ForecastDay {
                 label: weekday_of(&d.date).map(|i| if crate::settings::is_pt() { PT[i] } else { EN[i] }).unwrap_or("").into(),
                 glyph: describe(d.code, true).1.into(),
+                code: d.code,
                 hi: format!("{}°", fmt_temp(d.hi_c, c.fahrenheit)).into(),
                 lo: format!("{}°", fmt_temp(d.lo_c, c.fahrenheit)).into(),
             })
@@ -158,12 +162,12 @@ fn get_json(a: &ureq::Agent, url: &str) -> Option<serde_json::Value> {
 
 fn fetch_forecast(lat: f64, lon: f64) -> Option<(f64, f64, f64, i32, bool, Vec<Day>)> {
     let url = format!(
-        "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto&forecast_days=4"
+        "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=6"
     );
     let v = get_json(&agent(), &url)?;
     let cur = &v["current"];
     let d = &v["daily"];
-    let days: Vec<Day> = (1..4)
+    let days: Vec<Day> = (1..6)
         .filter_map(|i| {
             Some(Day { date: d["time"][i].as_str()?.to_string(), code: d["weather_code"][i].as_i64()? as i32, hi_c: d["temperature_2m_max"][i].as_f64()?, lo_c: d["temperature_2m_min"][i].as_f64()? })
         })

@@ -7,18 +7,19 @@ use slint::{ComponentHandle, Timer, TimerMode};
 use windows::Win32::Foundation::HWND;
 
 use crate::win::{self, WinEvent};
-use crate::{MainWindow, Nav};
+use crate::{Activity, MainWindow, Nav};
 
-pub const PAGES: [(f32, f32); 9] = [
-    (700.0, 376.0), // home
-    (700.0, 298.0), // music
-    (700.0, 316.0), // timer
-    (700.0, 280.0), // reminders
-    (700.0, 487.0), // shelf
-    (700.0, 668.0), // settings
-    (700.0, 420.0), // agenda
-    (700.0, 420.0), // controls
-    (700.0, 420.0), // onboarding
+pub const PAGES: [(f32, f32); 10] = [
+    (820.0, 376.0), // home
+    (820.0, 298.0), // music
+    (820.0, 316.0), // timer
+    (820.0, 280.0), // reminders
+    (820.0, 487.0), // shelf
+    (820.0, 668.0), // settings
+    (820.0, 420.0), // agenda
+    (820.0, 420.0), // controls
+    (820.0, 420.0), // onboarding
+    (820.0, 340.0), // agents
 ];
 const SLACK: f32 = 28.0; // room for spring overshoot, logical px
 const FLARE: f32 = 12.0;
@@ -30,6 +31,11 @@ const TOL_Y: f32 = 4.0; // ... and below it
 const LINE_WIN: (f32, f32) = (LINE_VIS.0 + 2.0 * TOL_X, LINE_VIS.1 + TOL_Y);
 const OPEN_TOL: f32 = 4.0; // hover tolerance around the open island, logical px
 const EXTRA_PAD: f32 = 8.0; // window padding callers add around a closed activity pill (width)
+
+fn now_playing_window(geo: crate::appearance::Geo) -> (f32, f32) {
+    let (width, height) = geo.now_playing_body();
+    (width + EXTRA_PAD, height + 2.0)
+}
 
 pub struct Cfg {
     pub open_on_hover: bool,
@@ -46,6 +52,7 @@ struct Inner {
     fullscreen: bool,
     text_focus: bool,
     pinned: bool,
+    dragging: bool,
     cfg: Cfg,
     geo: crate::appearance::Geo,
     hover_t: Timer,
@@ -75,6 +82,7 @@ impl Shell {
             fullscreen: false,
             text_focus: false,
             pinned: std::env::var_os("NOTCH_PIN").is_some(),
+            dragging: false,
             cfg: Cfg { open_on_hover: true, hover_delay_ms: 150, close_after_ms: Some(500) },
             geo: Default::default(),
             hover_t: Timer::default(),
@@ -113,7 +121,19 @@ impl Shell {
         if self.0.borrow().geo == g {
             return;
         }
-        self.0.borrow_mut().geo = g;
+        {
+            let mut inner = self.0.borrow_mut();
+            inner.geo = g;
+            if inner.np.is_some() {
+                inner.np = Some(now_playing_window(g));
+            }
+        }
+        if let Some(ui) = self.ui() {
+            let activity = ui.global::<Activity>();
+            let (width, height) = g.now_playing_body();
+            activity.set_np_w(width);
+            activity.set_np_h(height);
+        }
         if self.is_open() {
             self.layout_open(None);
             self.apply_targets(true);
@@ -189,6 +209,11 @@ impl Shell {
         }
     }
 
+    pub fn reserve_now_playing(&self) {
+        let geo = self.0.borrow().geo;
+        self.set_closed_extra(1, Some(now_playing_window(geo)));
+    }
+
     pub fn ui_handle(&self) -> Option<MainWindow> {
         self.ui()
     }
@@ -225,7 +250,7 @@ impl Shell {
         if cur == 8 {
             return false;
         }
-        let order: Vec<i32> = [(0, n.get_show_home()), (1, n.get_show_music()), (2, n.get_show_timer()), (3, n.get_show_reminders()), (4, n.get_show_shelf()), (6, n.get_show_agenda()), (7, n.get_show_controls()), (5, true)]
+        let order: Vec<i32> = [(0, n.get_show_home()), (1, n.get_show_music()), (2, n.get_show_timer()), (3, n.get_show_reminders()), (4, n.get_show_shelf()), (6, n.get_show_agenda()), (7, n.get_show_controls()), (9, true), (5, true)]
             .into_iter()
             .filter(|(_, v)| *v)
             .map(|(i, _)| i)
@@ -242,7 +267,7 @@ impl Shell {
 
     fn current_page_size(&self) -> (f32, f32) {
         let p = self.ui().map(|u| u.global::<Nav>().get_page() as usize).unwrap_or(0);
-        let (w, mut h) = PAGES[p.min(8)];
+        let (w, mut h) = PAGES.get(p).copied().unwrap_or(PAGES[0]);
         if p == 0 {
             h = crate::home_layout::page_h(); // Home grows to fit a third row
         } else if p == 5 {
@@ -251,6 +276,29 @@ impl Shell {
             h = crate::timer::page_h(); // Timer grows when the custom steppers show
         }
         (w * self.0.borrow().geo.scale, h)
+    }
+
+    pub fn set_dragging(&self, on: bool) {
+        let hwnd = {
+            let mut i = self.0.borrow_mut();
+            i.dragging = on;
+            i.hwnd
+        };
+        win::set_capture(hwnd, on);
+        if !on && self.is_open() && !self.open_hit() {
+            self.hover_changed(false);
+        }
+    }
+
+    pub fn max_page_h(&self) -> f32 {
+        let top = self.0.borrow().geo.top();
+        let sf = self.ui().map(|u| u.window().scale_factor()).unwrap_or(1.0);
+        let work_h = win::work_area_height_px() as f32 / sf;
+        (work_h - top - SLACK - 16.0).max(260.0)
+    }
+
+    pub fn open_page_w(&self) -> f32 {
+        PAGES[0].0 * self.0.borrow().geo.scale
     }
 
     fn on_event(&self, e: WinEvent) {
@@ -262,6 +310,14 @@ impl Shell {
             }
             WinEvent::MouseMove => self.on_mouse_move(),
             WinEvent::MouseLeave => self.hover_changed(false),
+            WinEvent::CaptureLost => {
+                if self.0.borrow().dragging && !win::left_button_down() {
+                    self.set_dragging(false);
+                    if let Some(ui) = self.ui() {
+                        ui.global::<crate::HomeLayout>().invoke_commit();
+                    }
+                }
+            }
             WinEvent::Hotkey | WinEvent::TrayLeft => self.toggle_sticky(),
             WinEvent::TrayRight => {
                 let (hwnd, paused) = {
@@ -358,6 +414,9 @@ impl Shell {
     fn hover_changed(&self, inside: bool) {
         // Ignore spurious leave events (focus changes) while the cursor is still over us or a text field is active.
         if !inside {
+            if self.0.borrow().dragging {
+                return;
+            }
             if !self.is_open() {
                 // Closed: just forget the pending hover; there is nothing to close.
                 self.0.borrow_mut().hover = false;
@@ -519,13 +578,18 @@ impl Shell {
     fn start_poll(&self) {
         let me = self.clone();
         self.0.borrow().poll_t.start(TimerMode::Repeated, Duration::from_millis(100), move || {
-            let (open, hover, paused) = {
+            let (open, hover, paused, dragging) = {
                 let i = me.0.borrow();
-                (i.open, i.hover, i.paused)
+                (i.open, i.hover, i.paused, i.dragging)
             };
             if !open {
                 me.0.borrow().poll_t.stop();
-            } else if hover && !paused && !me.open_hit() {
+            } else if dragging && !win::left_button_down() {
+                me.set_dragging(false);
+                if let Some(ui) = me.ui() {
+                    ui.global::<crate::HomeLayout>().invoke_commit();
+                }
+            } else if hover && !paused && !dragging && !me.open_hit() {
                 me.hover_changed(false);
             }
         });
@@ -574,6 +638,9 @@ impl Shell {
         }
         let prev = self.current_page_size();
         ui.global::<Nav>().set_page(page as i32);
+        if page == 9 {
+            crate::agents::refresh_if_stale(&ui);
+        }
         self.layout_open(Some(prev));
         self.apply_targets(true);
     }

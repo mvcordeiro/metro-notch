@@ -823,3 +823,75 @@ msgstr "Dia anterior"
 
 msgid "Next day"
 msgstr "Próximo dia"
+
+msgid "Agents"
+msgstr "Agentes"
+
+msgid "Agent status and usage limits"
+msgstr "Status e limites de uso dos agentes"
+
+msgid "Nav titles"
+msgstr "Títulos da navegação"
+
+msgid "Text"
+msgstr "Texto"
+
+msgid "Icons"
+msgstr "Ícones"
+
+msgid "v0.4 Variant"
+msgstr "Variante v0.4"
+
+msgid "Outer corner radius"
+msgstr "Raio externo"
+
+msgid "Inner corner radius"
+msgstr "Raio interno"
+
+msgid "Expand"
+msgstr "Expandir"
+
+msgid "Collapse"
+msgstr "Recolher"
+
+msgid "5h: {0}"
+msgstr "5h: {0}"
+
+msgid "Weekly: {0}"
+msgstr "Semanal: {0}"
+
+msgid "Waiting for reply"
+msgstr "Aguardando resposta"
+
+msgid "Idle"
+msgstr "Ocioso"
+
+msgid "Demo data · {0}"
+msgstr "Dados de demonstração · {0}"
+
+msgid "Camera"
+msgstr "Câmera"
+
+msgid "AI Agents · Sync: "
+msgstr "Agentes IA · Sync: "
+
+msgid "Restore defaults"
+msgstr "Restaurar padrão"
+
+msgid "Show: Used"
+msgstr "Exibir: Usado"
+
+msgid "Show: Remaining"
+msgstr "Exibir: Restante"
+
+msgid "No AI agents detected on this machine"
+msgstr "Nenhum agente de IA detectado neste PC"
+
+msgid "Detected · no quota API"
+msgstr "Detectado · sem API de cota"
+
+msgid "Loading agents..."
+msgstr "Carregando agentes..."
+
+msgid "No agents detected"
+msgstr "Nenhum agente detectado"

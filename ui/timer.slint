@@ -41,30 +41,34 @@ export component TimerPage inherits Rectangle {
 
     // Divider at 448px for a 700px page; extra width is split between the two columns.
     property <length> div-x: root.width * 0.5 + 98px;
+    // Aligns exactly with the left edge of the first tab ("Home" / "Início") in the top header.
+    property <length> left-x: Skin.header-pad + Skin.tab-pad;
 
-    // Left: timer
+    // Left: timer (left-aligned to the "Home" / "Início" tab edge)
     Enter {
-        index: 0; x: Skin.page-pad + (root.div-x - 448px) / 2; width: 400px; height: parent.height - 16px;
+        index: 0; x: root.left-x; width: max(320px, root.div-x - root.left-x - Skin.page-pad); height: parent.height - 16px;
         Segmented {
-            x: 0; y: 8px; width: min(330px, parent.width);
+            x: 0px; y: 8px; width: min(330px, parent.width);
             options: ["25 / 5", "30 / 5", @tr("Custom")];
             current: TimerState.preset;
             picked(i) => { TimerState.set-preset(i); }
         }
         Text {
-            x: -4px; y: 48px;
+            x: 0px; y: 48px; width: parent.width;
             text: TimerState.time-text;
             font-size: 88px; font-weight: Theme.display-weight; font-family: Theme.font-light;
             color: TimerState.active ? Theme.accent : Theme.text;
+            horizontal-alignment: left;
             accessible-role: text; accessible-label: @tr("Time remaining {0}", self.text);
         }
         Text {
-            x: 0; y: 160px;
+            x: 0px; y: 160px; width: parent.width;
             text: !TimerState.active ? @tr("Ready") : (TimerState.on-break ? @tr("Break") : (TimerState.running ? @tr("Focus") : @tr("Paused")));
             color: Theme.dim; font-size: Tokens.fs-body;
+            horizontal-alignment: left;
         }
         HorizontalLayout {
-            x: 0; y: 192px; height: 40px; spacing: Tokens.s2; alignment: start;
+            x: 0px; y: 192px; width: parent.width; height: 40px; spacing: Tokens.s2; alignment: start;
             Button {
                 height: 40px; width: 120px; primary: true; label: root.toggle-label;
                 clicked => { TimerState.toggle(); }
@@ -80,7 +84,7 @@ export component TimerPage inherits Rectangle {
             }
         }
         if TimerState.preset == 2 : HorizontalLayout {
-            x: 0; y: 244px; height: 30px; spacing: Tokens.s4; alignment: start;
+            x: 0px; y: 244px; width: parent.width; height: 30px; spacing: Tokens.s4; alignment: start;
             Stepper {
                 label: @tr("Focus"); value: @tr("{0} min", TimerState.focus-min);
                 minus => { TimerState.set-custom(max(5, TimerState.focus-min - 5), TimerState.break-min); }
@@ -94,7 +98,7 @@ export component TimerPage inherits Rectangle {
         }
         // Saved presets (right-click a chip to remove it)
         HorizontalLayout {
-            x: 0; y: 280px; height: 28px; spacing: Tokens.s2; alignment: start;
+            x: 0px; y: 280px; width: parent.width; height: 28px; spacing: Tokens.s2; alignment: start;
             for p[i] in Prefs.timer-presets : Chip {
                 label: p.focus + " / " + p.brk;
                 on: TimerState.preset == 2 && TimerState.focus-min == p.focus && TimerState.break-min == p.brk;

@@ -19,6 +19,7 @@ export global ControlsState {
     in-out property <string> battery-text: "";
     in-out property <bool> dark: true;
     in-out property <bool> awake: false;
+    callback open-camera();
     in-out property <float> cpu;
     in-out property <float> ram;
     in-out property <string> ram-text;
@@ -77,7 +78,7 @@ component SliderRow inherits Rectangle {
 export component ControlsPage inherits Rectangle {
     init => { ControlsState.refresh(); }
     VerticalLayout {
-        padding-left: Tokens.s4; padding-right: Tokens.s4; padding-top: 6px; padding-bottom: 14px; spacing: Tokens.s2;
+        padding-left: max(Tokens.s4, Skin.page-pad); padding-right: max(Tokens.s4, Skin.page-pad); padding-top: 6px; padding-bottom: 14px; spacing: Tokens.s2;
         // 1. Volume + brightness in one compact card, battery beside it
         HorizontalLayout {
             spacing: Tokens.s2;
@@ -157,6 +158,26 @@ export component ControlsPage inherits Rectangle {
             StateTile {
                 glyph: "\u{E701}"; label: @tr("Wi-Fi"); state: ControlsState.wifi;
                 clicked => { ControlsState.toggle-radio(false); }
+            }
+            Rectangle {
+                border-radius: Tokens.r-md;
+                background: cam-ta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.tile;
+                transform-scale: cam-ta.pressed ? Tokens.press-scale : 1.0;
+                animate background { duration: Motion.fast; }
+                animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
+                accessible-role: button;
+                accessible-label: @tr("Camera");
+                accessible-action-default => { ControlsState.open-camera(); }
+                HorizontalLayout {
+                    padding-left: 10px; padding-right: 10px; spacing: 8px;
+                    IconGlyph { text: "\u{E722}"; font-size: Tokens.fs-title; width: 24px; color: Theme.text; }
+                    VerticalLayout {
+                        alignment: center; spacing: 2px;
+                        Text { text: @tr("Camera"); font-size: Tokens.fs-caption; height: 16px; overflow: elide; color: Theme.dim; }
+                        Text { text: @tr("Open"); font-size: Tokens.fs-body; height: 20px; font-weight: 400; overflow: elide; color: Theme.text; }
+                    }
+                }
+                cam-ta := TouchArea { mouse-cursor: pointer; clicked => { ControlsState.open-camera(); } }
             }
         }
         // 4. Tools

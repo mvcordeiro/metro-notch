@@ -3,6 +3,7 @@
 slint::include_modules!();
 
 mod agenda;
+mod agents;
 mod appearance;
 mod controls;
 mod events;
@@ -44,6 +45,7 @@ fn main() {
         let _ = slint::BackendSelector::new().backend_name("winit".into()).renderer_name("software".into()).select();
     }
     let ui = MainWindow::new().expect("create window");
+    ui.set_version_label(concat!("v", env!("CARGO_PKG_VERSION")).into());
     ui.show().expect("show window");
     // The native window is created lazily by the event loop: finish setup once it exists.
     let weak = ui.as_weak();
@@ -70,6 +72,7 @@ fn main() {
                 onboarding::init(&ui, &shell);
                 hud::init(&ui, &shell);
                 files::init(&ui, &shell);
+                agents::init(&ui);
                 t2.stop();
                 // Dev/screenshot aid: NOTCH_PAGE=<n> opens the island on that page and keeps it open.
                 if let Some(n) = std::env::var("NOTCH_PAGE").ok().and_then(|v| v.parse::<usize>().ok()) {
