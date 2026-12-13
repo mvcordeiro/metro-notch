@@ -4,10 +4,16 @@ slint::include_modules!();
 
 mod agenda;
 mod agents;
+mod ambient;
+mod app_folders;
 mod appearance;
+mod calc;
+mod chameleon;
+mod color_snippets;
 mod controls;
 mod events;
 mod files;
+mod gh_pulse;
 mod home;
 mod home_layout;
 mod install;
@@ -63,6 +69,7 @@ fn main() {
                 home_layout::init(&ui, &shell);
                 music::init(&ui, &shell);
                 timer::init(&ui, &shell);
+                ambient::init(&ui);
                 zones::init(&ui);
                 reminders::init(&ui, &shell);
                 shelf::init(&ui, &shell);
@@ -73,6 +80,10 @@ fn main() {
                 hud::init(&ui, &shell);
                 files::init(&ui, &shell);
                 agents::init(&ui);
+                app_folders::init(&ui, &shell);
+                color_snippets::init(&ui, &shell);
+                calc::init(&ui, &shell);
+                gh_pulse::init(&ui, &shell);
                 t2.stop();
                 // Dev/screenshot aid: NOTCH_PAGE=<n> opens the island on that page and keeps it open.
                 if let Some(n) = std::env::var("NOTCH_PAGE").ok().and_then(|v| v.parse::<usize>().ok()) {
