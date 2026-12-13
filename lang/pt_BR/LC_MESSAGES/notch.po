@@ -895,3 +895,54 @@ msgstr "Carregando agentes..."
 
 msgid "No agents detected"
 msgstr "Nenhum agente detectado"
+
+msgid "Always on top"
+msgstr "Sempre no topo"
+
+msgid "Could not change window pin"
+msgstr "Não foi possível alterar a fixação da janela"
+
+msgid "Wi-Fi networks"
+msgstr "Redes Wi-Fi"
+
+msgid "Checking Wi-Fi…"
+msgstr "Verificando Wi-Fi…"
+
+msgid "Windows could not complete the Wi-Fi request"
+msgstr "O Windows não conseguiu concluir a solicitação de Wi-Fi"
+
+msgid "Request sent. Refresh to check the connection."
+msgstr "Solicitação enviada. Atualize para verificar a conexão."
+
+msgid "No Wi-Fi networks found"
+msgstr "Nenhuma rede Wi-Fi encontrada"
+
+msgid "Network password"
+msgstr "Senha da rede"
+
+msgid "Connected"
+msgstr "Conectado"
+
+msgid "Connect"
+msgstr "Conectar"
+
+msgid "Disconnect"
+msgstr "Desconectar"
+
+msgid "Bluetooth settings"
+msgstr "Configurações de Bluetooth"
+
+msgid "Airplane mode"
+msgstr "Modo avião"
+
+msgid "Energy saver"
+msgstr "Economia de energia"
+
+msgid "Night light"
+msgstr "Luz noturna"
+
+msgid "Live captions"
+msgstr "Legendas ao vivo"
+
+msgid "Do not disturb"
+msgstr "Não perturbe"

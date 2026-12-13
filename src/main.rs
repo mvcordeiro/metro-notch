@@ -6,6 +6,8 @@ mod agenda;
 mod agents;
 mod appearance;
 mod controls;
+mod win_controls;
+mod wifi;
 mod events;
 mod files;
 mod home;
@@ -100,5 +102,7 @@ fn main() {
             None => {}
         }
     });
-    slint::run_event_loop_until_quit().expect("event loop");
+    let result = slint::run_event_loop_until_quit();
+    win_controls::shutdown();
+    result.expect("event loop");
 }

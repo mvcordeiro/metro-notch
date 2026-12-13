@@ -17,7 +17,7 @@ pub const PAGES: [(f32, f32); 10] = [
     (820.0, 487.0), // shelf
     (820.0, 668.0), // settings
     (820.0, 420.0), // agenda
-    (820.0, 420.0), // controls
+    (820.0, 482.0), // controls
     (820.0, 420.0), // onboarding
     (820.0, 340.0), // agents
 ];

@@ -1,6 +1,6 @@
 //! Controls page: volume (IAudioEndpointVolume + change callback), laptop brightness (LCD IOCTL),
 //! battery, theme/keep-awake toggles and launcher tools. Event-driven; reads happen only when the page opens.
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use slint::{ComponentHandle, Weak};
@@ -325,6 +325,7 @@ fn sync_stats(ui: &MainWindow) {
 
 pub fn init(ui: &MainWindow, shell: &Shell) {
     init_actions(ui, shell);
+    init_wifi(ui, shell);
     shell.on_view_change(sync_stats);
     { let w = ui.as_weak();
       ui.global::<ControlsState>().on_toggle_radio(move |bt| {
@@ -337,7 +338,6 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
       }); }
     let g = ui.global::<ControlsState>();
     let audio: Rc<RefCell<Option<Audio>>> = Rc::new(RefCell::new(None));
-    let awake = Rc::new(Cell::new(false));
 
     { let (w, a) = (ui.as_weak(), audio.clone());
       g.on_refresh(move || if let Some(ui) = w.upgrade() { refresh(&ui, &a); }); }
@@ -359,13 +359,19 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
           if let Some(ui) = w.upgrade() { ui.global::<ControlsState>().set_dark(want); }
           set_dark(want);
       }); }
-    { let (w, aw) = (ui.as_weak(), awake.clone());
-      g.on_toggle_awake(move || {
-          aw.set(!aw.get());
-          unsafe {
-              SetThreadExecutionState(if aw.get() { ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED } else { ES_CONTINUOUS });
+    { let w = ui.as_weak();
+      g.on_toggle_awake(move || if let Some(ui) = w.upgrade() {
+          let g = ui.global::<ControlsState>();
+          let want = !g.get_awake();
+          if crate::win_controls::set_awake(want) { g.set_awake(want); }
+      }); }
+    { let w = ui.as_weak();
+      g.on_toggle_pin(move || if let Some(ui) = w.upgrade() {
+          let g = ui.global::<ControlsState>();
+          match crate::win_controls::toggle_pin() {
+              Ok(title) => { g.set_pinned_title(title.into()); g.set_pin_error(false); }
+              Err(()) => g.set_pin_error(true),
           }
-          if let Some(ui) = w.upgrade() { ui.global::<ControlsState>().set_awake(aw.get()); }
       }); }
     {
         let sh = shell.clone();
@@ -377,18 +383,85 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
     { let sh = shell.clone();
       g.on_tool(move |i| {
           // Capture tools need the island out of the way first.
-          if matches!(i, 0 | 1 | 2) { sh.close(); }
+          if matches!(i, 0 | 1) { sh.close(); }
           match i {
               0 => { let _ = launch(w!("ms-screenclip:")); }
               1 => key(&[VK_LWIN, VK_SHIFT, VK_R]),
-              2 => key(&[VK_SNAPSHOT]),
               3 => unsafe { let _ = windows::Win32::System::Shutdown::LockWorkStation(); },
               4 => { let _ = launch(w!("ms-settings:")); }
-              5 => { let _ = launch(w!("taskmgr.exe")); }
               6 => { let _ = launch(w!("calc.exe")); }
-              7 => unsafe { let _ = SHEmptyRecycleBinW(Some(sh.hwnd()), PCWSTR::null(), 0); },
               8 => unsafe { let _ = PostMessageW(Some(sh.hwnd()), WM_SYSCOMMAND, WPARAM(0xF170), LPARAM(2)); },
+              9 => { let _ = launch(w!("ms-settings:network-airplanemode")); }
+              10 => { let _ = launch(w!("ms-settings:batterysaver")); }
+              11 => { let _ = launch(w!("ms-settings:nightlight")); }
+              12 => { let _ = launch(w!("ms-settings:easeofaccess-closedcaptioning")); }
+              13 => { let _ = launch(w!("ms-settings:notifications")); }
+              14 => { let _ = launch(w!("ms-settings:bluetooth")); }
               _ => {}
           }
       }); }
+}
+
+fn init_wifi(ui: &MainWindow, shell: &Shell) {
+    use slint::{ModelRc, VecModel};
+    let rows = std::sync::Arc::new(std::sync::Mutex::new(Vec::<crate::wifi::Network>::new()));
+    let g = ui.global::<ControlsState>();
+    let (w, data) = (ui.as_weak(), rows.clone());
+    g.on_load_wifi(move || {
+        let Some(ui) = w.upgrade() else { return };
+        let g = ui.global::<ControlsState>();
+        if g.get_wifi_busy() { return; }
+        g.set_wifi_busy(true);
+        g.set_wifi_error(false);
+        let (w, data) = (w.clone(), data.clone());
+        std::thread::spawn(move || {
+            let result = crate::wifi::networks();
+            let _ = w.upgrade_in_event_loop(move |ui| {
+                let g = ui.global::<ControlsState>();
+                g.set_wifi_busy(false);
+                g.set_wifi_error(result.is_err());
+                let mut data = data.lock().unwrap();
+                *data = result.unwrap_or_default();
+                let model = data.iter().map(|network| crate::WifiRow {
+                    name: network.name().into(),
+                    connected: network.connected(),
+                    signal: network.signal(),
+                    needs_password: network.needs_password(),
+                    supported: network.supported(),
+                }).collect::<Vec<_>>();
+                g.set_networks(ModelRc::new(VecModel::from(model)));
+            });
+        });
+    });
+    let w = ui.as_weak();
+    g.on_change_wifi(move |index, password| {
+        let Some(ui) = w.upgrade() else { return };
+        let g = ui.global::<ControlsState>();
+        if g.get_wifi_busy() { return; }
+        let Some(network) = rows.lock().unwrap().get(index as usize).cloned() else { return };
+        g.set_wifi_busy(true);
+        g.set_wifi_error(false);
+        let w = w.clone();
+        let password = password.to_string();
+        std::thread::spawn(move || {
+            let result = network.change(&password);
+            let _ = w.upgrade_in_event_loop(move |ui| {
+                let g = ui.global::<ControlsState>();
+                g.set_wifi_busy(false);
+                g.set_wifi_error(result.is_err());
+                if result.is_ok() {
+                    g.set_wifi_requested(true);
+                    g.invoke_load_wifi();
+                }
+            });
+        });
+    });
+    shell.on_view_change(|ui| {
+        let nav = ui.global::<crate::Nav>();
+        if !nav.get_open() || nav.get_page() != 7 {
+            let g = ui.global::<ControlsState>();
+            g.set_wifi_panel(false);
+            g.set_wifi_requested(false);
+        }
+    });
 }

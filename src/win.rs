@@ -348,11 +348,18 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
 
 unsafe extern "system" fn fg_hook(_h: HWINEVENTHOOK, _ev: u32, hwnd: HWND, _o: i32, _c: i32, _t: u32, _ms: u32) {
     let ours = OUR_HWND.with(|o| *o.borrow());
+    if hwnd.0 as isize != ours {
+        crate::win_controls::remember_foreground(hwnd);
+    }
     emit(WinEvent::ForegroundChanged(hwnd.0 as isize == ours));
 }
 
 /// Subclass the window, register hotkey, tray icon and foreground hook. Events go to `handler`.
 pub fn install(hwnd: HWND, handler: Handler) {
+    let foreground = unsafe { GetForegroundWindow() };
+    if foreground != hwnd {
+        crate::win_controls::remember_foreground(foreground);
+    }
     HANDLER.with(|h| *h.borrow_mut() = Some(handler));
     OUR_HWND.with(|o| *o.borrow_mut() = hwnd.0 as isize);
     unsafe {

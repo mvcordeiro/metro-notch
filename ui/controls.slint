@@ -1,9 +1,11 @@
+import { Button, LineEdit, ScrollView } from "std-widgets.slint";
 import { Tokens } from "globals.slint";
-import { Motion } from "widgets.slint";
 import { Theme } from "globals.slint";
 import { Prefs } from "prefs.slint";
 import { MTile, ToolTile, StateTile, StatTile, Card } from "widgets2.slint";
 import { Slider, IconGlyph, Skin } from "widgets.slint";
+
+export struct WifiRow { name: string, connected: bool, signal: int, needs-password: bool, supported: bool }
 
 export struct CustomAction { label: string, cmd: string }
 
@@ -31,6 +33,13 @@ export global ControlsState {
     in-out property <string> net-up: "0 B/s";
     in-out property <int> bt: -1;    // -1 unavailable, 0 off, 1 on
     in-out property <int> wifi: -1;
+    in-out property <bool> wifi-panel;
+    in-out property <bool> wifi-busy;
+    in-out property <bool> wifi-error;
+    in-out property <bool> wifi-requested;
+    in-out property <[WifiRow]> networks;
+    callback load-wifi();
+    callback change-wifi(int, string);
     callback toggle-radio(bool);     // true = Bluetooth, false = Wi-Fi
     callback refresh();             // page became visible: re-read everything
     callback set-volume(float);
@@ -38,8 +47,9 @@ export global ControlsState {
     callback set-brightness(float);
     callback toggle-dark();
     callback toggle-awake();
-    // 0 region shot, 1 screen record, 2 print screen, 3 lock, 4 settings,
-    // 5 task manager, 6 calculator, 7 empty recycle bin, 8 sleep display
+    callback toggle-pin();
+    in-out property <string> pinned-title;
+    in-out property <bool> pin-error;
     callback tool(int);
     // User-defined quick actions (label + command or URL), stored in actions.json by the shell
     in-out property <[CustomAction]> custom;
@@ -75,9 +85,98 @@ component SliderRow inherits Rectangle {
     }
 }
 
+component WifiPanel inherits Rectangle {
+    property <int> selected: -1;
+    VerticalLayout {
+        padding: Tokens.s4;
+        spacing: Tokens.s2;
+        HorizontalLayout {
+            spacing: Tokens.s2;
+            Button {
+                text: @tr("Back");
+                clicked => { ControlsState.focus-input(false); ControlsState.wifi-panel = false; }
+            }
+            Text {
+                text: @tr("Wi-Fi networks");
+                color: Theme.text;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Button {
+                text: @tr("Refresh");
+                enabled: !ControlsState.wifi-busy;
+                clicked => { root.selected = -1; ControlsState.wifi-requested = false; ControlsState.load-wifi(); }
+            }
+        }
+        Text {
+            text: ControlsState.wifi-busy ? @tr("Checking Wi-Fi…") :
+                ControlsState.wifi-error ? @tr("Windows could not complete the Wi-Fi request") :
+                ControlsState.wifi-requested ? @tr("Request sent. Refresh to check the connection.") :
+                ControlsState.networks.length == 0 ? @tr("No Wi-Fi networks found") : "";
+            color: Theme.dim;
+            wrap: word-wrap;
+        }
+        ScrollView {
+            VerticalLayout {
+                spacing: Tokens.s2;
+                for network[i] in ControlsState.networks : VerticalLayout {
+                    spacing: 4px;
+                    HorizontalLayout {
+                        spacing: Tokens.s2;
+                        Text {
+                            text: network.name;
+                            color: Theme.text;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        Text {
+                            text: network.signal + "%" + (network.connected ? " · " + @tr("Connected") : "");
+                            color: Theme.dim;
+                            vertical-alignment: center;
+                        }
+                        Button {
+                            text: network.connected ? @tr("Disconnect") : @tr("Connect");
+                            enabled: network.supported && !ControlsState.wifi-busy;
+                            clicked => {
+                                if network.needs-password && !network.connected {
+                                    root.selected = i;
+                                    ControlsState.focus-input(true);
+                                } else {
+                                    root.selected = -1;
+                                    ControlsState.focus-input(false);
+                                    ControlsState.change-wifi(i, "");
+                                }
+                            }
+                        }
+                    }
+                    if root.selected == i : HorizontalLayout {
+                        spacing: Tokens.s2;
+                        password := LineEdit {
+                            placeholder-text: @tr("Network password");
+                            input-type: InputType.password;
+                            init => { self.focus(); }
+                        }
+                        Button {
+                            text: @tr("Connect");
+                            enabled: password.text != "" && !ControlsState.wifi-busy;
+                            clicked => {
+                                ControlsState.change-wifi(i, password.text);
+                                password.text = "";
+                                root.selected = -1;
+                                ControlsState.focus-input(false);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 export component ControlsPage inherits Rectangle {
     init => { ControlsState.refresh(); }
-    VerticalLayout {
+    if !ControlsState.wifi-panel : VerticalLayout {
         padding-left: max(Tokens.s4, Skin.page-pad); padding-right: max(Tokens.s4, Skin.page-pad); padding-top: 6px; padding-bottom: 14px; spacing: Tokens.s2;
         // 1. Volume + brightness in one compact card, battery beside it
         HorizontalLayout {
@@ -130,54 +229,57 @@ export component ControlsPage inherits Rectangle {
             }
         }
         // 2. Live stats (sampled only while this page is visible)
-        HorizontalLayout {
+        stats := HorizontalLayout {
             spacing: Tokens.s2; height: 92px;
-            StatTile { label: @tr("CPU"); value: Math.round(ControlsState.cpu * 100) + "%"; fraction: ControlsState.cpu; }
-            StatTile { label: @tr("RAM"); value: Math.round(ControlsState.ram * 100) + "%"; detail: ControlsState.ram-text; fraction: ControlsState.ram; }
-            if ControlsState.has-gpu : StatTile { label: @tr("GPU"); value: Math.round(ControlsState.gpu * 100) + "%"; fraction: ControlsState.gpu; }
-            StatTile { label: @tr("Disk C:"); value: Math.round(ControlsState.disk * 100) + "%"; detail: ControlsState.disk-text; fraction: ControlsState.disk; }
-            StatTile { label: @tr("Network"); value: "\u{2193} " + ControlsState.net-down; detail: "\u{2191} " + ControlsState.net-up; }
+            StatTile { width: max(0px, (stats.width - 4 * Tokens.s2) / 5); label: @tr("CPU"); value: Math.round(ControlsState.cpu * 100) + "%"; fraction: ControlsState.cpu; }
+            StatTile { width: max(0px, (stats.width - 4 * Tokens.s2) / 5); label: @tr("RAM"); value: Math.round(ControlsState.ram * 100) + "%"; detail: ControlsState.ram-text; fraction: ControlsState.ram; }
+            StatTile { width: max(0px, (stats.width - 4 * Tokens.s2) / 5); label: @tr("GPU"); value: ControlsState.has-gpu ? Math.round(ControlsState.gpu * 100) + "%" : @tr("N/A"); fraction: ControlsState.has-gpu ? ControlsState.gpu : -1; }
+            StatTile { width: max(0px, (stats.width - 4 * Tokens.s2) / 5); label: @tr("Disk C:"); value: Math.round(ControlsState.disk * 100) + "%"; detail: ControlsState.disk-text; fraction: ControlsState.disk; }
+            StatTile { width: max(0px, (stats.width - 4 * Tokens.s2) / 5); label: @tr("Network"); value: "\u{2193} " + ControlsState.net-down; detail: "\u{2191} " + ControlsState.net-up; }
         }
-        // 3. Toggles
         HorizontalLayout {
             spacing: Tokens.s2; height: 56px;
             StateTile {
-                glyph: ControlsState.dark ? "\u{E708}" : "\u{E706}";
-                label: @tr("Dark mode");
-                state: ControlsState.dark ? 1 : 0;
-                clicked => { ControlsState.toggle-dark(); }
+                glyph: "\u{E701}"; label: @tr("Wi-Fi"); state: ControlsState.wifi;
+                clicked => { ControlsState.toggle-radio(false); }
             }
-            StateTile {
-                glyph: "\u{E7E8}"; label: @tr("Keep awake"); state: ControlsState.awake ? 1 : 0; tint: Theme.green;
-                clicked => { ControlsState.toggle-awake(); }
+            ToolTile {
+                glyph: "\u{E76C}"; label: @tr("Wi-Fi networks");
+                clicked => {
+                    ControlsState.wifi-panel = true;
+                    ControlsState.wifi-requested = false;
+                    ControlsState.load-wifi();
+                }
             }
             StateTile {
                 glyph: "\u{E702}"; label: @tr("Bluetooth"); state: ControlsState.bt;
                 clicked => { ControlsState.toggle-radio(true); }
             }
+            ToolTile { glyph: "\u{E713}"; label: @tr("Bluetooth settings"); clicked => { ControlsState.tool(14); } }
+            ToolTile { glyph: "\u{E722}"; label: @tr("Camera"); clicked => { ControlsState.open-camera(); } }
+        }
+        HorizontalLayout {
+            spacing: Tokens.s2; height: 56px;
+            ToolTile { glyph: "\u{E709}"; label: @tr("Airplane mode"); clicked => { ControlsState.tool(9); } }
+            ToolTile { glyph: "\u{E83E}"; label: @tr("Energy saver"); clicked => { ControlsState.tool(10); } }
+            ToolTile { glyph: "\u{E708}"; label: @tr("Night light"); clicked => { ControlsState.tool(11); } }
+            ToolTile { glyph: "\u{E7F0}"; label: @tr("Live captions"); clicked => { ControlsState.tool(12); } }
+            ToolTile { glyph: "\u{E7ED}"; label: @tr("Do not disturb"); clicked => { ControlsState.tool(13); } }
+        }
+        HorizontalLayout {
+            spacing: Tokens.s2; height: 56px;
             StateTile {
-                glyph: "\u{E701}"; label: @tr("Wi-Fi"); state: ControlsState.wifi;
-                clicked => { ControlsState.toggle-radio(false); }
+                glyph: "\u{E7E8}"; label: @tr("Keep awake"); state: ControlsState.awake ? 1 : 0; tint: Theme.green;
+                clicked => { ControlsState.toggle-awake(); }
             }
-            Rectangle {
-                border-radius: Tokens.r-md;
-                background: cam-ta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.tile;
-                transform-scale: cam-ta.pressed ? Tokens.press-scale : 1.0;
-                animate background { duration: Motion.fast; }
-                animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
-                accessible-role: button;
-                accessible-label: @tr("Camera");
-                accessible-action-default => { ControlsState.open-camera(); }
-                HorizontalLayout {
-                    padding-left: 10px; padding-right: 10px; spacing: 8px;
-                    IconGlyph { text: "\u{E722}"; font-size: Tokens.fs-title; width: 24px; color: Theme.text; }
-                    VerticalLayout {
-                        alignment: center; spacing: 2px;
-                        Text { text: @tr("Camera"); font-size: Tokens.fs-caption; height: 16px; overflow: elide; color: Theme.dim; }
-                        Text { text: @tr("Open"); font-size: Tokens.fs-body; height: 20px; font-weight: 400; overflow: elide; color: Theme.text; }
-                    }
-                }
-                cam-ta := TouchArea { mouse-cursor: pointer; clicked => { ControlsState.open-camera(); } }
+            StateTile {
+                glyph: "\u{E718}"; label: @tr("Always on top"); state: ControlsState.pinned-title == "" ? 0 : 1;
+                clicked => { ControlsState.toggle-pin(); }
+            }
+            Text {
+                text: ControlsState.pin-error ? @tr("Could not change window pin") : ControlsState.pinned-title;
+                vertical-alignment: center; color: Theme.text; wrap: word-wrap;
+                horizontal-stretch: 2;
             }
         }
         // 4. Tools
@@ -185,11 +287,8 @@ export component ControlsPage inherits Rectangle {
             spacing: Tokens.s2; vertical-stretch: 1;
             ToolTile { glyph: "\u{E7C5}"; label: @tr("Screenshot"); bl: ControlsState.custom.length == 0 ? Skin.inner-r(14px, Tokens.r-md) : Tokens.r-md; clicked => { ControlsState.tool(0); } }
             ToolTile { glyph: "\u{E714}"; label: @tr("Screen record"); clicked => { ControlsState.tool(1); } }
-            ToolTile { glyph: "\u{E749}"; label: @tr("Print screen"); clicked => { ControlsState.tool(2); } }
             ToolTile { glyph: "\u{E72E}"; label: @tr("Lock PC"); clicked => { ControlsState.tool(3); } }
             ToolTile { glyph: "\u{E713}"; label: @tr("Settings"); clicked => { ControlsState.tool(4); } }
-            ToolTile { glyph: "\u{E9D9}"; label: @tr("Task Manager"); clicked => { ControlsState.tool(5); } }
-            ToolTile { glyph: "\u{E74D}"; label: @tr("Empty bin"); br: ControlsState.custom.length == 0 ? Skin.inner-r(14px, Tokens.r-md) : Tokens.r-md; clicked => { ControlsState.tool(7); } }
         }
         if ControlsState.custom.length > 0 : HorizontalLayout {
             spacing: Tokens.s2; height: 40px;
@@ -199,4 +298,5 @@ export component ControlsPage inherits Rectangle {
             }
         }
     }
+    if ControlsState.wifi-panel : WifiPanel {}
 }
