@@ -11,7 +11,7 @@ use crate::{win, Appearance, MainWindow, Theme};
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
 pub struct Cfg {
-    pub theme: i32, // 0 dark, 1 light, 2 follow windows, 3 midnight, 4 graphite, 5 sakura, 6 terminal, 7 custom, 8 Windows 95/98, 9 XP, 10 Vista, 11 Windows 7, 12 Windows 8, 13 Windows 10, 14 Windows 11, 15 Liquid Glass
+    pub theme: i32, // 0 dark, 1 light, 2 follow windows, 3 midnight, 4 graphite, 5 sakura, 6 terminal, 7 custom, 8 Windows 95/98, 9 XP, 10 Vista, 11 Windows 7, 12 Windows 8, 13 Windows 10, 14 Windows 11, 15 Liquid Glass / Spatial, 16 Nothing OS, 17 macOS Aqua, 18 Chameleon, 19 Y2K Chrome, 20 iOS 6 Skeuo, 21 Frutiger Metro, 22 Catppuccin Mocha, 23 Tokyo Night
     pub accent_hex: String,
     pub custom_bg: String,
     pub custom_ink: String,
@@ -168,13 +168,35 @@ fn palette(theme: i32, c: &Cfg) -> Palette {
         13 => Palette { bg: (0x1f, 0x1f, 0x1f), ink: (0xff, 0xff, 0xff), accent: Some((0x00, 0x78, 0xd7)), light: false },
         // Windows 11 dark: Mica #202020, the dark-mode accent (light blue, dark text on it)
         14 => Palette { bg: (0x20, 0x20, 0x20), ink: (0xff, 0xff, 0xff), accent: Some((0x60, 0xcd, 0xff)), light: false },
-        // Liquid Glass (macOS 26 dark): window background and the 2025 system blue
-        15 => Palette { bg: (0x1c, 0x1c, 0x1e), ink: (0xff, 0xff, 0xff), accent: Some((0x00, 0x91, 0xff)), light: false },
+        // Liquid Glass / Spatial (macOS 26 / VisionOS): translucent layered dark glass with specular refraction
+        15 => Palette { bg: (0x1a, 0x1c, 0x22), ink: (0xff, 0xff, 0xff), accent: Some((0x0a, 0x96, 0xff)), light: false },
+        // 16 Nothing OS: pure OLED black, stark white, iconic Nothing red #D71921
+        16 => Palette { bg: (0x00, 0x00, 0x00), ink: (0xff, 0xff, 0xff), accent: Some((0xd7, 0x19, 0x21)), light: false },
+        // 17 macOS Aqua: brushed aluminum silver-grey, deep charcoal ink, gel Aqua blue
+        17 => Palette { bg: (0xdc, 0xe1, 0xe8), ink: (0x12, 0x16, 0x1e), accent: Some((0x1b, 0x76, 0xf2)), light: true },
+        // 18 Chameleon: live OKLCH palette extracted from album art or Windows wallpaper
+        18 => {
+            let ch = crate::chameleon::current_palette();
+            Palette { bg: ch.bg, ink: ch.ink, accent: Some(ch.accent), light: ch.light }
+        }
+        // 19 Y2K Chrome: specular metallic silver, crisp dark ink, electric cyan
+        19 => Palette { bg: (0xc6, 0xd0, 0xdd), ink: (0x0c, 0x14, 0x1f), accent: Some((0x00, 0xc8, 0xff)), light: true },
+        // 20 iOS 6 Skeuomorphism: dark linen slate, bright white ink, glossy steel blue
+        20 => Palette { bg: (0x21, 0x24, 0x2a), ink: (0xf6, 0xf8, 0xfc), accent: Some((0x38, 0x89, 0xf2)), light: false },
+        // 21 Frutiger Metro: vibrant dark cobalt-teal base, saturated glossy cyan
+        21 => Palette { bg: (0x0c, 0x22, 0x33), ink: (0xff, 0xff, 0xff), accent: Some((0x00, 0xd8, 0xeb)), light: false },
+        // 22 Catppuccin Mocha: authentic Base #1E1E2E, Text #CDD6F4, Mauve #CBA6F7
+        22 => Palette { bg: (0x1e, 0x1e, 0x2e), ink: (0xcd, 0xd6, 0xf4), accent: Some((0xcb, 0xa6, 0xf7)), light: false },
+        // 23 Tokyo Night: authentic Night #1A1B26, Text #C0CAF5, Blue #7AA2F7
+        23 => Palette { bg: (0x1a, 0x1b, 0x26), ink: (0xc0, 0xca, 0xf5), accent: Some((0x7a, 0xa2, 0xf7)), light: false },
         _ => dark,
     }
 }
 
-/// Era skin drawn by ui/skin.slint: 0 flat, 1 Classic (95/98), 2 Luna (XP), 3 Aero (Vista).
+/// Era / aesthetic skin drawn by ui/skin.slint:
+/// 0 flat, 1 Classic (95/98), 2 Luna (XP), 3 Aero (Vista), 4 Aero 7 (Win 7), 5 Metro (Win 8),
+/// 6 Windows 10, 7 Windows 11, 8 Liquid Glass / Spatial, 9 Nothing OS, 10 macOS Aqua,
+/// 11 Chameleon, 12 Y2K Chrome, 13 iOS 6 Skeuo, 14 Frutiger Metro, 15 Catppuccin Mocha, 16 Tokyo Night.
 fn skin_of(theme: i32) -> i32 {
     match theme {
         8 => 1,
@@ -185,6 +207,14 @@ fn skin_of(theme: i32) -> i32 {
         13 => 6,
         14 => 7,
         15 => 8,
+        16 => 9,
+        17 => 10,
+        18 => 11,
+        19 => 12,
+        20 => 13,
+        21 => 14,
+        22 => 15,
+        23 => 16,
         _ => 0,
     }
 }
@@ -200,6 +230,20 @@ fn era_font(theme: i32) -> Option<(String, String)> {
         14 => (&["Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI"], &["Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI Light"]),
         // Apple's SF Pro when installed, else Inter (the closest grotesque), else Segoe UI Variable
         15 => (&["SF Pro Text", "SF Pro", "Inter", "Segoe UI Variable Text", "Segoe UI"], &["SF Pro Display", "SF Pro", "Inter", "Segoe UI Variable Display", "Segoe UI"]),
+        // Nothing OS: clean geometric sans for body + crisp monospace / dot-matrix feel for display numbers
+        16 => (&["Inter", "Segoe UI Variable Text", "Segoe UI"], &["Cascadia Mono", "Consolas", "Courier New"]),
+        // macOS Aqua: Lucida Grande / Segoe UI clean humanist sans
+        17 => (&["Lucida Grande", "Lucida Sans Unicode", "Segoe UI"], &["Lucida Grande", "Segoe UI Semilight", "Segoe UI"]),
+        // Chameleon: modern variable sans
+        18 => (&["Segoe UI Variable Text", "Inter", "Segoe UI"], &["Segoe UI Variable Display", "Inter", "Segoe UI Light"]),
+        // Y2K Chrome: sharp tech sans
+        19 => (&["Verdana", "Tahoma", "Segoe UI"], &["Eurostile", "Trebuchet MS", "Segoe UI"]),
+        // iOS 6: Helvetica Neue / Arial clean skeuo sans
+        20 => (&["Helvetica Neue", "Arial", "Segoe UI"], &["Helvetica Neue", "Arial", "Segoe UI"]),
+        // Frutiger Metro: crisp clean humanist sans
+        21 => (&["Segoe UI", "Calibri", "Arial"], &["Segoe UI Light", "Segoe UI"]),
+        // Catppuccin Mocha & Tokyo Night: crisp developer typography
+        22 | 23 => (&["Inter", "Segoe UI Variable Text", "Segoe UI"], &["JetBrains Mono", "Cascadia Code", "Consolas"]),
         _ => return None,
     };
     let pick = |c: &[&str]| -> String {
@@ -222,7 +266,15 @@ fn era_corner(theme: i32) -> Option<i32> {
         9 => Some(8),
         10 | 11 | 14 => Some(8),
         12 | 13 => Some(0),
-        15 => Some(28),   // concentric: 28 window, 14 page margin, 14 tiles
+        15 => Some(28),   // Liquid Glass / Spatial: concentric 28 window, 14 tiles
+        16 => Some(18),   // Nothing OS: clean minimal geometry
+        17 => Some(12),   // macOS Aqua: rounded window frame
+        18 => Some(22),   // Chameleon: modern adaptive curve
+        19 => Some(6),    // Y2K Chrome: chamfered tech corner
+        20 => Some(10),   // iOS 6 Skeuomorphism: classic Apple corner
+        21 => Some(12),   // Frutiger Metro: clean vector curve
+        22 => Some(16),   // Catppuccin Mocha: soft cozy radius
+        23 => Some(12),   // Tokyo Night: crisp developer card radius
         _ => None,
     }
 }
@@ -278,16 +330,31 @@ fn apply_palette(ui: &MainWindow, c: &Cfg, accent_idx: i32) {
     t.set_green(adj((0x7e, 0xe0, 0xa6), 0.55));
     t.set_amber(adj((0xff, 0xb4, 0x54), 0.55));
     t.set_pink(adj((0xff, 0x7a, 0xa8), 0.5));
-    // system status colours of the era
+    // system status colours of the era / palette
     let status: Option<[Rgb; 3]> = match c.theme {
         14 => Some([(0x6c, 0xcb, 0x5f), (0xfc, 0xe1, 0x00), (0xff, 0x99, 0xa4)]),   // Windows 11 dark: success, caution, critical
-        15 => Some([(0x30, 0xd1, 0x58), (0xff, 0x92, 0x30), (0xff, 0x42, 0x45)]),   // Apple 2025 dark: green, orange, red
+        15 => Some([(0x30, 0xd1, 0x58), (0xff, 0x92, 0x30), (0xff, 0x42, 0x45)]),   // Liquid Glass / Spatial
+        16 => Some([(0x4d, 0xe8, 0x8a), (0xff, 0xc2, 0x47), (0xd7, 0x19, 0x21)]),   // Nothing OS
+        17 => Some([(0x2c, 0xb8, 0x4e), (0xe6, 0x9c, 0x14), (0xe0, 0x3b, 0x42)]),   // macOS Aqua
+        18 => {
+            let ch = crate::chameleon::current_palette();
+            Some([ch.green, ch.amber, ch.pink])
+        }
+        19 => Some([(0x00, 0xb8, 0x84), (0xff, 0x9d, 0x00), (0xff, 0x2d, 0x78)]),   // Y2K Chrome
+        20 => Some([(0x55, 0xc9, 0x62), (0xf5, 0xb8, 0x41), (0xe8, 0x4d, 0x55)]),   // iOS 6
+        21 => Some([(0x65, 0xe6, 0x37), (0xff, 0xbc, 0x2b), (0xff, 0x3d, 0x8b)]),   // Frutiger Metro
+        22 => Some([(0xa6, 0xe3, 0xa1), (0xf9, 0xe2, 0xaf), (0xf3, 0x8b, 0xa8)]),   // Catppuccin Mocha
+        23 => Some([(0x9e, 0xce, 0x6a), (0xe0, 0xaf, 0x68), (0xf7, 0x76, 0x8e)]),   // Tokyo Night
         _ => None,
     };
     if let Some([g, a, k]) = status {
         t.set_green(adj(g, 0.55));
         t.set_amber(adj(a, 0.55));
         t.set_pink(adj(k, 0.5));
+    }
+    if c.theme == 18 && c.accent_hex.trim().is_empty() && accent_idx == 0 {
+        let ch = crate::chameleon::current_palette();
+        t.set_accent_text(Color::from_rgb_u8(ch.accent_text.0, ch.accent_text.1, ch.accent_text.2));
     }
     let lum = acc.0 as f32 * 0.299 + acc.1 as f32 * 0.587 + acc.2 as f32 * 0.114;
     t.set_on_accent(if lum > 150.0 { Color::from_rgb_u8(0x08, 0x12, 0x1c) } else { Color::from_rgb_u8(255, 255, 255) });
@@ -308,10 +375,26 @@ fn apply_palette(ui: &MainWindow, c: &Cfg, accent_idx: i32) {
 
 /// Apply theme/fonts to the UI and geometry to the shell. Called from settings::apply on every change.
 pub fn apply(ui: &MainWindow, shell: &Shell, c: &Cfg, accent_idx: i32) {
+    if c.theme == 18 {
+        crate::chameleon::refresh_wallpaper();
+    }
     apply_palette(ui, c, accent_idx);
     LAST.with(|l| *l.borrow_mut() = Some(Applied { ui: ui.as_weak(), cfg: c.clone(), accent_idx }));
     shell.set_geo(Geo::from_cfg(c));
     crate::home_layout::relayout();
+}
+
+/// Re-apply the live Chameleon palette when album art or wallpaper changes.
+pub fn refresh_chameleon() {
+    LAST.with(|l| {
+        if let Some(a) = l.borrow().as_ref() {
+            if a.cfg.theme == 18 {
+                if let Some(ui) = a.ui.upgrade() {
+                    apply_palette(&ui, &a.cfg, a.accent_idx);
+                }
+            }
+        }
+    });
 }
 
 /// Wire UI callbacks owned by this module.
@@ -333,7 +416,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
     ui.global::<Appearance>().on_filter_fonts(move |q| set(q.as_str()));
 }
 
-/// Windows light/dark preference changed (WM_SETTINGCHANGE "ImmersiveColorSet").
+/// Windows light/dark preference or wallpaper changed (WM_SETTINGCHANGE).
 pub fn system_theme_changed() {
     LAST.with(|l| {
         if let Some(a) = l.borrow().as_ref() {
@@ -341,6 +424,8 @@ pub fn system_theme_changed() {
                 if let Some(ui) = a.ui.upgrade() {
                     apply_palette(&ui, &a.cfg, a.accent_idx);
                 }
+            } else if a.cfg.theme == 18 {
+                crate::chameleon::refresh_wallpaper();
             }
         }
     });

@@ -161,13 +161,14 @@ pub fn page_h() -> f32 {
 
 fn fit_height(ui: &MainWindow, shell: &Shell) {
     let custom = ui.global::<crate::Appearance>().get_theme() == 7;
-    let h = match ui.global::<Settings>().get_sub_tab() {
-        1 => if custom { 802.0 } else { 742.0 }, // five rows of theme cards
+    let raw_h: f32 = match ui.global::<Settings>().get_sub_tab() {
+        1 => if custom { 836.0 } else { 786.0 }, // compact grid of all themes + accent + stat bars
         0 => 432.0, // General: room under the Behavior column (it has the Hide the edge row)
         2 => 400.0,
         3 => 566.0,
         _ => 400.0,
     };
+    let h = raw_h.min(shell.max_page_h());
     let old = page_h();
     if (h - old).abs() > 0.5 {
         PAGE_H.store(h.to_bits(), std::sync::atomic::Ordering::Relaxed);

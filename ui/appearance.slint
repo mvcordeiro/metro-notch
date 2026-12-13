@@ -73,9 +73,9 @@ component StatStyleCard inherits Rectangle {
 export component AppearanceTab inherits Flickable {
     property <bool> fonts-open: false;
     property <[color]> accents: [#4cc2ff, #7ee0a6, #ffb454, #ff7aa8, #a99bff];
-    // Theme column: up to five rows of theme cards, then the accent swatches and the hex field
-    property <int> theme-count: 9;   // cards in the list below; rows grow two at a time
-    property <length> accent-y: 40px + ceil(root.theme-count / 2) * 50px + 6px;
+    // Theme column: compact two-per-row theme cards, then accent swatches and hex field
+    property <int> theme-count: 17;   // cards in the list below; rows grow two at a time
+    property <length> accent-y: 40px + ceil(root.theme-count / 2) * 38px + 6px;
     property <length> col-h: max(root.accent-y + 92px + 40px, 40px + style-fields.preferred-height);
     content-width: self.width;
     content-height: max(self.height, stat-styles.y + stat-styles.height + 12px);
@@ -96,7 +96,7 @@ export component AppearanceTab inherits Flickable {
         Rectangle {
             SectionTitle { x: 0; y: 0; text: @tr("Theme"); }
             TextLink { x: parent.width - self.width; y: 3px; label: @tr("Reset"); clicked => { root.reset-theme(); } }
-            // Themes in launch order, two per row
+            // Themes, two per row
             for t[i] in [
                 { n: 0, l: "Notch", yr: "Original", bg: #000000, ink: #ffffff, ac: #4cc2ff },
                 { n: 8, l: "95 / 98", yr: "1995", bg: #c0c0c0, ink: #000000, ac: #000080 },
@@ -106,9 +106,17 @@ export component AppearanceTab inherits Flickable {
                 { n: 12, l: "8 Metro", yr: "2012", bg: #1d0f3c, ink: #ffffff, ac: #00aba9 },
                 { n: 13, l: "10", yr: "2015", bg: #1f1f1f, ink: #ffffff, ac: #0078d7 },
                 { n: 14, l: "11", yr: "2021", bg: #202020, ink: #ffffff, ac: #60cdff },
-                { n: 15, l: "Glass", yr: "2025", bg: #1c1c1e, ink: #ffffff, ac: #0091ff }
+                { n: 15, l: "Liquid Glass", yr: "Spatial", bg: #1a1c22, ink: #ffffff, ac: #0a96ff },
+                { n: 16, l: "Nothing OS", yr: "OLED", bg: #000000, ink: #ffffff, ac: #d71921 },
+                { n: 17, l: "macOS Aqua", yr: "2001", bg: #dce1e8, ink: #12161e, ac: #1b76f2 },
+                { n: 18, l: "Chameleon", yr: "OKLCH", bg: #182230, ink: #f2f6ff, ac: #5ec8ff },
+                { n: 19, l: "Y2K Chrome", yr: "2000", bg: #c6d0dd, ink: #0c141f, ac: #00c8ff },
+                { n: 20, l: "iOS 6", yr: "Skeuo", bg: #21242a, ink: #f6f8fc, ac: #3889f2 },
+                { n: 21, l: "Frutiger", yr: "Metro", bg: #0c2233, ink: #ffffff, ac: #00d8eb },
+                { n: 22, l: "Catppuccin", yr: "Mocha", bg: #1e1e2e, ink: #cdd6f4, ac: #cba6f7 },
+                { n: 23, l: "Tokyo Night", yr: "Dev", bg: #1a1b26, ink: #c0caf5, ac: #7aa2f7 }
             ] : ThemeCard {
-                x: mod(i, 2) * (parent.width / 2 + 3px); y: 40px + floor(i / 2) * 50px; width: parent.width / 2 - 3px; height: 44px;
+                x: mod(i, 2) * (parent.width / 2 + 3px); y: 40px + floor(i / 2) * 38px; width: parent.width / 2 - 3px; height: 34px;
                 label: t.l + " · " + t.yr; bg: t.bg; ink: t.ink; acc: t.ac; on: Appearance.theme == t.n;
                 clicked => { if (Appearance.theme != t.n) { Appearance.radius = -1; } Appearance.theme = t.n; Settings.changed(); }
             }

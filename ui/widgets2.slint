@@ -169,9 +169,9 @@ export component ThemeCard inherits Rectangle {
     accessible-checkable: true;
     accessible-checked: root.on;
     accessible-action-default => { root.clicked(); }
-    Rectangle { x: 8px; y: 8px; width: 14px; height: 4px; background: root.acc; }
-    Rectangle { x: 26px; y: 8px; width: 14px; height: 4px; background: root.ink.with-alpha(0.5); }
-    Text { x: 8px; y: parent.height - self.height - 5px; width: parent.width - 16px; text: root.label; font-size: Tokens.fs-micro; color: root.ink; overflow: elide; }
+    Rectangle { x: 8px; y: 6px; width: 14px; height: 3px; border-radius: 1.5px; background: root.acc; }
+    Rectangle { x: 26px; y: 6px; width: 14px; height: 3px; border-radius: 1.5px; background: root.ink.with-alpha(0.5); }
+    Text { x: 8px; y: parent.height - self.height - 4px; width: parent.width - 16px; text: root.label; font-size: Tokens.fs-micro; color: root.ink; overflow: elide; }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
