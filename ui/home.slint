@@ -5,6 +5,7 @@ import { AgendaState } from "agenda.slint";
 import { Motion, IconButton, IconGlyph, Button, Skin, Bevel, Gloss } from "widgets.slint";
 import { HomeLayout, HomeMeta, Tint } from "home_edit.slint";
 import { ClockW, WeatherW, NextW, MusicW, AgendaW, TimerW, RemindersW, ClipW, BatteryW, VolumeW, BrightnessW, StatsW, CalendarW, ZoneW, QuickW, MailW, NoteW, AgendaListW, AgentsWidget } from "home_widgets.slint";
+import { FoldersW, FolderPopover, ColorSnippetsW, CalcW, GhPulseW } from "productivity_widgets.slint";
 
 // L-shaped corner mark that doubles as the resize handle (only the corners are drawn, not a full outline).
 component Corner inherits Rectangle {
@@ -364,6 +365,10 @@ export component HomePage inherits Rectangle {
                 if it.kind == 15 : MailW { width: parent.width; height: parent.height; tint: it.tint; }
                 if it.kind == 17 : AgendaListW { width: parent.width; height: parent.height; tint: it.tint; }
                 if it.kind == 18 : AgentsWidget { width: parent.width; height: parent.height; tint: it.tint; }
+                if it.kind == 19 : FoldersW { width: parent.width; height: parent.height; tint: it.tint; }
+                if it.kind == 20 : ColorSnippetsW { width: parent.width; height: parent.height; tint: it.tint; }
+                if it.kind == 21 : CalcW { width: parent.width; height: parent.height; tint: it.tint; }
+                if it.kind == 22 : GhPulseW { width: parent.width; height: parent.height; tint: it.tint; }
                 if it.kind == 16 : NoteW {
                     width: parent.width; height: parent.height; tint: it.tint; value: it.text;
                     edited(t) => { HomeLayout.set-text(i, t); }
@@ -523,6 +528,9 @@ export component HomePage inherits Rectangle {
     } // end canvas
 
     } // end hf
+
+    // ---- App Folder compact popover (opens inside HomePage when a folder tile is clicked) ----
+    FolderPopover { x: 0px; y: 0px; width: parent.width; height: parent.height; }
 
     // ---- Add-widget picker ----
     if root.picker && HomeLayout.editing : TouchArea { z: 30; clicked => { root.picker = false; } }

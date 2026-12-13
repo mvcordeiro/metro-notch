@@ -1,7 +1,7 @@
 import { Skin } from "skin.slint";
 import { Tokens } from "globals.slint";
 import { Theme, TimerState } from "globals.slint";
-import { Segmented, IconButton, Button, Chip, Enter } from "widgets.slint";
+import { Segmented, IconButton, Button, Chip, Enter, Slider } from "widgets.slint";
 import { Prefs } from "prefs.slint";
 
 component Stepper inherits Rectangle {
@@ -83,8 +83,38 @@ export component TimerPage inherits Rectangle {
                 }
             }
         }
+        // Ambient sound strip: Brown Noise / Soft Rain + mini volume + auto-sync with focus timer
+        HorizontalLayout {
+            x: 0px; y: 242px; width: parent.width; height: 28px; spacing: 6px; alignment: start;
+            Chip {
+                pad: 9px;
+                label: @tr("Brown noise");
+                on: TimerState.ambient-mode == 1;
+                clicked => { TimerState.ambient-set-mode(1); }
+            }
+            Chip {
+                pad: 9px;
+                label: @tr("Soft rain");
+                on: TimerState.ambient-mode == 2;
+                clicked => { TimerState.ambient-set-mode(2); }
+            }
+            Slider {
+                width: 72px;
+                height: 28px;
+                value: TimerState.ambient-volume;
+                label: @tr("Ambient volume");
+                moved(v) => { TimerState.ambient-set-volume(v); }
+                released(v) => { TimerState.ambient-set-volume(v); }
+            }
+            Chip {
+                pad: 8px;
+                label: @tr("Auto");
+                on: TimerState.ambient-sync;
+                clicked => { TimerState.ambient-set-sync(!TimerState.ambient-sync); }
+            }
+        }
         if TimerState.preset == 2 : HorizontalLayout {
-            x: 0px; y: 244px; width: parent.width; height: 30px; spacing: Tokens.s4; alignment: start;
+            x: 0px; y: 280px; width: parent.width; height: 30px; spacing: Tokens.s4; alignment: start;
             Stepper {
                 label: @tr("Focus"); value: @tr("{0} min", TimerState.focus-min);
                 minus => { TimerState.set-custom(max(5, TimerState.focus-min - 5), TimerState.break-min); }
@@ -98,7 +128,7 @@ export component TimerPage inherits Rectangle {
         }
         // Saved presets (right-click a chip to remove it)
         HorizontalLayout {
-            x: 0px; y: 280px; width: parent.width; height: 28px; spacing: Tokens.s2; alignment: start;
+            x: 0px; y: TimerState.preset == 2 ? 318px : 280px; width: parent.width; height: 28px; spacing: Tokens.s2; alignment: start;
             for p[i] in Prefs.timer-presets : Chip {
                 label: p.focus + " / " + p.brk;
                 on: TimerState.preset == 2 && TimerState.focus-min == p.focus && TimerState.break-min == p.brk;

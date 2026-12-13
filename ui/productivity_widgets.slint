@@ -1,0 +1,950 @@
+import { Tokens, Theme } from "globals.slint";
+import { Motion, Skin, Chip, IconButton, IconGlyph, Button } from "widgets.slint";
+import { HomeLayout, HomeMeta } from "home_edit.slint";
+
+// ============================================================================================
+// 1. App Folders & Groups Launcher (Issue #1)
+// ============================================================================================
+
+export struct FolderAppTile {
+    name: string,
+    path: string,
+    badge: string,
+    tint: color,
+    icon: image,
+    has-icon: bool,
+}
+
+export struct AppFolderTile {
+    id: string,
+    name: string,
+    count: int,
+    apps: [FolderAppTile],
+}
+
+export struct InstalledAppRow {
+    name: string,
+    path: string,
+    badge: string,
+    tint: color,
+    icon: image,
+    has-icon: bool,
+    in-folder: bool,
+}
+
+export global AppFoldersState {
+    in-out property <[AppFolderTile]> folders;
+    in-out property <string> open-folder-id: "";
+    in-out property <string> open-folder-name: "";
+    in-out property <[FolderAppTile]> open-apps;
+    in-out property <[InstalledAppRow]> installed;
+    in-out property <bool> scanning: false;
+    in-out property <bool> adding-apps: false;
+    callback open-folder(string);
+    callback close-popover();
+    callback start-new-folder();
+    callback create-folder(string);
+    callback rename-folder(string, string);
+    callback delete-folder(string);
+    callback toggle-add-apps();
+    callback search-apps(string);
+    callback add-app(string, string, string);
+    callback remove-app(string, string);
+    callback launch-app(string);
+    callback focus-input(bool);
+}
+
+component MiniAppIcon inherits Rectangle {
+    in property <FolderAppTile> app;
+    in property <length> size: 18px;
+    width: root.size;
+    height: root.size;
+    border-radius: max(3px, root.size * 0.22);
+    background: root.app.has-icon ? transparent : root.app.tint.with-alpha(0.88);
+    clip: true;
+    if root.app.has-icon : Image {
+        width: 100%; height: 100%;
+        source: root.app.icon;
+        image-fit: contain;
+    }
+    if !root.app.has-icon : Text {
+        width: 100%; height: 100%;
+        text: root.app.badge;
+        color: #ffffff;
+        font-size: max(8px, root.size * 0.44);
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// ---- 19 App Folders widget (Home grid tile) ----
+export component FoldersW inherits Rectangle {
+    in property <int> tint;
+    property <color> ink: HomeMeta.ink(19, root.tint);
+    property <bool> compact: root.width < 220px && root.height < 145px;
+    property <int> cols: max(1, Math.floor((root.width - 20px) / (root.compact ? 64px : 74px)));
+    property <length> box-w: (root.width - 24px - (root.cols - 1) * 8px) / root.cols;
+    property <length> box-h: root.compact ? max(44px, root.height - 46px) : 68px;
+    clip: true;
+
+    // Header
+    HorizontalLayout {
+        x: 12px; y: 10px; width: parent.width - 24px; height: 22px; spacing: 6px;
+        IconGlyph { width: 16px; height: 22px; text: "\u{E8B7}"; color: root.ink; font-size: Tokens.fs-body; }
+        Text {
+            text: @tr("App folders");
+            color: root.ink; font-size: Tokens.fs-caption; font-weight: 600;
+            vertical-alignment: center; overflow: elide; horizontal-stretch: 1;
+        }
+        Rectangle {
+            width: 22px; height: 22px; border-radius: 11px;
+            background: nta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-wash);
+            transform-scale: nta.pressed ? Tokens.press-scale : 1.0;
+            animate background { duration: Motion.fast; }
+            animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
+            accessible-role: button; accessible-label: @tr("New folder");
+            Text { text: "+"; color: Theme.text; font-size: Tokens.fs-body; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+            nta := TouchArea {
+                enabled: !HomeLayout.editing; mouse-cursor: pointer;
+                clicked => { AppFoldersState.start-new-folder(); }
+            }
+        }
+    }
+
+    if AppFoldersState.folders.length == 0 : Text {
+        x: 14px; y: 38px; width: parent.width - 28px; height: max(0px, parent.height - 46px);
+        text: @tr("Click + to group apps into folders");
+        color: Theme.faint; font-size: Tokens.fs-caption; wrap: word-wrap; overflow: elide;
+    }
+
+    if AppFoldersState.folders.length > 0 : Flickable {
+        x: 12px; y: 36px; width: parent.width - 24px; height: max(0px, parent.height - 44px);
+        content-width: self.width;
+        content-height: ceil(AppFoldersState.folders.length / root.cols) * (root.box-h + 22px) + 4px;
+        for f[i] in AppFoldersState.folders : Rectangle {
+            property <int> c: Math.mod(i, root.cols);
+            property <int> r: Math.floor(i / root.cols);
+            x: self.c * (root.box-w + 8px);
+            y: self.r * (root.box-h + 22px);
+            width: root.box-w;
+            height: root.box-h + 18px;
+            transform-scale: fta.pressed ? Tokens.press-scale : 1.0;
+            animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
+
+            // iOS-style rounded folder icon container with 2x2 or 3x2 mini icon grid
+            Rectangle {
+                x: 0px; y: 0px; width: parent.width; height: root.box-h;
+                border-radius: Tokens.r-xl;
+                background: fta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-fill);
+                border-width: 1px; border-color: Theme.text.with-alpha(0.14);
+                clip: true;
+                animate background { duration: Motion.fast; }
+
+                property <int> gcols: f.apps.length > 4 ? 3 : 2;
+                property <length> cell-s: f.apps.length > 4
+                    ? clamp(min((parent.width - 20px) / 3, (parent.height - 16px) / 2), 14px, 20px)
+                    : clamp(min((parent.width - 16px) / 2, (parent.height - 16px) / 2), 16px, 24px);
+                property <length> grid-w: self.gcols * self.cell-s + (self.gcols - 1) * 4px;
+                property <length> grid-h: 2 * self.cell-s + 4px;
+
+                if f.apps.length == 0 : IconGlyph {
+                    width: 100%; height: 100%;
+                    text: "\u{E710}"; color: Theme.faint; font-size: Tokens.fs-lead;
+                }
+                for a[k] in f.apps : MiniAppIcon {
+                    visible: k < 6;
+                    app: a;
+                    size: parent.cell-s;
+                    x: (parent.width - parent.grid-w) / 2 + Math.mod(k, parent.gcols) * (parent.cell-s + 4px);
+                    y: (parent.height - parent.grid-h) / 2 + Math.floor(k / parent.gcols) * (parent.cell-s + 4px);
+                }
+            }
+            Text {
+                x: 0px; y: root.box-h + 2px; width: parent.width; height: 15px;
+                text: f.name; color: Theme.text; font-size: Tokens.fs-micro; font-weight: 500;
+                horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+            }
+            fta := TouchArea {
+                enabled: !HomeLayout.editing; mouse-cursor: pointer;
+                clicked => { AppFoldersState.open-folder(f.id); }
+            }
+        }
+    }
+}
+
+// ---- Compact App Folder Popover (shown inside HomePage when a folder is clicked) ----
+export component FolderPopover inherits Rectangle {
+    property <bool> is-new: AppFoldersState.open-folder-id == "__new__";
+    property <bool> renaming: false;
+    property <bool> managing: false;
+    visible: AppFoldersState.open-folder-id != "";
+    z: 35;
+
+    // Backdrop scrim — click outside closes popover
+    TouchArea {
+        clicked => {
+            root.renaming = false;
+            root.managing = false;
+            AppFoldersState.close-popover();
+        }
+    }
+    Rectangle { width: 100%; height: 100%; background: #00000070; }
+
+    card := Rectangle {
+        width: min(460px, parent.width - 36px);
+        height: root.is-new ? 116px : min(parent.height - 20px, 296px);
+        x: (parent.width - self.width) / 2;
+        y: max(8px, (parent.height - self.height) / 2);
+        border-radius: Tokens.r-xl;
+        background: Theme.island-bg;
+        border-width: 1px;
+        border-color: Theme.text.with-alpha(0.22);
+        clip: true;
+
+        TouchArea { } // absorb clicks inside popover
+
+        // ---- Mode A: Create new folder ----
+        if root.is-new : VerticalLayout {
+            padding: 14px; spacing: 10px;
+            Text { text: @tr("New app folder"); color: Theme.text; font-size: Tokens.fs-body; font-weight: 600; }
+            HorizontalLayout {
+                spacing: 8px; height: 34px;
+                Rectangle {
+                    horizontal-stretch: 1; border-radius: Tokens.r-md;
+                    background: Theme.text.with-alpha(Tokens.a-fill);
+                    border-width: nfi.has-focus ? 1px : 0px; border-color: Theme.accent;
+                    nfi := TextInput {
+                        x: 10px; width: parent.width - 20px; height: parent.height;
+                        vertical-alignment: center; font-size: Tokens.fs-label; color: Theme.text; single-line: true;
+                        accessible-label: @tr("Folder name");
+                        accepted => {
+                            if (self.text != "") { AppFoldersState.create-folder(self.text); self.text = ""; }
+                        }
+                        changed has-focus => { AppFoldersState.focus-input(self.has-focus); }
+                    }
+                    if nfi.text == "" : Text {
+                        x: 10px; height: parent.height; text: @tr("e.g. Design, Dev, Communication");
+                        color: Theme.faint; font-size: Tokens.fs-caption; vertical-alignment: center;
+                    }
+                }
+                Button {
+                    label: @tr("Create"); primary: true;
+                    clicked => {
+                        if (nfi.text != "") { AppFoldersState.create-folder(nfi.text); nfi.text = ""; }
+                    }
+                }
+                Button {
+                    label: @tr("Cancel");
+                    clicked => { AppFoldersState.close-popover(); }
+                }
+            }
+        }
+
+        // ---- Mode B: Open folder panel ----
+        if !root.is-new : Rectangle {
+            width: 100%; height: 100%;
+
+            // Header bar
+            HorizontalLayout {
+                x: 14px; y: 10px; width: parent.width - 28px; height: 30px; spacing: 6px;
+                if !root.renaming : Text {
+                    text: AppFoldersState.open-folder-name;
+                    color: Theme.text; font-size: Tokens.fs-lead; font-weight: 600;
+                    vertical-alignment: center; overflow: elide; horizontal-stretch: 1;
+                }
+                if root.renaming : Rectangle {
+                    horizontal-stretch: 1; height: 28px; border-radius: Tokens.r-sm;
+                    background: Theme.text.with-alpha(Tokens.a-fill);
+                    border-width: 1px; border-color: Theme.accent;
+                    rni := TextInput {
+                        x: 8px; width: parent.width - 16px; height: parent.height;
+                        text: AppFoldersState.open-folder-name;
+                        vertical-alignment: center; font-size: Tokens.fs-label; color: Theme.text; single-line: true;
+                        accepted => {
+                            if (self.text != "") { AppFoldersState.rename-folder(AppFoldersState.open-folder-id, self.text); }
+                            root.renaming = false;
+                        }
+                        changed has-focus => { AppFoldersState.focus-input(self.has-focus); }
+                    }
+                }
+                Chip {
+                    pad: 8px;
+                    label: AppFoldersState.adding-apps ? @tr("Done") : @tr("+ App");
+                    on: AppFoldersState.adding-apps;
+                    clicked => { AppFoldersState.toggle-add-apps(); }
+                }
+                if !AppFoldersState.adding-apps : IconButton {
+                    size: 28px; stroke-icon: true;
+                    label: @tr("Rename folder");
+                    path: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4";
+                    clicked => { root.renaming = !root.renaming; }
+                }
+                if !AppFoldersState.adding-apps : IconButton {
+                    size: 28px; stroke-icon: true;
+                    label: @tr("Edit apps");
+                    fill: root.managing ? Theme.accent : Theme.text.with-alpha(Tokens.a-wash);
+                    ink: root.managing ? Theme.on-accent : Theme.text;
+                    path: "M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14";
+                    clicked => { root.managing = !root.managing; }
+                }
+                IconButton {
+                    size: 28px; stroke-icon: true;
+                    label: @tr("Close");
+                    path: "M6 6l12 12M18 6L6 18";
+                    clicked => { root.renaming = false; root.managing = false; AppFoldersState.close-popover(); }
+                }
+            }
+
+            // Apps grid view (1-click launch)
+            if !AppFoldersState.adding-apps : Rectangle {
+                x: 12px; y: 46px; width: parent.width - 24px; height: parent.height - 86px;
+                if AppFoldersState.open-apps.length == 0 : Text {
+                    width: 100%; height: 100%;
+                    text: @tr("No apps in this folder yet. Click '+ App' to add Windows apps.");
+                    color: Theme.faint; font-size: Tokens.fs-caption;
+                    horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap;
+                }
+                if AppFoldersState.open-apps.length > 0 : Flickable {
+                    width: 100%; height: 100%;
+                    property <int> cols: 4;
+                    property <length> cw: (self.width - 24px) / 4;
+                    content-width: self.width;
+                    content-height: ceil(AppFoldersState.open-apps.length / 4) * 78px + 6px;
+                    for app[k] in AppFoldersState.open-apps : Rectangle {
+                        x: Math.mod(k, 4) * (parent.cw + 8px);
+                        y: Math.floor(k / 4) * 78px;
+                        width: parent.cw; height: 72px;
+                        border-radius: Tokens.r-md;
+                        background: ata.has-hover ? Theme.text.with-alpha(Tokens.a-fill) : transparent;
+                        transform-scale: ata.pressed ? Tokens.press-scale : 1.0;
+                        animate background { duration: Motion.fast; }
+                        animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
+                        MiniAppIcon {
+                            app: app; size: 36px;
+                            x: (parent.width - 36px) / 2; y: 8px;
+                        }
+                        Text {
+                            x: 4px; y: 48px; width: parent.width - 8px; height: 18px;
+                            text: app.name; color: Theme.text; font-size: Tokens.fs-micro;
+                            horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+                        }
+                        ata := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                if (root.managing) {
+                                    AppFoldersState.remove-app(AppFoldersState.open-folder-id, app.path);
+                                } else {
+                                    AppFoldersState.launch-app(app.path);
+                                }
+                            }
+                        }
+                        if root.managing : Rectangle {
+                            x: parent.width - 20px; y: 4px; width: 16px; height: 16px; border-radius: 8px;
+                            background: Theme.pink;
+                            Text { text: "×"; color: #ffffff; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+
+            // Bottom bar in apps view (delete folder option)
+            if !AppFoldersState.adding-apps : HorizontalLayout {
+                x: 14px; y: parent.height - 34px; width: parent.width - 28px; height: 26px;
+                Text {
+                    text: root.managing ? @tr("Click an app to remove it") : @tr("Click an app to open");
+                    color: Theme.faint; font-size: Tokens.fs-micro; vertical-alignment: center; horizontal-stretch: 1;
+                }
+                Rectangle {
+                    width: dl.preferred-width + 12px; height: 24px; border-radius: Tokens.r-sm;
+                    background: dta.has-hover ? Theme.pink.with-alpha(0.22) : transparent;
+                    dl := Text { text: @tr("Delete folder"); color: Theme.pink; font-size: Tokens.fs-micro; horizontal-alignment: center; vertical-alignment: center; }
+                    dta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.renaming = false; root.managing = false;
+                            AppFoldersState.delete-folder(AppFoldersState.open-folder-id);
+                        }
+                    }
+                }
+            }
+
+            // Add installed Windows apps picker view
+            if AppFoldersState.adding-apps : Rectangle {
+                x: 14px; y: 46px; width: parent.width - 28px; height: parent.height - 56px;
+                Rectangle {
+                    x: 0px; y: 0px; width: parent.width; height: 30px; border-radius: Tokens.r-md;
+                    background: Theme.text.with-alpha(Tokens.a-fill);
+                    border-width: sfi.has-focus ? 1px : 0px; border-color: Theme.accent;
+                    sfi := TextInput {
+                        x: 10px; width: parent.width - 20px; height: parent.height;
+                        vertical-alignment: center; font-size: Tokens.fs-caption; color: Theme.text; single-line: true;
+                        accessible-label: @tr("Search installed apps");
+                        edited => { AppFoldersState.search-apps(self.text); }
+                        changed has-focus => { AppFoldersState.focus-input(self.has-focus); }
+                    }
+                    if sfi.text == "" : Text {
+                        x: 10px; height: parent.height; text: @tr("Search installed apps...");
+                        color: Theme.faint; font-size: Tokens.fs-caption; vertical-alignment: center;
+                    }
+                }
+                if AppFoldersState.scanning : Text {
+                    y: 42px; width: 100%; text: @tr("Scanning Start Menu apps...");
+                    color: Theme.dim; font-size: Tokens.fs-caption; horizontal-alignment: center;
+                }
+                if !AppFoldersState.scanning : Flickable {
+                    x: 0px; y: 36px; width: parent.width; height: parent.height - 36px;
+                    content-width: self.width;
+                    content-height: AppFoldersState.installed.length * 34px + 4px;
+                    for row[i] in AppFoldersState.installed : Rectangle {
+                        y: i * 34px; width: parent.width; height: 32px; border-radius: Tokens.r-sm;
+                        background: rta.has-hover ? Theme.text.with-alpha(Tokens.a-fill) : transparent;
+                        Rectangle {
+                            x: 6px; y: 6px; width: 20px; height: 20px; border-radius: 5px;
+                            background: row.has-icon ? transparent : row.tint;
+                            clip: true;
+                            if row.has-icon : Image { width: 100%; height: 100%; source: row.icon; image-fit: contain; }
+                            if !row.has-icon : Text { text: row.badge; color: #ffffff; font-size: 9px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                        Text {
+                            x: 34px; width: parent.width - 96px; height: parent.height;
+                            text: row.name; color: Theme.text; font-size: Tokens.fs-caption;
+                            vertical-alignment: center; overflow: elide;
+                        }
+                        Text {
+                            x: parent.width - 58px; width: 52px; height: parent.height;
+                            text: row.in-folder ? @tr("Added") : @tr("+ Add");
+                            color: row.in-folder ? Theme.green : Theme.accent-text;
+                            font-size: Tokens.fs-micro; font-weight: 600;
+                            horizontal-alignment: right; vertical-alignment: center;
+                        }
+                        rta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                if (row.in-folder) {
+                                    AppFoldersState.remove-app(AppFoldersState.open-folder-id, row.path);
+                                } else {
+                                    AppFoldersState.add-app(AppFoldersState.open-folder-id, row.name, row.path);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================================
+// 2. Quick Snippets & Screen Color Picker (Issue #2)
+// ============================================================================================
+
+export struct ColorSwatch {
+    hex: string,
+    oklch: string,
+    color: color,
+}
+
+export struct QuickSnippet {
+    id: int,
+    label: string,
+    text: string,
+}
+
+export global ColorSnippetsState {
+    in-out property <bool> picking: false;
+    in-out property <bool> use-oklch: false;
+    in-out property <color> live-color: #4cc2ff;
+    in-out property <string> live-label: "";
+    in-out property <[ColorSwatch]> swatches;
+    in-out property <[QuickSnippet]> snippets;
+    in-out property <int> copied-snippet-id: -1;
+    callback start-pick();
+    callback cancel-pick();
+    callback toggle-format();
+    callback copy-swatch(int);
+    callback copy-snippet(int);
+    callback add-snippet(string, string);
+    callback update-snippet(int, string, string);
+    callback remove-snippet(int);
+    callback focus-input(bool);
+}
+
+// ---- 20 Color Picker & Quick Snippets widget ----
+export component ColorSnippetsW inherits Rectangle {
+    in property <int> tint;
+    property <color> ink: HomeMeta.ink(20, root.tint);
+    property <bool> compact: root.height < 140px;
+    property <bool> form-open: false;
+    property <int> edit-id: -1;
+    property <string> draft-label: "";
+    property <string> draft-text: "";
+    clip: true;
+
+    function open-new() {
+        root.edit-id = -1;
+        root.draft-label = "";
+        root.draft-text = "";
+        root.form-open = true;
+    }
+    function open-edit(id: int, lbl: string, txt: string) {
+        root.edit-id = id;
+        root.draft-label = lbl;
+        root.draft-text = txt;
+        root.form-open = true;
+    }
+    function save-form() {
+        if (root.draft-text != "") {
+            if (root.edit-id < 0) {
+                ColorSnippetsState.add-snippet(root.draft-label, root.draft-text);
+            } else {
+                ColorSnippetsState.update-snippet(root.edit-id, root.draft-label, root.draft-text);
+            }
+            root.form-open = false;
+            root.draft-label = "";
+            root.draft-text = "";
+            root.edit-id = -1;
+        }
+    }
+
+    // Header: Eyedropper + HEX/OKLCH toggle + Add Snippet
+    HorizontalLayout {
+        x: 12px; y: 10px; width: parent.width - 24px; height: 24px; spacing: 6px;
+        // 1-click Eyedropper button
+        Rectangle {
+            width: root.width >= 240px ? (ColorSnippetsState.picking ? 104px : 88px) : 30px;
+            height: 24px; border-radius: Tokens.r-md;
+            background: ColorSnippetsState.picking ? Theme.accent : (pta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-fill));
+            transform-scale: pta.pressed ? Tokens.press-scale : 1.0;
+            animate background { duration: Motion.fast; }
+            animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
+            accessible-role: button; accessible-label: @tr("Pick screen color");
+            HorizontalLayout {
+                padding-left: 7px; padding-right: 7px; spacing: 5px; alignment: center;
+                if ColorSnippetsState.picking : Rectangle {
+                    width: 10px; height: 10px; y: 7px; border-radius: 5px;
+                    background: ColorSnippetsState.live-color;
+                    border-width: 1px; border-color: Theme.on-accent;
+                }
+                if !ColorSnippetsState.picking : Path {
+                    width: 12px; height: 12px; y: 6px; viewbox-width: 24; viewbox-height: 24;
+                    commands: "M19 3l2 2-3.5 3.5 1.5 1.5-1.4 1.4-1.5-1.5-7.6 7.6c-.4.4-1 .7-1.6.8l-3.4.7.7-3.4c.1-.6.4-1.2.8-1.6l7.6-7.6-1.5-1.5L12.6 3.5l1.5 1.5L17.6 1.5z";
+                    fill: root.ink;
+                }
+                if root.width >= 240px : Text {
+                    text: ColorSnippetsState.picking ? @tr("Click pixel") : @tr("Pick");
+                    color: ColorSnippetsState.picking ? Theme.on-accent : Theme.text;
+                    font-size: Tokens.fs-micro; font-weight: 600; vertical-alignment: center;
+                }
+            }
+            pta := TouchArea {
+                enabled: !HomeLayout.editing; mouse-cursor: pointer;
+                clicked => {
+                    if (ColorSnippetsState.picking) { ColorSnippetsState.cancel-pick(); }
+                    else { ColorSnippetsState.start-pick(); }
+                }
+            }
+        }
+        // HEX / OKLCH quick toggle
+        Rectangle {
+            width: 52px; height: 24px; border-radius: Tokens.r-md;
+            background: fta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-wash);
+            border-width: 1px; border-color: Theme.text.with-alpha(Tokens.a-fill);
+            accessible-role: button; accessible-label: @tr("Toggle HEX or OKLCH");
+            Text {
+                text: ColorSnippetsState.use-oklch ? "OKLCH" : "HEX";
+                color: root.ink; font-size: 10px; font-weight: 700;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+            fta := TouchArea {
+                enabled: !HomeLayout.editing; mouse-cursor: pointer;
+                clicked => { ColorSnippetsState.toggle-format(); }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if !root.compact : Rectangle {
+            width: 24px; height: 24px; border-radius: 12px;
+            background: root.form-open ? Theme.accent : (sta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-wash));
+            accessible-role: button; accessible-label: @tr("Add snippet");
+            Text {
+                text: root.form-open ? "×" : "+";
+                color: root.form-open ? Theme.on-accent : Theme.text;
+                font-size: Tokens.fs-body; font-weight: 600; horizontal-alignment: center; vertical-alignment: center;
+            }
+            sta := TouchArea {
+                enabled: !HomeLayout.editing; mouse-cursor: pointer;
+                clicked => {
+                    if (root.form-open) { root.form-open = false; } else { root.open-new(); }
+                }
+            }
+        }
+    }
+
+    // Live picking readout OR last 6 clickable color swatches
+    Rectangle {
+        x: 12px; y: 38px; width: parent.width - 24px; height: 26px;
+        if ColorSnippetsState.picking : HorizontalLayout {
+            spacing: 8px; alignment: start;
+            Rectangle {
+                width: 22px; height: 22px; y: 2px; border-radius: Tokens.r-sm;
+                background: ColorSnippetsState.live-color;
+                border-width: 1px; border-color: Theme.text.with-alpha(0.35);
+            }
+            Text {
+                text: ColorSnippetsState.live-label != "" ? ColorSnippetsState.live-label : @tr("Move cursor & click (Esc cancels)");
+                color: Theme.text; font-size: Tokens.fs-caption; font-weight: 600;
+                vertical-alignment: center; overflow: elide; horizontal-stretch: 1;
+            }
+        }
+        if !ColorSnippetsState.picking && ColorSnippetsState.swatches.length == 0 : Text {
+            width: parent.width; height: parent.height;
+            text: @tr("Last 6 picked colors appear here");
+            color: Theme.faint; font-size: Tokens.fs-micro; vertical-alignment: center; overflow: elide;
+        }
+        if !ColorSnippetsState.picking && ColorSnippetsState.swatches.length > 0 : HorizontalLayout {
+            spacing: 6px; alignment: start;
+            for sw[i] in ColorSnippetsState.swatches : Rectangle {
+                width: min(26px, (parent.width - 30px) / 6); height: 22px; y: 2px;
+                border-radius: Tokens.r-sm;
+                background: sw.color;
+                border-width: 1.5px;
+                border-color: swta.has-hover ? Theme.text : Theme.text.with-alpha(0.25);
+                transform-scale: swta.pressed ? Tokens.press-scale : (swta.has-hover ? 1.08 : 1.0);
+                animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
+                accessible-role: button; accessible-label: ColorSnippetsState.use-oklch ? sw.oklch : sw.hex;
+                swta := TouchArea {
+                    enabled: !HomeLayout.editing; mouse-cursor: pointer;
+                    clicked => { ColorSnippetsState.copy-swatch(i); }
+                }
+            }
+            if root.width >= 260px : Text {
+                text: ColorSnippetsState.use-oklch ? ColorSnippetsState.swatches[0].oklch : ColorSnippetsState.swatches[0].hex;
+                color: Theme.dim; font-size: Tokens.fs-micro; vertical-alignment: center; overflow: elide;
+            }
+        }
+    }
+
+    // Inline Quick Snippets section (when tall enough)
+    if !root.compact : Rectangle {
+        x: 12px; y: 68px; width: parent.width - 24px; height: max(0px, parent.height - 76px);
+        // Divider
+        Rectangle { x: 0px; y: 0px; width: parent.width; height: 1px; background: Theme.text.with-alpha(Tokens.a-fill); }
+
+        // Add / edit snippet form
+        if root.form-open : VerticalLayout {
+            y: 6px; spacing: 6px; alignment: start;
+            Rectangle {
+                height: 26px; border-radius: Tokens.r-sm; background: Theme.text.with-alpha(Tokens.a-fill);
+                border-width: slbl.has-focus ? 1px : 0px; border-color: Theme.accent;
+                slbl := TextInput {
+                    x: 8px; width: parent.width - 16px; height: parent.height;
+                    text <=> root.draft-label; vertical-alignment: center;
+                    font-size: Tokens.fs-micro; color: Theme.text; single-line: true;
+                    accessible-label: @tr("Snippet label");
+                    changed has-focus => { ColorSnippetsState.focus-input(self.has-focus); }
+                }
+                if slbl.text == "" : Text { x: 8px; height: parent.height; text: @tr("Label (e.g. Email, Command)"); color: Theme.faint; font-size: Tokens.fs-micro; vertical-alignment: center; }
+            }
+            HorizontalLayout {
+                height: 28px; spacing: 6px;
+                Rectangle {
+                    horizontal-stretch: 1; border-radius: Tokens.r-sm; background: Theme.text.with-alpha(Tokens.a-fill);
+                    border-width: stxt.has-focus ? 1px : 0px; border-color: Theme.accent;
+                    stxt := TextInput {
+                        x: 8px; width: parent.width - 16px; height: parent.height;
+                        text <=> root.draft-text; vertical-alignment: center;
+                        font-size: Tokens.fs-micro; color: Theme.text; single-line: true;
+                        accessible-label: @tr("Snippet text");
+                        accepted => { root.save-form(); }
+                        changed has-focus => { ColorSnippetsState.focus-input(self.has-focus); }
+                    }
+                    if stxt.text == "" : Text { x: 8px; height: parent.height; text: @tr("Text to copy..."); color: Theme.faint; font-size: Tokens.fs-micro; vertical-alignment: center; }
+                }
+                Rectangle {
+                    width: 50px; border-radius: Tokens.r-sm; background: Theme.accent;
+                    Text { text: @tr("Save"); color: Theme.on-accent; font-size: Tokens.fs-micro; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.save-form(); } }
+                }
+            }
+        }
+
+        if !root.form-open && ColorSnippetsState.snippets.length == 0 : Text {
+            y: 8px; width: parent.width; height: max(0px, parent.height - 10px);
+            text: @tr("No quick snippets yet — click + to pin one");
+            color: Theme.faint; font-size: Tokens.fs-micro; wrap: word-wrap; vertical-alignment: center;
+        }
+
+        if !root.form-open && ColorSnippetsState.snippets.length > 0 : Flickable {
+            x: 0px; y: 6px; width: parent.width; height: max(0px, parent.height - 6px);
+            content-width: self.width;
+            content-height: ColorSnippetsState.snippets.length * 30px + 2px;
+            for sn[i] in ColorSnippetsState.snippets : Rectangle {
+                property <bool> copied: ColorSnippetsState.copied-snippet-id == sn.id;
+                y: i * 30px; width: parent.width; height: 27px; border-radius: Tokens.r-sm;
+                background: self.copied ? Theme.green.with-alpha(0.24)
+                    : (scta.has-hover ? Theme.text.with-alpha(Tokens.a-fill) : Theme.text.with-alpha(Tokens.a-wash));
+                animate background { duration: Motion.fast; }
+                Text {
+                    x: 8px; width: min(100px, parent.width * 0.36); height: parent.height;
+                    text: sn.label; color: parent.copied ? Theme.green : Theme.text;
+                    font-size: Tokens.fs-micro; font-weight: 600; vertical-alignment: center; overflow: elide;
+                }
+                Text {
+                    x: min(112px, parent.width * 0.38); width: max(0px, parent.width - self.x - 42px); height: parent.height;
+                    text: parent.copied ? @tr("Copied!") : sn.text;
+                    color: parent.copied ? Theme.green : Theme.dim;
+                    font-size: Tokens.fs-micro; vertical-alignment: center; overflow: elide;
+                }
+                scta := TouchArea {
+                    x: 0px; width: parent.width - 40px; height: parent.height;
+                    enabled: !HomeLayout.editing; mouse-cursor: pointer;
+                    clicked => { ColorSnippetsState.copy-snippet(sn.id); }
+                }
+                // Edit snippet button
+                Rectangle {
+                    x: parent.width - 38px; y: 4px; width: 18px; height: 19px; border-radius: 4px;
+                    background: eta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : transparent;
+                    Path {
+                        x: 4px; y: 4px; width: 10px; height: 10px; viewbox-width: 24; viewbox-height: 24;
+                        commands: "M4 20h4L19 9l-4-4L4 16z"; stroke: Theme.dim; stroke-width: 2px; fill: transparent;
+                    }
+                    eta := TouchArea {
+                        enabled: !HomeLayout.editing; mouse-cursor: pointer;
+                        clicked => { root.open-edit(sn.id, sn.label, sn.text); }
+                    }
+                }
+                // Delete snippet button
+                Rectangle {
+                    x: parent.width - 19px; y: 4px; width: 18px; height: 19px; border-radius: 4px;
+                    background: xta.has-hover ? Theme.pink.with-alpha(0.25) : transparent;
+                    Text { text: "×"; color: xta.has-hover ? Theme.pink : Theme.dim; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                    xta := TouchArea {
+                        enabled: !HomeLayout.editing; mouse-cursor: pointer;
+                        clicked => { ColorSnippetsState.remove-snippet(sn.id); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================================
+// 3. Instant Calculator & Unit / Currency / Timezone Converter (Issue #6)
+// ============================================================================================
+
+export global CalcState {
+    in-out property <string> query: "";
+    in-out property <string> result: "";
+    in-out property <string> detail: "";
+    in-out property <bool> copied: false;
+    callback evaluate(string);
+    callback copy-result();
+    callback focus-input(bool);
+}
+
+// ---- 21 Instant Calculator widget ----
+export component CalcW inherits Rectangle {
+    in property <int> tint;
+    property <color> ink: HomeMeta.ink(21, root.tint);
+    property <bool> tall: root.height >= 145px;
+    clip: true;
+
+    // Input bar
+    Rectangle {
+        x: 12px; y: 10px; width: parent.width - 24px; height: 30px;
+        border-radius: Tokens.r-md;
+        background: Theme.text.with-alpha(Tokens.a-fill);
+        border-width: ci.has-focus ? 1px : 0px;
+        border-color: root.ink;
+        IconGlyph { x: 6px; width: 18px; height: parent.height; text: "\u{E8EF}"; color: root.ink; font-size: Tokens.fs-caption; }
+        ci := TextInput {
+            x: 28px; width: parent.width - 36px; height: parent.height;
+            text <=> CalcState.query;
+            vertical-alignment: center;
+            font-size: Tokens.fs-label;
+            color: Theme.text;
+            single-line: true;
+            accessible-label: @tr("Calculator and converter");
+            edited => { CalcState.evaluate(self.text); }
+            accepted => { CalcState.copy-result(); }
+            changed has-focus => { CalcState.focus-input(self.has-focus); }
+        }
+        if ci.text == "" : Text {
+            x: 28px; width: parent.width - 36px; height: parent.height;
+            text: @tr("15% of 840 · 24px to rem · 14:00 PST");
+            color: Theme.faint; font-size: Tokens.fs-micro;
+            vertical-alignment: center; overflow: elide;
+        }
+    }
+
+    // Live output row (click or press Enter to copy)
+    Rectangle {
+        x: 12px; y: 44px; width: parent.width - 24px; height: max(26px, parent.height - 52px);
+        border-radius: Tokens.r-sm;
+        background: CalcState.result != "" && rta.has-hover ? Theme.text.with-alpha(Tokens.a-wash) : transparent;
+        animate background { duration: Motion.fast; }
+
+        if CalcState.result == "" : Text {
+            x: 4px; width: parent.width - 8px; height: parent.height;
+            text: root.tall ? @tr("Type math, units (10km to mi), currencies (120 usd to brl) or timezones (09:30 UTC to BRT). Enter copies.") : @tr("Enter copies live result");
+            color: Theme.faint; font-size: Tokens.fs-micro;
+            wrap: word-wrap; vertical-alignment: center; overflow: elide;
+        }
+
+        if CalcState.result != "" : VerticalLayout {
+            padding-left: 4px; padding-right: 60px; alignment: center; spacing: 1px;
+            Text {
+                text: CalcState.result;
+                color: CalcState.copied ? Theme.green : root.ink;
+                font-size: root.tall ? Tokens.fs-display : Tokens.fs-title;
+                font-weight: Theme.display-weight; font-family: Theme.font-light;
+                overflow: elide;
+            }
+            if root.tall && CalcState.detail != "" : Text {
+                text: CalcState.detail;
+                color: Theme.dim; font-size: Tokens.fs-micro; overflow: elide;
+            }
+        }
+
+        if CalcState.result != "" : Rectangle {
+            x: parent.width - 56px; y: (parent.height - 22px) / 2; width: 54px; height: 22px;
+            border-radius: Tokens.r-sm;
+            background: CalcState.copied ? Theme.green.with-alpha(0.28) : Theme.text.with-alpha(Tokens.a-fill);
+            Text {
+                text: CalcState.copied ? @tr("Copied!") : @tr("Copy");
+                color: CalcState.copied ? Theme.green : Theme.text;
+                font-size: 10px; font-weight: 600;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+        }
+
+        rta := TouchArea {
+            enabled: !HomeLayout.editing && CalcState.result != "";
+            mouse-cursor: pointer;
+            clicked => { CalcState.copy-result(); }
+        }
+    }
+}
+
+// ============================================================================================
+// 4. GitHub PR / CI Pulse (Issue #10)
+// ============================================================================================
+
+export struct GhPrItem {
+    number: int,
+    title: string,
+    repo: string,
+    url: string,
+    ci-status: int, // 0 none, 1 pass (green), 2 fail (red), 3 pending (amber)
+    review: string,
+}
+
+export global GhPulseState {
+    in-out property <[GhPrItem]> prs;
+    in-out property <bool> loading: false;
+    in-out property <string> status-msg: "";
+    in-out property <string> updated-at: "";
+    callback refresh(bool);
+    callback open-url(string);
+}
+
+// ---- 22 GitHub PR / CI Pulse widget ----
+export component GhPulseW inherits Rectangle {
+    in property <int> tint;
+    property <color> ink: HomeMeta.ink(22, root.tint);
+    clip: true;
+
+    init => { GhPulseState.refresh(false); }
+
+    // Header + manual refresh
+    HorizontalLayout {
+        x: 12px; y: 10px; width: parent.width - 24px; height: 22px; spacing: 6px;
+        Path {
+            width: 14px; height: 14px; y: 4px; viewbox-width: 24; viewbox-height: 24;
+            commands: "M6 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 9v6M18 15V9a3 3 0 0 0-3-3h-2";
+            stroke: root.ink; stroke-width: 2px; fill: transparent; stroke-line-cap: round;
+        }
+        Text {
+            text: @tr("PR Pulse") + (GhPulseState.prs.length > 0 ? " (" + GhPulseState.prs.length + ")" : "");
+            color: root.ink; font-size: Tokens.fs-caption; font-weight: 600;
+            vertical-alignment: center; overflow: elide; horizontal-stretch: 1;
+        }
+        if GhPulseState.updated-at != "" && root.width >= 260px : Text {
+            text: GhPulseState.updated-at; color: Theme.faint; font-size: 10px; vertical-alignment: center;
+        }
+        Rectangle {
+            width: 22px; height: 22px; border-radius: 11px;
+            background: rfta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-wash);
+            accessible-role: button; accessible-label: @tr("Refresh pull requests");
+            Path {
+                x: 5px; y: 5px; width: 12px; height: 12px; viewbox-width: 24; viewbox-height: 24;
+                commands: "M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5";
+                stroke: GhPulseState.loading ? root.ink : Theme.dim;
+                stroke-width: 2px; fill: transparent; stroke-line-cap: round; stroke-line-join: round;
+            }
+            rfta := TouchArea {
+                enabled: !HomeLayout.editing && !GhPulseState.loading; mouse-cursor: pointer;
+                clicked => { GhPulseState.refresh(true); }
+            }
+        }
+    }
+
+    if GhPulseState.loading && GhPulseState.prs.length == 0 : Text {
+        x: 12px; y: 38px; width: parent.width - 24px; height: max(0px, parent.height - 46px);
+        text: @tr("Checking GitHub PRs..."); color: Theme.dim; font-size: Tokens.fs-caption;
+        vertical-alignment: center; overflow: elide;
+    }
+
+    if !GhPulseState.loading && GhPulseState.status-msg != "" && GhPulseState.prs.length == 0 : Text {
+        x: 12px; y: 38px; width: parent.width - 24px; height: max(0px, parent.height - 46px);
+        text: GhPulseState.status-msg; color: Theme.faint; font-size: Tokens.fs-caption;
+        wrap: word-wrap; vertical-alignment: center; overflow: elide;
+    }
+
+    if !GhPulseState.loading && GhPulseState.status-msg == "" && GhPulseState.prs.length == 0 : Text {
+        x: 12px; y: 38px; width: parent.width - 24px; height: max(0px, parent.height - 46px);
+        text: @tr("No open pull requests"); color: Theme.faint; font-size: Tokens.fs-caption;
+        vertical-alignment: center; overflow: elide;
+    }
+
+    if GhPulseState.prs.length > 0 : Flickable {
+        x: 10px; y: 36px; width: parent.width - 20px; height: max(0px, parent.height - 42px);
+        content-width: self.width;
+        content-height: GhPulseState.prs.length * 34px + 2px;
+        for pr[i] in GhPulseState.prs : Rectangle {
+            y: i * 34px; width: parent.width; height: 31px; border-radius: Tokens.r-sm;
+            background: prta.has-hover ? Theme.text.with-alpha(Tokens.a-fill) : Theme.text.with-alpha(Tokens.a-wash);
+            animate background { duration: Motion.fast; }
+            // CI status dot (green = pass, red = fail, amber = pending, faint = none)
+            Rectangle {
+                x: 8px; y: (parent.height - 8px) / 2; width: 8px; height: 8px; border-radius: 4px;
+                background: pr.ci-status == 1 ? Theme.green
+                    : (pr.ci-status == 2 ? #ef4444
+                    : (pr.ci-status == 3 ? Theme.amber : Theme.faint));
+            }
+            Text {
+                x: 22px; y: 2px; width: max(0px, parent.width - 28px - (pr.review != "" ? 64px : 0px)); height: 15px;
+                text: "#" + pr.number + " " + pr.title;
+                color: Theme.text; font-size: Tokens.fs-micro; font-weight: 600;
+                vertical-alignment: center; overflow: elide;
+            }
+            Text {
+                x: 22px; y: 16px; width: max(0px, parent.width - 28px - (pr.review != "" ? 64px : 0px)); height: 13px;
+                text: pr.repo; color: Theme.faint; font-size: 10px;
+                vertical-alignment: center; overflow: elide;
+            }
+            if pr.review != "" : Rectangle {
+                x: parent.width - 62px; y: 7px; width: 56px; height: 17px; border-radius: 4px;
+                background: Theme.text.with-alpha(Tokens.a-fill);
+                Text {
+                    text: pr.review; color: Theme.dim; font-size: 9px; font-weight: 600;
+                    horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+                }
+            }
+            prta := TouchArea {
+                enabled: !HomeLayout.editing; mouse-cursor: pointer;
+                clicked => { GhPulseState.open-url(pr.url); }
+            }
+        }
+    }
+}

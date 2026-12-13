@@ -521,6 +521,36 @@ fn with_store(f: impl FnOnce(&mut Store)) {
     });
 }
 
+/// Copy arbitrary text to the Windows clipboard and display a brief Notch feedback toast.
+pub fn copy_text_with_feedback(text: &str, feedback: Option<&str>) -> bool {
+    let mut ok = false;
+    STORE.with(|s| {
+        if let Some(st) = s.borrow_mut().as_mut() {
+            ok = unsafe { set_text(st.hwnd, text) };
+            if ok {
+                st.own_seq = unsafe { GetClipboardSequenceNumber() };
+            }
+            if let Some(ui) = st.ui.upgrade() {
+                let msg = if ok {
+                    feedback.unwrap_or_else(|| crate::settings::t("Copied!", "Copiado!"))
+                } else {
+                    crate::settings::t("Could not copy", "Não foi possível copiar")
+                };
+                ui.global::<ShelfState>().set_copy_feedback(SharedString::from(msg));
+                let weak = st.ui.clone();
+                COPY_FEEDBACK_TIMER.with(|timer| {
+                    timer.start(TimerMode::SingleShot, std::time::Duration::from_millis(1800), move || {
+                        if let Some(ui) = weak.upgrade() {
+                            ui.global::<ShelfState>().set_copy_feedback(SharedString::new());
+                        }
+                    });
+                });
+            }
+        }
+    });
+    ok
+}
+
 pub fn init(ui: &MainWindow, _shell: &Shell) {
     let hwnd = unsafe {
         let hi = GetModuleHandleW(None).unwrap_or_default();

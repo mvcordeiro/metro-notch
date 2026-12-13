@@ -895,3 +895,162 @@ msgstr "Carregando agentes..."
 
 msgid "No agents detected"
 msgstr "Nenhum agente detectado"
+
+msgid "Brown noise"
+msgstr "Ruído marrom"
+
+msgid "Soft rain"
+msgstr "Chuva suave"
+
+msgid "Ambient volume"
+msgstr "Volume ambiente"
+
+msgid "Ambient sound"
+msgstr "Som ambiente"
+
+msgid "Auto"
+msgstr "Auto"
+
+msgid "App folders"
+msgstr "Pastas de apps"
+
+msgid "Color & snippets"
+msgstr "Cores e snippets"
+
+msgid "PR Pulse"
+msgstr "PR Pulse"
+
+msgid "Group Windows apps into folders"
+msgstr "Agrupe apps do Windows em pastas"
+
+msgid "Screen eyedropper & quick snippets"
+msgstr "Conta-gotas de tela e snippets rápidos"
+
+msgid "Math, units, currency & timezones"
+msgstr "Matemática, unidades, moedas e fusos"
+
+msgid "Your open GitHub PRs and CI status"
+msgstr "Seus PRs abertos no GitHub e status de CI"
+
+msgid "New folder"
+msgstr "Nova pasta"
+
+msgid "Click + to group apps into folders"
+msgstr "Clique em + para agrupar apps em pastas"
+
+msgid "New app folder"
+msgstr "Nova pasta de apps"
+
+msgid "Folder name"
+msgstr "Nome da pasta"
+
+msgid "e.g. Design, Dev, Communication"
+msgstr "ex.: Design, Dev, Comunicação"
+
+msgid "Create"
+msgstr "Criar"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "+ App"
+msgstr "+ App"
+
+msgid "Rename folder"
+msgstr "Renomear pasta"
+
+msgid "Edit apps"
+msgstr "Editar apps"
+
+msgid "Close"
+msgstr "Fechar"
+
+msgid "No apps in this folder yet. Click '+ App' to add Windows apps."
+msgstr "Nenhum app nesta pasta ainda. Clique em '+ App' para adicionar apps."
+
+msgid "Click an app to remove it"
+msgstr "Clique em um app para remover"
+
+msgid "Click an app to open"
+msgstr "Clique em um app para abrir"
+
+msgid "Delete folder"
+msgstr "Excluir pasta"
+
+msgid "Search installed apps"
+msgstr "Buscar apps instalados"
+
+msgid "Search installed apps..."
+msgstr "Buscar apps instalados..."
+
+msgid "Scanning Start Menu apps..."
+msgstr "Buscando apps do Menu Iniciar..."
+
+msgid "Added"
+msgstr "Adicionado"
+
+msgid "+ Add"
+msgstr "+ Adicionar"
+
+msgid "Pick screen color"
+msgstr "Capturar cor da tela"
+
+msgid "Click pixel"
+msgstr "Clique no pixel"
+
+msgid "Pick"
+msgstr "Capturar"
+
+msgid "Toggle HEX or OKLCH"
+msgstr "Alternar HEX ou OKLCH"
+
+msgid "Add snippet"
+msgstr "Adicionar snippet"
+
+msgid "Move cursor & click (Esc cancels)"
+msgstr "Mova o cursor e clique (Esc cancela)"
+
+msgid "Last 6 picked colors appear here"
+msgstr "As últimas 6 cores capturadas aparecem aqui"
+
+msgid "Snippet label"
+msgstr "Nome do snippet"
+
+msgid "Label (e.g. Email, Command)"
+msgstr "Nome (ex.: E-mail, Comando)"
+
+msgid "Snippet text"
+msgstr "Texto do snippet"
+
+msgid "Text to copy..."
+msgstr "Texto para copiar..."
+
+msgid "No quick snippets yet — click + to pin one"
+msgstr "Sem snippets ainda — clique em + para fixar"
+
+msgid "Copied!"
+msgstr "Copiado!"
+
+msgid "Calculator and converter"
+msgstr "Calculadora e conversor"
+
+msgid "15% of 840 · 24px to rem · 14:00 PST"
+msgstr "15% de 840 · 24px para rem · 14:00 PST"
+
+msgid "Type math, units (10km to mi), currencies (120 usd to brl) or timezones (09:30 UTC to BRT). Enter copies."
+msgstr "Digite cálculos, unidades (10km para mi), moedas (120 usd para brl) ou fusos (09:30 UTC para BRT). Enter copia."
+
+msgid "Enter copies live result"
+msgstr "Enter copia o resultado"
+
+msgid "Copy"
+msgstr "Copiar"
+
+msgid "Refresh pull requests"
+msgstr "Atualizar pull requests"
+
+msgid "Checking GitHub PRs..."
+msgstr "Verificando PRs do GitHub..."
+
+msgid "No open pull requests"
+msgstr "Nenhum pull request aberto"

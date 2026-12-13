@@ -475,7 +475,27 @@ export component TimerW inherits Rectangle {
         x: 16px; y: parent.height - 18px; width: parent.width - 32px; height: 10px; fraction: TimerState.progress; tint: root.phase;
         tile-x: 0px; tile-y: 0px; tile-w: root.width; tile-h: root.height;
     }
-    Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E916}"; text: TimerState.on-break ? @tr("Break") : @tr("Focus"); ink: root.phase; }
+    Head { x: 16px; y: 14px; width: parent.width - 56px; glyph: "\u{E916}"; text: TimerState.on-break ? @tr("Break") : @tr("Focus"); ink: root.phase; }
+    // Discrete ambient sound toggle right inside the Timer Home widget (cycles Off -> Brown Noise -> Soft Rain)
+    Rectangle {
+        x: parent.width - 36px; y: 11px; width: 24px; height: 24px; border-radius: 12px;
+        background: TimerState.ambient-playing ? root.phase.with-alpha(0.26) : (ata.has-hover ? Theme.text.with-alpha(Tokens.a-fill) : transparent);
+        border-width: TimerState.ambient-playing ? 1px : 0px; border-color: root.phase;
+        transform-scale: ata.pressed ? Tokens.press-scale : 1.0;
+        animate background { duration: Motion.fast; }
+        animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
+        accessible-role: button;
+        accessible-label: TimerState.ambient-mode == 1 ? @tr("Brown noise") : (TimerState.ambient-mode == 2 ? @tr("Soft rain") : @tr("Ambient sound"));
+        Path {
+            x: 5px; y: 5px; width: 14px; height: 14px; viewbox-width: 24; viewbox-height: 24;
+            commands: TimerState.ambient-mode == 2
+                ? "M12 3.5c-3.5 4.8-6 7.8-6 11a6 6 0 0 0 12 0c0-3.2-2.5-6.2-6-11z"
+                : "M3 12h3l2-6 4 12 3-8 2 2h4";
+            stroke: TimerState.ambient-playing ? root.phase : Theme.dim;
+            stroke-width: 2px; fill: transparent; stroke-line-cap: round; stroke-line-join: round;
+        }
+        ata := TouchArea { mouse-cursor: pointer; clicked => { TimerState.ambient-toggle(); } }
+    }
     Text {
         x: 16px; y: 36px; width: root.wide ? parent.width - 150px : parent.width - 32px; height: root.ts * 1.3; text: TimerState.time-text; color: Skin.vivid ? Theme.text : Theme.accent;
         font-size: root.ts; font-weight: Theme.display-weight; font-family: Theme.font-light; overflow: elide; vertical-alignment: center;

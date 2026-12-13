@@ -10,8 +10,8 @@ use crate::shell::Shell;
 use crate::{win, MainWindow, Nav, TimerState};
 
 static PAGE_H: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-const H_BASE: f32 = 316.0;
-const H_CUSTOM: f32 = 376.0;
+const H_BASE: f32 = 368.0;
+const H_CUSTOM: f32 = 416.0;
 
 /// Timer page height: taller while the custom steppers are showing.
 pub fn page_h() -> f32 {
@@ -66,6 +66,7 @@ fn push(ui: &MainWindow, shell: &Shell, st: &St) {
     g.set_active(st.active);
     g.set_local_time(local_time().into());
     crate::zones::refresh(ui);
+    crate::ambient::on_timer_state(ui, st.running, st.active && st.brk);
     if was != st.active {
         shell.sync_closed_window();
     }

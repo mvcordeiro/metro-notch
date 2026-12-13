@@ -72,7 +72,8 @@ export global HomeMeta {
         : k == 4 ? @tr("Next event") : k == 5 ? @tr("Timer") : k == 6 ? @tr("Reminders") : k == 7 ? @tr("Clipboard")
         : k == 8 ? @tr("Battery") : k == 9 ? @tr("Volume") : k == 10 ? @tr("Brightness") : k == 11 ? @tr("System")
         : k == 12 ? @tr("Calendar") : k == 13 ? @tr("World clock") : k == 14 ? @tr("Quick actions") : k == 15 ? @tr("Gmail")
-        : k == 17 ? @tr("Agenda") : k == 18 ? @tr("Agents") : @tr("Note")
+        : k == 17 ? @tr("Agenda") : k == 18 ? @tr("Agents") : k == 19 ? @tr("App folders")
+        : k == 20 ? @tr("Color & snippets") : k == 21 ? @tr("Calculator") : k == 22 ? @tr("PR Pulse") : @tr("Note")
     }
     public pure function blurb(k: int) -> string {
         k == 0 ? @tr("Time, greeting and date") : k == 1 ? @tr("Temperature and forecast") : k == 2 ? @tr("Timer or next reminder")
@@ -81,14 +82,20 @@ export global HomeMeta {
         : k == 9 ? @tr("Quick volume slider") : k == 10 ? @tr("Quick brightness slider") : k == 11 ? @tr("CPU, memory and disk")
         : k == 12 ? @tr("Mini month calendar") : k == 13 ? @tr("Another time zone") : k == 14 ? @tr("Screenshot, lock and more")
         : k == 15 ? @tr("Open Gmail in your browser") : k == 17 ? @tr("Your next events at a glance")
-        : k == 18 ? @tr("Agent status and usage limits") : @tr("Free text note")
+        : k == 18 ? @tr("Agent status and usage limits")
+        : k == 19 ? @tr("Group Windows apps into folders")
+        : k == 20 ? @tr("Screen eyedropper & quick snippets")
+        : k == 21 ? @tr("Math, units, currency & timezones")
+        : k == 22 ? @tr("Your open GitHub PRs and CI status")
+        : @tr("Free text note")
     }
     public pure function glyph(k: int) -> string {
         k == 0 ? "\u{E823}" : k == 1 ? "\u{E753}" : k == 2 ? "\u{E81C}" : k == 3 ? "\u{E8D6}"
         : k == 4 ? "\u{E787}" : k == 5 ? "\u{E916}" : k == 6 ? "\u{E7BA}" : k == 7 ? "\u{F0E3}"
         : k == 8 ? "\u{EBAA}" : k == 9 ? "\u{E995}" : k == 10 ? "\u{E706}" : k == 11 ? "\u{E950}"
         : k == 12 ? "\u{E163}" : k == 13 ? "\u{E909}" : k == 14 ? "\u{E7C5}" : k == 15 ? "\u{E715}"
-        : k == 17 ? "\u{E787}" : k == 18 ? "\u{E99A}" : "\u{E70B}"
+        : k == 17 ? "\u{E787}" : k == 18 ? "\u{E99A}" : k == 19 ? "\u{E8B7}" : k == 20 ? "\u{E790}"
+        : k == 21 ? "\u{E8EF}" : k == 22 ? "\u{E943}" : "\u{E70B}"
     }
     // Colour of the tile body and of the accents drawn on it.
     public pure function fill(k: int, t: int) -> color {
@@ -97,8 +104,8 @@ export global HomeMeta {
     }
     public pure function ink(k: int, t: int) -> color {
         // Metro tiles are vivid colours with white labels
-        Skin.vivid && t == 0 && k != 0 ? #ffffff : Tint.color(t, k == 0 ? Theme.on-accent : k == 1 || k == 10 || k == 16 ? Theme.amber : k == 2 || k == 5 || k == 8 ? Theme.green
-            : k == 3 || k == 15 ? Theme.pink : Theme.accent-text)
+        Skin.vivid && t == 0 && k != 0 ? #ffffff : Tint.color(t, k == 0 ? Theme.on-accent : k == 1 || k == 10 || k == 16 || k == 21 ? Theme.amber : k == 2 || k == 5 || k == 8 || k == 22 ? Theme.green
+            : k == 3 || k == 15 || k == 20 ? Theme.pink : Theme.accent-text)
     }
     public pure function fg(k: int, t: int) -> color { k == 0 && t == 0 ? Theme.on-accent : Theme.text }
     // Live value shown in the add-widget list.
@@ -108,6 +115,7 @@ export global HomeMeta {
         : k == 8 ? ControlsState.battery-pct + "%" : k == 9 ? Math.round(ControlsState.volume * 100) + "%"
         : k == 10 ? Math.round(ControlsState.brightness * 100) + "%" : k == 11 ? "CPU" : k == 12 ? HomeData.day + ""
         : k == 13 ? (ZonesState.items.length > 0 ? ZonesState.items[0].time : "--:--") : k == 14 ? "+ + +"
-        : k == 15 ? "Gmail" : k == 17 ? "14:30" : k == 18 ? AgentsState.summary-5h : "Aa"
+        : k == 15 ? "Gmail" : k == 17 ? "14:30" : k == 18 ? AgentsState.summary-5h
+        : k == 19 ? "2×2" : k == 20 ? "#HEX" : k == 21 ? "= 42" : k == 22 ? "PR" : "Aa"
     }
 }

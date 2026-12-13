@@ -26,12 +26,12 @@ export component NavIcon inherits Path {
         "M5 5h14v14H5zM9 9l3 3-3 3M13 15h3",
         "M5 4h14v16H5zM8 3v4M16 3v4M5 9h14M8 13h8M8 16h5"
     ];
-    property <bool> filled: root.solid != "" && (Skin.flat || Skin.luna || Skin.aero || Skin.aero7);
+    property <bool> filled: root.solid != "" && (Skin.flat || Skin.luna || Skin.aero || Skin.aero7 || Skin.aqua || Skin.ios6 || Skin.frutiger);
     width: 16px; height: 16px;
     viewbox-width: 24; viewbox-height: 24;
     commands: self.filled ? root.solid : root.outlines[root.symbol];
     fill: self.filled ? root.ink : transparent;
-    stroke: !self.filled ? root.ink : (Skin.luna || Skin.aero || Skin.aero7 ? root.ink.with-alpha(0.5) : transparent);
+    stroke: !self.filled ? root.ink : (Skin.luna || Skin.aero || Skin.aero7 || Skin.aqua || Skin.ios6 ? root.ink.with-alpha(0.5) : transparent);
     stroke-width: self.filled ? 0.75px : (Skin.glass ? 1.75px : Skin.icon-stroke);
     stroke-line-cap: Skin.icon-round ? round : square;
     stroke-line-join: Skin.icon-round ? round : miter;
