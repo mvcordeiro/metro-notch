@@ -3,15 +3,16 @@ use std::ptr;
 use std::time::Duration;
 
 use slint::{
-    ComponentHandle, Image, PhysicalPosition, PhysicalSize, Rgba8Pixel, SharedPixelBuffer,
+    ComponentHandle, Image, PhysicalPosition, PhysicalSize, Rgba8Pixel, SharedPixelBuffer, Timer,
+    TimerMode,
 };
 use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
 use windows::Media::Ocr::OcrEngine;
 use windows::Storage::Streams::DataWriter;
 use windows::Win32::Foundation::{POINT, RECT};
 use windows::Win32::Graphics::Gdi::*;
-use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
-use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+use windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED};
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, IsWindowVisible};
 
 use crate::shell::Shell;
 use crate::{Appearance, ControlsState, MainWindow, OcrSelection};
@@ -19,6 +20,8 @@ use crate::{Appearance, ControlsState, MainWindow, OcrSelection};
 type Pixels = SharedPixelBuffer<Rgba8Pixel>;
 
 thread_local! {
+    static ACTIVE_SHELL: RefCell<Option<Shell>> = const { RefCell::new(None) };
+    static FEEDBACK_TIMER: Timer = Timer::default();
     static SELECTOR: RefCell<Option<OcrSelection>> = const { RefCell::new(None) };
 }
 
@@ -86,6 +89,7 @@ fn snapshot(rect: RECT) -> Option<Pixels> {
                         ROP_CODE(SRCCOPY.0 | CAPTUREBLT.0),
                     )
                     .ok()
+                    .filter(|()| GdiFlush().as_bool())
                     .map(|()| {
                         let bytes = std::slice::from_raw_parts(
                             data.cast::<u8>(),
@@ -143,11 +147,21 @@ fn area(width: u32, height: u32, selection: [f32; 4]) -> Option<Area> {
 }
 
 fn recognize(image: Pixels, area: Area) -> windows::core::Result<String> {
-    unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
+    unsafe { RoInitialize(RO_INIT_MULTITHREADED)? };
     let result = (|| {
-        let engine = OcrEngine::TryCreateFromUserProfileLanguages()?;
+        let engine = OcrEngine::TryCreateFromUserProfileLanguages().or_else(|_| {
+            let language = OcrEngine::AvailableRecognizerLanguages()?.GetAt(0)?;
+            OcrEngine::TryCreateFromLanguage(&language)
+        })?;
         let max = OcrEngine::MaxImageDimension()?;
-        let scale = u64::from(max.min(area.width.max(area.height)));
+        let small = area.width < 320 || area.height < 160;
+        let margin = if small {
+            16.min(max.saturating_sub(1) / 2)
+        } else {
+            0
+        };
+        let limit = max - 2 * margin;
+        let scale = u64::from(limit.min(area.width.max(area.height)));
         let denominator = u64::from(area.width.max(area.height));
         let width = ((u64::from(area.width) * scale / denominator) as u32).max(1);
         let height = ((u64::from(area.height) * scale / denominator) as u32).max(1);
@@ -165,6 +179,27 @@ fn recognize(image: Pixels, area: Area) -> windows::core::Result<String> {
                 gray.push(((77 * r + 150 * g + 29 * b) >> 8) as u8);
             }
         }
+        let (gray, width, height) = if small {
+            let source = image::GrayImage::from_raw(width, height, gray)
+                .expect("grayscale pixels match the scaled selection");
+            let factor = if width < 160 || height < 80 { 3 } else { 2 };
+            let ratio = (f64::from(limit) / f64::from(width.max(height))).min(factor as f64);
+            let scaled_width = ((f64::from(width) * ratio) as u32).max(1);
+            let scaled_height = ((f64::from(height) * ratio) as u32).max(1);
+            let source = image::imageops::resize(
+                &source,
+                scaled_width,
+                scaled_height,
+                image::imageops::FilterType::Triangle,
+            );
+            let width = scaled_width + 2 * margin;
+            let height = scaled_height + 2 * margin;
+            let mut padded = image::GrayImage::from_pixel(width, height, image::Luma([255]));
+            image::imageops::replace(&mut padded, &source, i64::from(margin), i64::from(margin));
+            (padded.into_raw(), width, height)
+        } else {
+            (gray, width, height)
+        };
         let writer = DataWriter::new()?;
         writer.WriteBytes(&gray)?;
         let bitmap = SoftwareBitmap::CreateCopyFromBuffer(
@@ -175,7 +210,7 @@ fn recognize(image: Pixels, area: Area) -> windows::core::Result<String> {
         )?;
         Ok(engine.RecognizeAsync(&bitmap)?.join()?.Text()?.to_string())
     })();
-    unsafe { CoUninitialize() };
+    unsafe { RoUninitialize() };
     result
 }
 
@@ -194,6 +229,17 @@ fn feedback(ui: &MainWindow, shell: &Shell, status: i32) {
     if !shell.is_open() {
         shell.open(Some(7));
     }
+    let weak = ui.as_weak();
+    FEEDBACK_TIMER.with(|timer| {
+        timer.stop();
+        if status != 0 {
+            timer.start(TimerMode::SingleShot, Duration::from_secs(3), move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.global::<ControlsState>().set_ocr_status(0);
+                }
+            });
+        }
+    });
 }
 
 fn select(
@@ -210,7 +256,7 @@ fn select(
     window
         .window()
         .set_size(PhysicalSize::new(pixels.width(), pixels.height()));
-    window.window().set_fullscreen(true);
+
     let (weak, sh) = (ui.as_weak(), shell.clone());
     window.on_cancel(move || {
         dismiss();
@@ -226,8 +272,7 @@ fn select(
         slint::CloseRequestResponse::HideWindow
     });
 
-    let (weak, sh) = (ui.as_weak(), shell.clone());
-    let hwnd = sh.hwnd().0 as isize;
+    let weak = ui.as_weak();
     let pixels = RefCell::new(Some(pixels));
     window.on_capture(move |x1, y1, x2, y2| {
         let mut pixels = pixels.borrow_mut();
@@ -244,16 +289,23 @@ fn select(
                 let status = match result {
                     Ok(text) if text.trim().is_empty() => 2,
                     Ok(text) => {
-                        if crate::shelf::copy_private_text(
-                            windows::Win32::Foundation::HWND(hwnd as *mut _),
+                        if crate::shelf::copy_text_with_feedback(
                             &text,
+                            Some(crate::settings::t(
+                                "Text copied to the clipboard",
+                                "Texto copiado para a área de transferência",
+                            )),
                         ) {
+                            crate::shelf::remember_ocr_text(text);
                             1
                         } else {
                             4
                         }
                     }
-                    Err(_) => 3,
+                    Err(error) => {
+                        eprintln!("Windows OCR recognition failed: {error}");
+                        3
+                    }
                 };
                 ui.global::<ControlsState>().invoke_ocr_finished(status);
             });
@@ -261,6 +313,13 @@ fn select(
     });
 
     window.show()?;
+    window
+        .window()
+        .set_position(PhysicalPosition::new(rect.left, rect.top));
+    window.window().set_size(PhysicalSize::new(
+        rect.right.abs_diff(rect.left),
+        rect.bottom.abs_diff(rect.top),
+    ));
     SELECTOR.with(|selector| {
         selector.replace(Some(window));
     });
@@ -268,6 +327,7 @@ fn select(
 }
 
 pub fn init(ui: &MainWindow, shell: &Shell) {
+    ACTIVE_SHELL.with(|slot| slot.replace(Some(shell.clone())));
     let (weak, sh) = (ui.as_weak(), shell.clone());
     ui.global::<ControlsState>().on_ocr_finished(move |status| {
         if let Some(ui) = weak.upgrade() {
@@ -285,46 +345,34 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
             feedback(&ui, &sh, 5);
             return;
         };
+        FEEDBACK_TIMER.with(Timer::stop);
         controls.set_ocr_busy(true);
         controls.set_ocr_status(0);
         let delay = ui.global::<Appearance>().get_close_ms().min(1500) as u64 + 140;
         sh.close();
-        let weak = weak.clone();
+        let (weak, shell) = (weak.clone(), sh.clone());
         slint::Timer::single_shot(Duration::from_millis(delay), move || {
+            let hwnd = shell.hwnd();
+            let was_visible = unsafe { IsWindowVisible(hwnd).as_bool() };
+            crate::win::show(hwnd, false);
+            // Flush the compositor after hiding the notch before capturing the monitor.
             std::thread::spawn(move || {
+                let _ = unsafe { windows::Win32::Graphics::Dwm::DwmFlush() };
                 let image = snapshot(rect);
                 let _ = weak.upgrade_in_event_loop(move |ui| {
-                    ui.global::<ControlsState>().invoke_ocr_select(
-                        rect.left,
-                        rect.top,
-                        image.as_ref().map(|p| p.width() as i32).unwrap_or_default(),
-                        image
-                            .as_ref()
-                            .map(|p| p.height() as i32)
-                            .unwrap_or_default(),
-                        image.map(Image::from_rgba8).unwrap_or_default(),
-                    );
+                    let shell = ACTIVE_SHELL.with(|slot| slot.borrow().clone());
+                    if let Some(shell) = shell {
+                        if was_visible {
+                            crate::win::show(shell.hwnd(), true);
+                        }
+                        if image.is_none_or(|pixels| select(&ui, &shell, rect, pixels).is_err()) {
+                            feedback(&ui, &shell, 5);
+                        }
+                    }
                 });
             });
         });
     });
-    let (weak, sh) = (ui.as_weak(), shell.clone());
-    ui.global::<ControlsState>()
-        .on_ocr_select(move |left, top, width, height, image| {
-            let Some(ui) = weak.upgrade() else { return };
-            let rect = RECT {
-                left,
-                top,
-                right: left + width,
-                bottom: top + height,
-            };
-            if image
-                .to_rgba8()
-                .is_none_or(|pixels| select(&ui, &sh, rect, pixels).is_err())
-            {
-                feedback(&ui, &sh, 5);
-            }
-        });
 }
 
 #[cfg(test)]

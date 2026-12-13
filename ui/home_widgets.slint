@@ -232,8 +232,8 @@ export component WeatherW inherits Rectangle {
         Text { x: 16px; y: 14px; text: @tr("Set city"); color: root.ink; font-size: Tokens.fs-label; font-weight: 600; }
         Rectangle {
             x: 12px; y: 38px; width: parent.width - 24px; height: 30px;
-            border-radius: Tokens.r-lg; background: Theme.text.with-alpha(Tokens.a-fill);
-            border-width: ti.has-focus ? 1px : 0px; border-color: root.ink;
+            border-radius: Tokens.r-lg; background: Theme.light-mode ? #ffffffe6 : Theme.text.with-alpha(Tokens.a-fill);
+            border-width: ti.has-focus || Theme.light-mode ? 1px : 0px; border-color: ti.has-focus ? root.ink : Theme.text.with-alpha(0.12);
             ti := TextInput {
                 x: 8px; width: parent.width - 16px; height: parent.height;
                 vertical-alignment: center; font-size: Tokens.fs-label; color: Theme.text;
@@ -255,14 +255,18 @@ export component WeatherW inherits Rectangle {
     if WeatherState.city != "" && !root.editing-city : Rectangle {
         WeatherIcon { x: 16px; y: 12px; size: root.ts >= 64px ? 32px : 24px; code: WeatherState.code; is-day: WeatherState.is-day; ink: root.ink; }
         Rectangle {
-            x: parent.width - 12px - self.width; y: 10px; width: root.width >= 200px ? 50px : 36px; height: 22px; border-radius: 11px; background: Theme.text.with-alpha(Tokens.a-fill);
+            x: parent.width - 12px - self.width; y: 10px; width: root.width >= 200px ? 50px : 36px; height: 22px; border-radius: 11px;
+            background: Theme.light-mode ? #ffffffd9 : Theme.text.with-alpha(Tokens.a-fill);
+            border-width: Theme.light-mode ? 1px : 0px; border-color: Theme.text.with-alpha(0.10);
             accessible-role: button; accessible-label: @tr("Toggle Celsius or Fahrenheit");
             Text { text: WeatherState.fahrenheit ? "°F" : "°C"; color: Theme.dim; font-size: Tokens.fs-caption; horizontal-alignment: center; vertical-alignment: center; }
             TouchArea { mouse-cursor: pointer; clicked => { WeatherState.set-fahrenheit(!WeatherState.fahrenheit); } }
         }
         Rectangle {
             x: parent.width - 12px - (root.width >= 200px ? 50px : 36px) - 4px - (root.width >= 200px ? 50px : 26px); y: 10px;
-            width: root.width >= 200px ? 50px : 26px; height: 22px; border-radius: 11px; background: Theme.text.with-alpha(Tokens.a-fill);
+            width: root.width >= 200px ? 50px : 26px; height: 22px; border-radius: 11px;
+            background: Theme.light-mode ? #ffffffd9 : Theme.text.with-alpha(Tokens.a-fill);
+            border-width: Theme.light-mode ? 1px : 0px; border-color: Theme.text.with-alpha(0.10);
             accessible-role: button; accessible-label: @tr("Change city");
             if root.width >= 200px : Text { text: @tr("city"); color: Theme.dim; font-size: Tokens.fs-micro; horizontal-alignment: center; vertical-alignment: center; }
             if root.width < 200px : Path {
@@ -378,7 +382,7 @@ export component MusicW inherits Rectangle {
         x: parent.width - 74px; y: 14px; size: 26px;
     }
     if root.narrow && !root.tall : IconButton { circle: true;
-        x: parent.width - 44px; y: 14px; size: 28px; label: MusicState.playing ? @tr("Pause") : @tr("Play"); fill: root.ink; ink: Theme.island-bg;
+        x: parent.width - 44px; y: 14px; size: 28px; label: MusicState.playing ? @tr("Pause") : @tr("Play"); fill: root.ink; ink: Theme.light-mode ? #ffffff : Theme.island-bg;
         path: MusicState.playing ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4.5v15l13-7.5z";
         clicked => { MusicState.play-pause(); }
     }
@@ -387,7 +391,7 @@ export component MusicW inherits Rectangle {
         y: root.narrow ? parent.height - 58px : (root.tall ? 78px : 22px); width: root.controls-w; height: 28px; spacing: 0px; alignment: space-between;
         IconButton { circle: true; size: 26px; label: @tr("Previous"); path: "M6 5h2v14H6zM20 5v14L9 12z"; fill: transparent; hover-fill: Theme.text.with-alpha(Tokens.a-fill); clicked => { MusicState.previous(); } }
         IconButton { circle: true;
-            size: 28px; label: MusicState.playing ? @tr("Pause") : @tr("Play"); fill: root.ink; ink: Theme.island-bg;
+            size: 28px; label: MusicState.playing ? @tr("Pause") : @tr("Play"); fill: root.ink; ink: Theme.light-mode ? #ffffff : Theme.island-bg;
             path: MusicState.playing ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4.5v15l13-7.5z";
             clicked => { MusicState.play-pause(); }
         }
@@ -711,7 +715,9 @@ export component StatsW inherits Rectangle {
         x: 12px + (root.stacked ? 0px : k * (root.cellw + root.gap));
         y: root.top + (root.stacked ? k * (root.cellh + root.gap) : 0px);
         width: root.cellw; height: root.cellh;
-        border-radius: Tokens.r-sm; background: Theme.text.with-alpha(Tokens.a-wash);
+        border-radius: Tokens.r-sm;
+        background: Theme.light-mode ? #ffffffb8 : Theme.text.with-alpha(Tokens.a-wash);
+        border-width: Theme.light-mode ? 1px : 0px; border-color: Theme.text.with-alpha(0.08);
         if root.stacked && root.cellh < 56px : Rectangle {
             width: parent.width; height: parent.height;
             Text {
@@ -1177,7 +1183,9 @@ export component AgentsWidget inherits Rectangle {
                 width: root.card-w;
                 height: root.card-h;
                 border-radius: 6px;
-                background: Theme.tile;
+                background: Theme.light-mode ? #ffffffc8 : Theme.tile;
+                border-width: Theme.light-mode ? 1px : 0px;
+                border-color: Theme.text.with-alpha(0.08);
                 property <float> h5: AgentsState.display-pct(ag.h5-pct, AgentsState.show-remaining);
                 property <float> wk: AgentsState.display-pct(ag.wk-pct, AgentsState.show-remaining);
                 VerticalLayout {

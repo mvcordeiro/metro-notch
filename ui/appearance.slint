@@ -2,7 +2,7 @@ import { Skin } from "skin.slint";
 import { Tokens } from "globals.slint";
 import { Theme, Settings } from "globals.slint";
 import { Appearance } from "theme.slint";
-import { Segmented } from "widgets.slint";
+import { Segmented, Switch } from "widgets.slint";
 import { Prefs } from "prefs.slint";
 import { FlarePair } from "flare.slint";
 import { LabeledSlider, ThemeCard, HexField, TextLink, SectionTitle, FieldLabel, Swatch } from "widgets2.slint";
@@ -74,12 +74,13 @@ export component AppearanceTab inherits Flickable {
     property <bool> fonts-open: false;
     property <[color]> accents: [#4cc2ff, #7ee0a6, #ffb454, #ff7aa8, #a99bff];
     // Theme column: compact two-per-row theme cards, then accent swatches and hex field
-    property <int> theme-count: 17;   // cards in the list below; rows grow two at a time
-    property <length> accent-y: 40px + ceil(root.theme-count / 2) * 38px + 6px;
+    property <int> theme-count: 18;   // cards in the list below; rows grow two at a time
+    property <length> theme-y: 42px + auto-fields.preferred-height;
+    property <length> accent-y: root.theme-y + ceil(root.theme-count / 2) * 38px + 6px;
     property <length> col-h: max(root.accent-y + 92px + 40px, 40px + style-fields.preferred-height);
     content-width: self.width;
     content-height: max(self.height, stat-styles.y + stat-styles.height + 12px);
-    function reset-theme() { Appearance.theme = 0; Appearance.radius = -1; Appearance.accent-hex = ""; Appearance.custom-bg = ""; Appearance.custom-ink = ""; Settings.accent-index = 0; Settings.changed(); }
+    function reset-theme() { Appearance.theme = 0; Appearance.auto-theme = 0; Appearance.radius = -1; Appearance.accent-hex = ""; Appearance.custom-bg = ""; Appearance.custom-ink = ""; Settings.accent-index = 0; Settings.changed(); }
     function reset-display() {
         Appearance.mode = 0; Appearance.h-align = 1; Appearance.h-offset = 0; Appearance.top-margin = 0; Appearance.closed-w = 200;
         Settings.changed();
@@ -90,12 +91,41 @@ export component AppearanceTab inherits Flickable {
     }
     Preview { x: Skin.page-pad; y: 0; width: parent.width - 2 * Skin.page-pad; height: 54px; }
     HorizontalLayout {
-        y: 62px; height: root.col-h;
-        padding-left: Skin.page-pad; padding-right: Skin.page-pad; spacing: Tokens.s6;
+        y: 62px; width: root.width; height: root.col-h;
+        padding-left: Skin.page-pad; padding-right: Skin.page-pad; spacing: 16px;
         // --- Theme cards + custom accent
         Rectangle {
+            min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
             SectionTitle { x: 0; y: 0; text: @tr("Theme"); }
             TextLink { x: parent.width - self.width; y: 3px; label: @tr("Reset"); clicked => { root.reset-theme(); } }
+            auto-fields := VerticalLayout {
+                y: 34px; width: parent.width; alignment: start; spacing: 4px;
+                FieldLabel { text: @tr("Automatic light/dark mode"); }
+                Segmented {
+                    options: [@tr("Off"), @tr("Sun"), @tr("Fixed")]; current: Appearance.auto-theme;
+                    picked(i) => { Appearance.auto-theme = i; Settings.changed(); }
+                }
+                if Appearance.auto-theme != 0 : HorizontalLayout {
+                    height: 26px;
+                    FieldLabel { text: @tr("Sync Notch"); }
+                    Switch { label: @tr("Sync Notch"); checked: Appearance.auto-sync-notch;
+                        toggled(c) => { Appearance.auto-sync-notch = c; Settings.changed(); } }
+                }
+                if Appearance.auto-theme != 0 : HorizontalLayout {
+                    height: 26px;
+                    FieldLabel { text: @tr("Sync Windows"); }
+                    Switch { label: @tr("Sync Windows"); checked: Appearance.auto-sync-windows;
+                        toggled(c) => { Appearance.auto-sync-windows = c; Settings.changed(); } }
+                }
+                if Appearance.auto-theme == 2 : LabeledSlider {
+                    min: 0; max: 1439; value: Appearance.auto-light-min; clock-time: true; label: @tr("Light at");
+                    committed(v) => { Appearance.auto-light-min = v; Settings.changed(); }
+                }
+                if Appearance.auto-theme == 2 : LabeledSlider {
+                    min: 0; max: 1439; value: Appearance.auto-dark-min; clock-time: true; label: @tr("Dark at");
+                    committed(v) => { Appearance.auto-dark-min = v; Settings.changed(); }
+                }
+            }
             // Themes, two per row
             for t[i] in [
                 { n: 0, l: "Notch", yr: "Original", bg: #000000, ink: #ffffff, ac: #4cc2ff },
@@ -114,9 +144,10 @@ export component AppearanceTab inherits Flickable {
                 { n: 20, l: "iOS 6", yr: "Skeuo", bg: #21242a, ink: #f6f8fc, ac: #3889f2 },
                 { n: 21, l: "Frutiger", yr: "Metro", bg: #0c2233, ink: #ffffff, ac: #00d8eb },
                 { n: 22, l: "Catppuccin", yr: "Mocha", bg: #1e1e2e, ink: #cdd6f4, ac: #cba6f7 },
-                { n: 23, l: "Tokyo Night", yr: "Dev", bg: #1a1b26, ink: #c0caf5, ac: #7aa2f7 }
+                { n: 23, l: "Tokyo Night", yr: "Dev", bg: #1a1b26, ink: #c0caf5, ac: #7aa2f7 },
+                { n: 24, l: "Frutiger Aero", yr: "Glass", bg: #ddf3f9, ink: #12313b, ac: #107198 }
             ] : ThemeCard {
-                x: mod(i, 2) * (parent.width / 2 + 3px); y: 40px + floor(i / 2) * 38px; width: parent.width / 2 - 3px; height: 34px;
+                x: mod(i, 2) * (parent.width / 2 + 3px); y: root.theme-y + floor(i / 2) * 38px; width: parent.width / 2 - 3px; height: 34px;
                 label: t.l + " · " + t.yr; bg: t.bg; ink: t.ink; acc: t.ac; on: Appearance.theme == t.n;
                 clicked => { if (Appearance.theme != t.n) { Appearance.radius = -1; } Appearance.theme = t.n; Settings.changed(); }
             }
@@ -135,10 +166,11 @@ export component AppearanceTab inherits Flickable {
         }
         // --- Display, position
         Rectangle {
+            min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
             SectionTitle { x: 0; y: 0; text: @tr("Display"); }
             TextLink { x: parent.width - self.width; y: 3px; label: @tr("Reset"); clicked => { root.reset-display(); } }
             VerticalLayout {
-                y: 40px; spacing: 6px; alignment: start;
+                y: 40px; width: parent.width; spacing: 6px; alignment: start;
                 Segmented { options: [@tr("Edge"), @tr("Notch"), @tr("Island"), @tr("Hidden")]; current: Appearance.mode;
                     picked(i) => { Appearance.mode = i; Settings.changed(); } }
                 FieldLabel { text: @tr("Position"); }
@@ -154,10 +186,11 @@ export component AppearanceTab inherits Flickable {
         }
         // --- Size, animation, font
         Rectangle {
+            min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
             SectionTitle { x: 0; y: 0; text: @tr("Style"); }
             TextLink { x: parent.width - self.width; y: 3px; label: @tr("Reset"); clicked => { root.reset-style(); } }
             style-fields := VerticalLayout {
-                y: 40px; spacing: 6px; alignment: start;
+                y: 40px; width: parent.width; spacing: 6px; alignment: start;
                 LabeledSlider { min: 100; max: 140; value: Appearance.width-scale; suffix: " %"; label: @tr("Width");
                     committed(v) => { Appearance.width-scale = v; Settings.changed(); } }
                 LabeledSlider { min: 0; max: 48; value: Theme.corner / 1px; suffix: " px"; label: @tr("Outer corner radius");

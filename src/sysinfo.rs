@@ -214,3 +214,61 @@ pub fn toggle_radio(bluetooth: bool) {
         }
     }
 }
+
+const POWER_EFFICIENCY: windows::core::GUID =
+    windows::core::GUID::from_u128(0x961cc777_2547_4f9d_8174_7d86181b8a7a);
+
+fn on_battery() -> Option<windows::Win32::System::Power::SYSTEM_POWER_STATUS> {
+    use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    let mut status = SYSTEM_POWER_STATUS::default();
+    unsafe { GetSystemPowerStatus(&mut status).ok()? };
+    (status.ACLineStatus == 0 && status.BatteryFlag & 128 == 0).then_some(status)
+}
+
+fn overlay_api<T: Copy>(name: windows::core::PCSTR, call: impl FnOnce(T) -> bool) -> Option<bool> {
+    use windows::Win32::Foundation::FreeLibrary;
+    use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
+    unsafe {
+        let library = LoadLibraryExW(w!("powrprof.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
+        let result = GetProcAddress(library, name)
+            .map(|proc| call(std::mem::transmute_copy(&proc)));
+        let _ = FreeLibrary(library);
+        result
+    }
+}
+
+pub fn energy_saver() -> i32 {
+    if let Some(status) = on_battery() {
+        return i32::from(status.SystemStatusFlag != 0);
+    }
+    type Read = unsafe extern "system" fn(*mut windows::core::GUID) -> u32;
+    let mut scheme = windows::core::GUID::zeroed();
+    match overlay_api::<Read>(windows::core::s!("PowerGetEffectiveOverlayScheme"), |read| unsafe {
+        read(&mut scheme) == 0
+    }) {
+        Some(true) => i32::from(scheme == POWER_EFFICIENCY),
+        _ => -1,
+    }
+}
+
+pub fn set_energy_saver(enable: bool) -> bool {
+    if on_battery().is_some() {
+        use std::os::windows::process::CommandExt;
+        use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+        let powercfg = |args: &[&str]| {
+            std::process::Command::new("powercfg.exe")
+                .args(args)
+                .creation_flags(CREATE_NO_WINDOW.0)
+                .output()
+                .is_ok_and(|result| result.status.success())
+        };
+        let threshold = if enable { "100" } else { "0" };
+        return powercfg(&["/setdcvalueindex", "SCHEME_CURRENT", "SUB_ENERGYSAVER", "ESBATTTHRESHOLD", threshold])
+            && powercfg(&["/setactive", "SCHEME_CURRENT"]);
+    }
+    type Write = unsafe extern "system" fn(windows::core::GUID) -> u32;
+    let scheme = if enable { POWER_EFFICIENCY } else { windows::core::GUID::zeroed() };
+    overlay_api::<Write>(windows::core::s!("PowerSetActiveOverlayScheme"), |write| unsafe {
+        write(scheme) == 0
+    }) == Some(true)
+}

@@ -399,12 +399,9 @@ fn on_update() {
         }
         let Some(r) = (unsafe { read_clipboard(st.hwnd) }) else { return };
         let item = match r {
-            Read::Text(t) => {
-                if looks_secret(&t) {
-                    return;
-                }
-                let h = hash_of(t.as_bytes(), 0);
-                Item { id: 0, kind: classify(&t), text: t, hash: h, pinned: false, full: None, thumb: None }
+            Read::Text(text) => {
+                let Some(item) = text_item(text) else { return };
+                item
             }
             Read::Image(w, h, d) => {
                 let hs = hash_of(&d, 1);
@@ -412,30 +409,59 @@ fn on_update() {
                 Item { id: 0, kind: "image", text: String::new(), hash: hs, pinned: false, full: Some((w, h, d)), thumb: Some(thumb) }
             }
         };
-        if let Some(pos) = st.items.iter().position(|i| i.hash == item.hash) {
-            let it = st.items.remove(pos);
-            st.items.insert(0, it);
-        } else {
-            st.next_id += 1;
-            let mut item = item;
-            item.id = st.next_id;
-            st.items.insert(0, item);
-            while st.items.len() > CAP {
-                match st.items.iter().rposition(|i| !i.pinned) {
-                    Some(p) => { st.items.remove(p); }
-                    None => break,
-                }
+        remember(st, item);
+    });
+}
+
+fn text_item(text: String) -> Option<Item> {
+    if looks_secret(&text) {
+        return None;
+    }
+    Some(Item {
+        id: 0,
+        kind: classify(&text),
+        hash: hash_of(text.as_bytes(), 0),
+        text,
+        pinned: false,
+        full: None,
+        thumb: None,
+    })
+}
+
+fn remember(st: &mut Store, item: Item) {
+    if let Some(pos) = st.items.iter().position(|i| i.hash == item.hash) {
+        let it = st.items.remove(pos);
+        st.items.insert(0, it);
+    } else {
+        st.next_id += 1;
+        let mut item = item;
+        item.id = st.next_id;
+        st.items.insert(0, item);
+        while st.items.len() > CAP {
+            match st.items.iter().rposition(|i| !i.pinned) {
+                Some(p) => { st.items.remove(p); }
+                None => break,
             }
         }
-        // Bound memory: full-size images are only kept in RAM, at most ~48 MB in total.
-        let mut total: usize = st.items.iter().filter_map(|i| i.full.as_ref().map(|f| f.2.len())).sum();
-        while total > 48 << 20 {
-            let Some(p) = st.items.iter().rposition(|i| i.full.is_some() && !i.pinned) else { break };
-            total -= st.items[p].full.as_ref().map_or(0, |f| f.2.len());
-            st.items.remove(p);
+    }
+    // Bound memory: full-size images are only kept in RAM, at most ~48 MB in total.
+    let mut total: usize = st.items.iter().filter_map(|i| i.full.as_ref().map(|f| f.2.len())).sum();
+    while total > 48 << 20 {
+        let Some(p) = st.items.iter().rposition(|i| i.full.is_some() && !i.pinned) else { break };
+        total -= st.items[p].full.as_ref().map_or(0, |f| f.2.len());
+        st.items.remove(p);
+    }
+    persist(st);
+    refresh(st);
+}
+
+/// Record OCR output using the same privacy rules as clipboard listener events.
+pub fn remember_ocr_text(text: String) {
+    let Some(item) = text_item(text) else { return };
+    with_store(|st| {
+        if st.ui.upgrade().is_some_and(|ui| !ui.global::<ShelfState>().get_paused()) {
+            remember(st, item);
         }
-        persist(st);
-        refresh(st);
     });
 }
 
@@ -445,10 +471,6 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
         return LRESULT(0);
     }
     DefWindowProcW(h, m, w, l)
-}
-
-pub fn copy_private_text(hwnd: HWND, text: &str) -> bool {
-    unsafe { set_text(hwnd, text, true) }
 }
 
 unsafe fn set_text(hwnd: HWND, t: &str, private: bool) -> bool {

@@ -21,6 +21,7 @@ pub enum WinEvent {
     TrayRight,
     DisplayChange,
     ThemeChanged,
+    TimeOrResume,
     ForegroundChanged(bool), // true when the new foreground window is ours
     PowerStatus,
     Brightness(u32), // percent
@@ -287,6 +288,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             }
         }
         WM_POWERBROADCAST => {
+            if wp.0 == 0x12 {
+                emit(WinEvent::TimeOrResume);
+            }
             if wp.0 == 0xA {
                 emit(WinEvent::PowerStatus); // PBT_APMPOWERSTATUSCHANGE
             } else if wp.0 == 0x8013 && lp.0 != 0 {
@@ -326,6 +330,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             return LRESULT(0);
         }
         WM_DISPLAYCHANGE | WM_DPICHANGED => emit(WinEvent::DisplayChange),
+        WM_TIMECHANGE => emit(WinEvent::TimeOrResume),
         WM_SETTINGCHANGE => {
             let is_theme = lp.0 != 0 && PCWSTR(lp.0 as *const u16).to_string().map(|s| s == "ImmersiveColorSet").unwrap_or(false);
             emit(if is_theme { WinEvent::ThemeChanged } else { WinEvent::DisplayChange });

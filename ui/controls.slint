@@ -2,8 +2,8 @@ import { Button, LineEdit, ScrollView } from "std-widgets.slint";
 import { Tokens } from "globals.slint";
 import { Theme } from "globals.slint";
 import { Prefs } from "prefs.slint";
-import { MTile, ToolTile, StateTile, StatTile, Card } from "widgets2.slint";
-import { Slider, IconGlyph, Skin } from "widgets.slint";
+import { MTile, ToolTile, StateTile, StatTile, StatBar, Card } from "widgets2.slint";
+import { Motion, Slider, IconGlyph, Skin } from "widgets.slint";
 
 export struct BluetoothRow { name: string, connected: bool, battery: int }
 export struct WifiRow { name: string, connected: bool, signal: int, needs-password: bool, supported: bool }
@@ -21,6 +21,12 @@ export global ControlsState {
     in-out property <bool> charging: false;
     in-out property <string> battery-text: "";
     in-out property <bool> dark: true;
+    in-out property <int> night-light: -1;
+    in-out property <int> energy-saver: -1;
+    in-out property <int> live-captions: -1;
+    callback toggle-night-light();
+    callback toggle-energy-saver();
+    callback toggle-live-captions();
     in-out property <bool> awake: false;
     in-out property <bool> camera-panel;
     in-out property <bool> camera-ready;
@@ -30,7 +36,6 @@ export global ControlsState {
     in-out property <int> ocr-status;
     callback start-ocr();
     callback ocr-finished(int);
-    callback ocr-select(int, int, int, int, image);
     callback open-camera();
     callback close-camera();
     in-out property <float> cpu;
@@ -58,14 +63,13 @@ export global ControlsState {
     callback load-wifi();
     callback change-wifi(int, string);
     callback toggle-radio(bool);     // true = Bluetooth, false = Wi-Fi
-    out property <length> slider-height: max(has-battery ? 80px : 0px,
-        has-volume && has-brightness ? 96px : has-volume || has-brightness ? 56px : 0px);
-    out property <length> target-height: camera-panel ? 296px :
+    out property <length> slider-height: has-volume && has-brightness ? 74px : has-volume || has-brightness ? 40px : 0px;
+    out property <length> target-height: camera-panel ? 518px :
         wifi-panel ? 164px + min(max(networks.length, wifi-busy ? 4 : 1), 7) * 36px :
         bluetooth-panel ? 156px + min(max(peripherals.length, bluetooth-busy ? 4 : 1), 7) * 32px :
         400px + (slider-height > 0px ? slider-height + 8px : 0px)
-            + (custom.length > 0 ? 48px : 0px)
-            + (ocr-status != 0 || ocr-busy ? 32px : 0px);
+            + (pin-error || pinned-title != "" ? 26px : 0px)
+            + (custom.length > 0 ? 48px : 0px);
     callback resize();
     callback refresh();             // page became visible: re-read everything
     callback set-volume(float);
@@ -254,15 +258,93 @@ component CameraPanel inherits Rectangle {
             Button { text: @tr("Back"); clicked => { ControlsState.close-camera(); } }
             Text { text: @tr("Camera mirror"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
         }
-        if ControlsState.camera-ready : Image {
-            source: ControlsState.camera-frame;
-            height: 180px;
-            image-fit: contain;
+        if ControlsState.camera-ready : Rectangle {
+            height: max(0px, min(parent.height - 76px, self.width * 9 / 16));
+            border-radius: Skin.inner-r(Tokens.s4, Tokens.r-md);
+            clip: true;
+            Image { width: 100%; height: 100%; source: ControlsState.camera-frame; image-fit: cover; }
         }
         if !ControlsState.camera-ready : Text {
             text: ControlsState.camera-error ? @tr("Camera unavailable or in use") : @tr("Opening camera");
             color: Theme.dim;
             horizontal-alignment: center;
+        }
+    }
+}
+
+// Compact secondary pill button (36px tall): icon + single-line label (+ active fill when toggleable).
+component CompactControl inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    in property <int> state: 0;
+    in property <bool> toggleable: false;
+    in property <bool> unavailable-clickable: false;
+    in property <brush> tint: Theme.accent;
+    callback clicked();
+    property <bool> on: root.toggleable && root.state == 1;
+    min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+    height: 36px;
+    border-radius: Tokens.r-md;
+    opacity: root.toggleable && root.state < 0 && !root.unavailable-clickable ? Tokens.a-disabled : 1;
+    background: root.on ? root.tint
+        : (ta.has-hover ? (Theme.light-mode ? #ffffff : Theme.text.with-alpha(Tokens.a-strong)) : Theme.tile);
+    border-width: !root.on && Theme.light-mode ? 1px : 0px;
+    border-color: Theme.tile-border;
+    transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
+    animate background { duration: Motion.fast; }
+    animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
+    accessible-role: button;
+    accessible-label: root.toggleable
+        ? root.label + ", " + (root.state < 0 ? @tr("N/A") : (root.on ? @tr("On") : @tr("Off")))
+        : root.label;
+    accessible-checkable: root.toggleable;
+    accessible-checked: root.on;
+    accessible-action-default => { if !root.toggleable || root.state >= 0 || root.unavailable-clickable { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 10px; padding-right: 10px; spacing: 7px; alignment: center;
+        IconGlyph { text: root.glyph; font-size: 15px; width: 18px; color: root.on ? Theme.on-accent : Theme.text; }
+        Text {
+            text: root.label; font-size: Tokens.fs-caption;
+            font-weight: root.on ? 600 : 500;
+            color: root.on ? Theme.on-accent : Theme.text;
+            vertical-alignment: center; overflow: elide;
+            min-width: 0px; horizontal-stretch: 1;
+        }
+    }
+    ta := TouchArea {
+        enabled: !root.toggleable || root.state >= 0 || root.unavailable-clickable;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Compact horizontal Battery card paired side-by-side with Energy saver.
+component BatteryCard inherits Card {
+    min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+    accessible-role: text;
+    accessible-label: @tr("Battery") + " " + (ControlsState.has-battery ? ControlsState.battery-pct + "%" : @tr("N/A"))
+        + (ControlsState.has-battery && ControlsState.charging ? " " + @tr("Charging") : "");
+    property <color> ink: ControlsState.charging ? Theme.green : (ControlsState.has-battery && ControlsState.battery-pct <= 20 ? Theme.pink : Theme.accent);
+    if ControlsState.has-battery : StatBar {
+        x: 10px; y: parent.height - 12px; width: parent.width - 20px; height: 8px;
+        thick: Prefs.stat-style == 2 ? 4px : 3px;
+        fraction: ControlsState.battery-pct / 100;
+        tint: root.ink;
+        tile-x: 0px; tile-y: 0px; tile-w: root.width; tile-h: root.height; tile-radius: Tokens.r-md;
+    }
+    HorizontalLayout {
+        x: 10px; y: 4px; width: parent.width - 20px; height: ControlsState.has-battery ? parent.height - 16px : parent.height - 8px;
+        spacing: 8px;
+        IconGlyph { text: ControlsState.charging ? "\u{EA93}" : "\u{EBAA}"; font-size: 18px; width: 22px; color: root.ink; }
+        VerticalLayout {
+            alignment: center; spacing: 0px; horizontal-stretch: 1;
+            Text { text: @tr("Battery"); font-size: Tokens.fs-caption; color: Theme.dim; overflow: elide; }
+            if ControlsState.has-battery && ControlsState.charging : Text { text: @tr("Charging"); font-size: Tokens.fs-micro; color: Theme.green; overflow: elide; }
+        }
+        Text {
+            text: ControlsState.has-battery ? ControlsState.battery-pct + "%" : @tr("N/A");
+            font-size: Tokens.fs-title; font-weight: Theme.display-weight; color: Theme.text;
+            vertical-alignment: center; horizontal-alignment: right;
         }
     }
 }
@@ -273,14 +355,60 @@ export component ControlsPage inherits Rectangle {
     changed desired-height => { ControlsState.resize(); }
     if !ControlsState.wifi-panel && !ControlsState.bluetooth-panel && !ControlsState.camera-panel : VerticalLayout {
         padding-left: max(Tokens.s4, Skin.page-pad); padding-right: max(Tokens.s4, Skin.page-pad); padding-top: 6px; padding-bottom: 14px; spacing: Tokens.s2;
-        // 1. Volume + brightness in one compact card, battery beside it
+
+        // 1. Primary radios & display
+        HorizontalLayout {
+            spacing: Tokens.s2; height: 48px;
+            StateTile {
+                min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                glyph: "\u{E701}"; label: @tr("Wi-Fi"); state: ControlsState.wifi;
+                details-label: @tr("Wi-Fi networks");
+                clicked => { ControlsState.toggle-radio(false); }
+                details => {
+                    ControlsState.wifi-panel = true;
+                    ControlsState.wifi-requested = false;
+                    ControlsState.load-wifi();
+                }
+            }
+            StateTile {
+                min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                glyph: "\u{E702}"; label: @tr("Bluetooth"); state: ControlsState.bt;
+                details-label: @tr("Paired devices");
+                clicked => { ControlsState.toggle-radio(true); }
+                details => { ControlsState.bluetooth-panel = true; ControlsState.load-bluetooth(); }
+            }
+            StateTile {
+                min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                glyph: "\u{E708}"; label: @tr("Night light"); state: ControlsState.night-light;
+                unavailable-clickable: true;
+                clicked => { ControlsState.toggle-night-light(); }
+            }
+        }
+        // 2. Compact secondary toggles & actions (36px pills)
+        HorizontalLayout {
+            spacing: Tokens.s2; height: 36px;
+            CompactControl { glyph: "\u{E7F0}"; label: @tr("Live captions"); toggleable: true; state: ControlsState.live-captions; unavailable-clickable: true; clicked => { ControlsState.toggle-live-captions(); } }
+            CompactControl { glyph: "\u{E7ED}"; label: @tr("Do not disturb"); clicked => { ControlsState.tool(13); } }
+            CompactControl { glyph: "\u{E709}"; label: @tr("Airplane mode"); clicked => { ControlsState.tool(9); } }
+        }
+        HorizontalLayout {
+            spacing: Tokens.s2; height: 36px;
+            CompactControl { glyph: "\u{E7E8}"; label: @tr("Keep awake"); toggleable: true; state: ControlsState.awake ? 1 : 0; tint: Theme.green; clicked => { ControlsState.toggle-awake(); } }
+            CompactControl { glyph: "\u{E718}"; label: @tr("Always on top"); toggleable: true; state: ControlsState.pinned-title == "" ? 0 : 1; clicked => { ControlsState.toggle-pin(); } }
+            CompactControl { glyph: "\u{E722}"; label: @tr("Camera"); clicked => { ControlsState.open-camera(); } }
+        }
+        if ControlsState.pin-error || ControlsState.pinned-title != "" : Text {
+            height: 18px;
+            text: ControlsState.pin-error ? @tr("Could not change window pin") : ControlsState.pinned-title;
+            font-size: Tokens.fs-caption; vertical-alignment: center; color: ControlsState.pin-error ? Theme.pink : Theme.dim; overflow: elide;
+        }
+        // 3. Volume & Brightness sliders
         if ControlsState.slider-height > 0px : HorizontalLayout {
             height: ControlsState.slider-height;
-            spacing: Tokens.s2;
             Card {
                 horizontal-stretch: 1;
                 VerticalLayout {
-                    padding: Tokens.s3; spacing: Tokens.s2; alignment: center;
+                    padding-left: Tokens.s3; padding-right: Tokens.s3; spacing: 2px; alignment: center;
                     if ControlsState.has-volume : SliderRow {
                         glyph: ControlsState.muted || ControlsState.volume < 0.005 ? "\u{E74F}" : (ControlsState.volume < 0.34 ? "\u{E993}" : (ControlsState.volume < 0.67 ? "\u{E994}" : "\u{E995}"));
                         title: ControlsState.muted ? @tr("Volume (muted)") : @tr("Volume");
@@ -299,93 +427,26 @@ export component ControlsPage inherits Rectangle {
                     }
                 }
             }
-            if ControlsState.has-battery : Card {
-                width: 176px;
-                accessible-role: text;
-                accessible-label: @tr("Battery") + " " + ControlsState.battery-text;
-                HorizontalLayout {
-                    padding: Tokens.s3; spacing: 10px;
-                    IconGlyph {
-                        text: ControlsState.charging ? "\u{E83E}" : "\u{E83F}"; font-size: 24px; width: 28px;
-                        color: ControlsState.charging ? Theme.green : (ControlsState.battery-pct <= 20 ? Theme.pink : Theme.text);
-                    }
-                    VerticalLayout {
-                        alignment: center; spacing: 2px; padding-bottom: Tokens.s2;
-                        Text { text: @tr("Battery"); font-size: Tokens.fs-caption; color: Theme.dim; height: 16px; }
-                        Text { text: ControlsState.battery-pct + "%"; font-size: Tokens.fs-stat; font-weight: Theme.display-weight; color: Theme.text; height: 30px; vertical-alignment: center; }
-                    }
-                }
-                Rectangle {
-                    x: 12px; y: parent.height - 15px; width: parent.width - 24px; height: 3px; background: Theme.text.with-alpha(Tokens.a-strong);
-                    Rectangle {
-                        x: 0px; width: parent.width * ControlsState.battery-pct / 100; height: 3px;
-                        background: ControlsState.charging ? Theme.green : (ControlsState.battery-pct <= 20 ? Theme.pink : Theme.accent);
-                    }
-                }
+        }
+        // 4. Power group: Battery + Energy saver side-by-side
+        HorizontalLayout {
+            spacing: Tokens.s2; height: 52px;
+            BatteryCard {}
+            StateTile {
+                min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                glyph: "\u{E83E}"; label: @tr("Energy saver"); state: ControlsState.energy-saver;
+                unavailable-clickable: true;
+                clicked => { ControlsState.toggle-energy-saver(); }
             }
         }
-        // 2. Live stats (sampled only while this page is visible)
+        // 5. System stats (equal-width cards: CPU, RAM, GPU, Disk C:, Network)
         HorizontalLayout {
-            spacing: Tokens.s2; height: 92px;
+            spacing: Tokens.s2; height: 80px;
             StatTile { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; label: @tr("CPU"); value: Math.round(ControlsState.cpu * 100) + "%"; fraction: ControlsState.cpu; }
             StatTile { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; label: @tr("RAM"); value: Math.round(ControlsState.ram * 100) + "%"; detail: ControlsState.ram-text; fraction: ControlsState.ram; }
             StatTile { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; label: @tr("GPU"); value: ControlsState.has-gpu ? Math.round(ControlsState.gpu * 100) + "%" : @tr("N/A"); fraction: ControlsState.has-gpu ? ControlsState.gpu : -1; }
             StatTile { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; label: @tr("Disk C:"); value: Math.round(ControlsState.disk * 100) + "%"; detail: ControlsState.disk-text; fraction: ControlsState.disk; }
-            StatTile { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; label: @tr("Network"); value: "\u{2193} " + ControlsState.net-down; detail: "\u{2191} " + ControlsState.net-up; }
-        }
-        HorizontalLayout {
-            spacing: Tokens.s2; height: 56px;
-            StateTile {
-                glyph: "\u{E701}"; label: @tr("Wi-Fi"); state: ControlsState.wifi;
-                clicked => { ControlsState.toggle-radio(false); }
-            }
-            ToolTile {
-                glyph: "\u{E76C}"; label: @tr("Wi-Fi networks");
-                clicked => {
-                    ControlsState.wifi-panel = true;
-                    ControlsState.wifi-requested = false;
-                    ControlsState.load-wifi();
-                }
-            }
-            StateTile {
-                glyph: "\u{E702}"; label: @tr("Bluetooth"); state: ControlsState.bt;
-                clicked => { ControlsState.toggle-radio(true); }
-            }
-            ToolTile { glyph: "\u{E76C}"; label: @tr("Paired devices"); clicked => { ControlsState.bluetooth-panel = true; ControlsState.load-bluetooth(); } }
-            ToolTile { glyph: "\u{E722}"; label: @tr("Camera"); clicked => { ControlsState.open-camera(); } }
-        }
-        HorizontalLayout {
-            spacing: Tokens.s2; height: 56px;
-            ToolTile { glyph: "\u{E709}"; label: @tr("Airplane mode"); clicked => { ControlsState.tool(9); } }
-            ToolTile { glyph: "\u{E83E}"; label: @tr("Energy saver"); clicked => { ControlsState.tool(10); } }
-            ToolTile { glyph: "\u{E708}"; label: @tr("Night light"); clicked => { ControlsState.tool(11); } }
-            ToolTile { glyph: "\u{E7F0}"; label: @tr("Live captions"); clicked => { ControlsState.tool(12); } }
-            ToolTile { glyph: "\u{E7ED}"; label: @tr("Do not disturb"); clicked => { ControlsState.tool(13); } }
-        }
-        HorizontalLayout {
-            spacing: Tokens.s2; height: 56px;
-            StateTile {
-                glyph: "\u{E7E8}"; label: @tr("Keep awake"); state: ControlsState.awake ? 1 : 0; tint: Theme.green;
-                clicked => { ControlsState.toggle-awake(); }
-            }
-            StateTile {
-                glyph: "\u{E718}"; label: @tr("Always on top"); state: ControlsState.pinned-title == "" ? 0 : 1;
-                clicked => { ControlsState.toggle-pin(); }
-            }
-            Text {
-                text: ControlsState.pin-error ? @tr("Could not change window pin") : ControlsState.pinned-title;
-                vertical-alignment: center; color: Theme.text; wrap: word-wrap;
-                horizontal-stretch: 2;
-            }
-        }
-        if ControlsState.ocr-status != 0 || ControlsState.ocr-busy : Text {
-            text: ControlsState.ocr-busy ? @tr("Reading selected text") :
-                ControlsState.ocr-status == 1 ? @tr("Text copied to the clipboard") :
-                ControlsState.ocr-status == 2 ? @tr("No text found in the selection") :
-                ControlsState.ocr-status == 3 ? @tr("Windows OCR could not read the selection") :
-                ControlsState.ocr-status == 4 ? @tr("Could not write to the clipboard") : @tr("Could not capture the screen");
-            color: Theme.dim;
-            height: 24px; vertical-alignment: center;
+            StatTile { min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; label: @tr("Network"); value-size: Tokens.fs-title; value: "\u{2193} " + ControlsState.net-down; detail: "\u{2191} " + ControlsState.net-up; }
         }
         // 4. Tools
         HorizontalLayout {

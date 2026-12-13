@@ -20,7 +20,9 @@ export component MTile inherits Rectangle {
     border-radius: Tokens.r-md;
     border-top-left-radius: Tokens.r-md; border-top-right-radius: Tokens.r-md;
     border-bottom-left-radius: root.bl; border-bottom-right-radius: root.br;
-    background: root.on ? root.tint : (ta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.tile);
+    background: root.on ? root.tint : (ta.has-hover ? (Theme.light-mode ? #ffffff : Theme.text.with-alpha(Tokens.a-strong)) : Theme.tile);
+    border-width: !root.on && Theme.light-mode ? 1px : 0px;
+    border-color: Theme.tile-border;
     transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
     animate background { duration: Motion.fast; }
     animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
@@ -110,7 +112,7 @@ export component HexField inherits Rectangle {
     callback edited(string);
     callback focus-changed(bool);
     height: 30px; border-radius: Tokens.r-sm; background: Theme.tile;
-    border-width: 1px; border-color: ti.has-focus ? Theme.accent : transparent;
+    border-width: ti.has-focus || Theme.light-mode ? 1px : 0px; border-color: ti.has-focus ? Theme.accent : Theme.tile-border;
     animate border-color { duration: Motion.fast; }
     accessible-role: text-input;
     accessible-label: root.label;
@@ -134,7 +136,7 @@ export component TextField inherits Rectangle {
     callback focus-changed(bool);
     callback accepted();
     height: Tokens.hit-md; border-radius: Tokens.r-sm; background: Theme.tile;
-    border-width: 1px; border-color: ti.has-focus ? Theme.accent : transparent;
+    border-width: ti.has-focus || Theme.light-mode ? 1px : 0px; border-color: ti.has-focus ? Theme.accent : Theme.tile-border;
     animate border-color { duration: Motion.fast; }
     accessible-role: text-input;
     accessible-label: root.placeholder;
@@ -257,7 +259,7 @@ export component StatBar inherits Rectangle {
     height: 14px;
     if Prefs.stat-style == 0 || (Prefs.stat-style == 1 && root.tile-w <= 0px) : Rectangle {
         x: 0px; y: (parent.height - root.thick) / 2; width: parent.width; height: root.thick; border-radius: root.thick / 2;
-        background: Theme.text.with-alpha(Tokens.a-strong);
+        background: Theme.text.with-alpha(Theme.light-mode ? 0.12 : Tokens.a-strong);
         Rectangle {
             x: 0px; y: 0px; width: parent.width * root.f; height: parent.height; border-radius: root.thick / 2; background: root.tint;
             animate width { duration: Motion.slower; easing: Tokens.ease; }
@@ -272,7 +274,7 @@ export component StatBar inherits Rectangle {
         x: 0px; y: (parent.height - 5px) / 2; width: parent.width; height: 5px; spacing: 2px;
         for k in 10 : Rectangle {
             border-radius: 1px;
-            background: root.f * 10 > k + 0.25 ? root.tint : Theme.text.with-alpha(Tokens.a-strong);
+            background: root.f * 10 > k + 0.25 ? root.tint : Theme.text.with-alpha(Theme.light-mode ? 0.12 : Tokens.a-strong);
             animate background { duration: Motion.base; }
         }
     }
@@ -280,6 +282,7 @@ export component StatBar inherits Rectangle {
 // Card: the plain tile-coloured panel.
 export component Card inherits Rectangle {
     border-radius: Tokens.r-md; background: Theme.tile;
+    border-width: Theme.light-mode ? 1px : 0px; border-color: Theme.tile-border;
 }
 
 // Slider with a label and a live integer value. `committed` fires on release; `shown` is the live value while dragging.
@@ -289,13 +292,14 @@ export component LabeledSlider inherits Rectangle {
     in property <int> value;
     in property <string> suffix: "";
     in property <string> label;
+    in property <bool> clock-time;
     out property <int> shown: sl.pressed ? root.drag : root.value;
     property <int> drag: root.value;
     callback committed(int);
     height: Tokens.hit-lg;
     Text { x: 0; y: 0; width: Math.max(0px, reading.x - 6px); height: 18px; text: root.label; font-size: Tokens.fs-caption; color: Theme.dim; vertical-alignment: center; overflow: elide; }
     reading := Text {
-        x: parent.width - self.width; width: self.preferred-width; y: 0; height: 18px; text: root.shown + root.suffix;
+        x: parent.width - self.width; width: self.preferred-width; y: 0; height: 18px; text: root.clock-time ? (floor(root.shown / 60) < 10 ? "0" : "") + floor(root.shown / 60) + ":" + (mod(root.shown, 60) < 10 ? "0" : "") + mod(root.shown, 60) : root.shown + root.suffix;
         font-size: Tokens.fs-caption; font-weight: 600; color: Theme.text; horizontal-alignment: right; vertical-alignment: center;
     }
     sl := Slider {
@@ -314,10 +318,12 @@ export component ToolTile inherits Rectangle {
     // set by a page for the tile that sits in the island's bottom corner, so it stays concentric with it
     in property <length> bl: Tokens.r-md;
     in property <length> br: Tokens.r-md;
+    min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
     border-radius: Tokens.r-md;
     border-top-left-radius: Tokens.r-md; border-top-right-radius: Tokens.r-md;
     border-bottom-left-radius: root.bl; border-bottom-right-radius: root.br;
-    background: ta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.tile;
+    background: ta.has-hover ? (Theme.light-mode ? #ffffff : Theme.text.with-alpha(Tokens.a-strong)) : Theme.tile;
+    border-width: Theme.light-mode ? 1px : 0px; border-color: Theme.tile-border;
     transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
     animate background { duration: Motion.fast; }
     animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
@@ -339,10 +345,14 @@ export component StateTile inherits Rectangle {
     in property <int> state;
     in property <brush> tint: Theme.accent;
     callback clicked();
+    callback details();
+    in property <string> details-label;
+    in property <bool> unavailable-clickable;
     property <bool> on: root.state == 1;
     border-radius: Tokens.r-md;
-    opacity: root.state < 0 ? Tokens.a-disabled : 1;
-    background: root.on ? root.tint : (ta.has-hover && root.state >= 0 ? Theme.text.with-alpha(Tokens.a-strong) : Theme.tile);
+    opacity: root.state < 0 && !root.unavailable-clickable && root.details-label == "" ? Tokens.a-disabled : 1;
+    background: root.on ? root.tint : (ta.has-hover && root.state >= 0 ? (Theme.light-mode ? #ffffff : Theme.text.with-alpha(Tokens.a-strong)) : Theme.tile);
+    border-width: !root.on && Theme.light-mode ? 1px : 0px; border-color: Theme.tile-border;
     transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
     animate background { duration: Motion.fast; }
     animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
@@ -350,9 +360,9 @@ export component StateTile inherits Rectangle {
     accessible-label: root.label + ", " + (root.state < 0 ? @tr("N/A") : (root.on ? @tr("On") : @tr("Off")));
     accessible-checkable: true;
     accessible-checked: root.on;
-    accessible-action-default => { if root.state >= 0 { root.clicked(); } }
+    accessible-action-default => { if root.state >= 0 || root.unavailable-clickable { root.clicked(); } }
     HorizontalLayout {
-        padding-left: 10px; padding-right: 10px; spacing: 8px;
+        padding-left: 10px; padding-right: root.details-label == "" ? 10px : 34px; spacing: 8px;
         IconGlyph { text: root.glyph; font-size: Tokens.fs-title; width: 24px; color: root.on ? Theme.on-accent : Theme.text; }
         VerticalLayout {
             alignment: center; spacing: 2px;
@@ -363,16 +373,48 @@ export component StateTile inherits Rectangle {
             }
         }
     }
-    ta := TouchArea { enabled: root.state >= 0; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    ta := TouchArea {
+        enabled: root.state >= 0 || root.unavailable-clickable || root.details-label != "";
+        mouse-cursor: pointer;
+        clicked => { if root.state >= 0 || root.unavailable-clickable { root.clicked(); } }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right && root.details-label != "" {
+                root.details();
+            }
+        }
+    }
+    if root.details-label != "" : Rectangle {
+        x: parent.width - 30px; width: 30px; height: parent.height;
+        border-radius: Tokens.r-md;
+        background: arrow.has-hover ? Theme.text.with-alpha(Tokens.a-fill) : transparent;
+        accessible-role: button;
+        accessible-label: root.details-label;
+        accessible-action-default => { root.details(); }
+        Text {
+            text: "\u{203a}";
+            color: root.on ? Theme.on-accent : Theme.text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        arrow := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.details(); }
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.right { root.details(); }
+            }
+        }
+    }
 }
 
 // Live stat: small label, big light number, optional detail line and the shared StatBar.
 export component StatTile inherits Rectangle {
     in property <string> label;
     in property <string> value;
+    in property <length> value-size: Tokens.fs-stat;
     in property <string> detail;
     in property <float> fraction: -1;   // < 0: no bar
     border-radius: Tokens.r-md; background: Theme.tile;
+    border-width: Theme.light-mode ? 1px : 0px; border-color: Theme.tile-border;
     accessible-role: text;
     accessible-label: root.label + " " + root.value + " " + root.detail;
     if root.fraction >= 0 : StatBar {
@@ -381,9 +423,9 @@ export component StatTile inherits Rectangle {
         tile-x: 0px; tile-y: 0px; tile-w: root.width; tile-h: root.height; tile-radius: Tokens.r-md;
     }
     VerticalLayout {
-        padding: Tokens.s3; spacing: 0px; alignment: start;
+        padding-left: Tokens.s3; padding-right: Tokens.s3; padding-top: Tokens.s2; spacing: 0px; alignment: start;
         Text { text: root.label; font-size: Tokens.fs-caption; color: Theme.dim; height: 16px; overflow: elide; }
-        Text { text: root.value; font-size: Tokens.fs-stat; font-weight: Theme.display-weight; color: Theme.text; height: 32px; vertical-alignment: center; overflow: elide; }
+        Text { text: root.value; font-size: root.value-size; font-weight: Theme.display-weight; color: Theme.text; height: 28px; vertical-alignment: center; overflow: elide; }
         Text { text: root.detail; font-size: Tokens.fs-caption; color: Theme.faint; height: 16px; overflow: elide; }
     }
 }

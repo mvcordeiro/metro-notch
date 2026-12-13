@@ -99,7 +99,8 @@ export component FoldersW inherits Rectangle {
         }
         Rectangle {
             width: 22px; height: 22px; border-radius: 11px;
-            background: nta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-wash);
+            background: nta.has-hover ? (Theme.light-mode ? #ffffff : Theme.text.with-alpha(Tokens.a-strong)) : (Theme.light-mode ? #ffffffd9 : Theme.text.with-alpha(Tokens.a-wash));
+            border-width: Theme.light-mode ? 1px : 0px; border-color: Theme.text.with-alpha(0.12);
             transform-scale: nta.pressed ? Tokens.press-scale : 1.0;
             animate background { duration: Motion.fast; }
             animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
@@ -136,8 +137,10 @@ export component FoldersW inherits Rectangle {
             Rectangle {
                 x: 0px; y: 0px; width: parent.width; height: root.box-h;
                 border-radius: Tokens.r-xl;
-                background: fta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-fill);
-                border-width: 1px; border-color: Theme.text.with-alpha(0.14);
+                background: fta.has-hover
+                    ? (Theme.light-mode ? #ffffff : Theme.text.with-alpha(Tokens.a-strong))
+                    : (Theme.light-mode ? #ffffffcc : Theme.text.with-alpha(Tokens.a-fill));
+                border-width: 1px; border-color: Theme.text.with-alpha(Theme.light-mode ? 0.10 : 0.14);
                 clip: true;
                 animate background { duration: Motion.fast; }
 
@@ -176,20 +179,18 @@ export component FoldersW inherits Rectangle {
 // ---- Compact App Folder Popover (shown inside HomePage when a folder is clicked) ----
 export component FolderPopover inherits Rectangle {
     property <bool> is-new: AppFoldersState.open-folder-id == "__new__";
-    property <bool> renaming: false;
-    property <bool> managing: false;
+    property <bool> editing: false;
     visible: AppFoldersState.open-folder-id != "";
     z: 35;
 
     // Backdrop scrim — click outside closes popover
     TouchArea {
         clicked => {
-            root.renaming = false;
-            root.managing = false;
+            root.editing = false;
             AppFoldersState.close-popover();
         }
     }
-    Rectangle { width: 100%; height: 100%; background: #00000070; }
+    Rectangle { width: 100%; height: 100%; background: Theme.light-mode ? #00000038 : #00000070; }
 
     card := Rectangle {
         width: min(460px, parent.width - 36px);
@@ -197,9 +198,9 @@ export component FolderPopover inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: max(8px, (parent.height - self.height) / 2);
         border-radius: Tokens.r-xl;
-        background: Theme.island-bg;
+        background: Theme.light-mode ? #fffffff5 : Theme.island-bg;
         border-width: 1px;
-        border-color: Theme.text.with-alpha(0.22);
+        border-color: Theme.text.with-alpha(Theme.light-mode ? 0.14 : 0.22);
         clip: true;
 
         TouchArea { } // absorb clicks inside popover
@@ -212,8 +213,8 @@ export component FolderPopover inherits Rectangle {
                 spacing: 8px; height: 34px;
                 Rectangle {
                     horizontal-stretch: 1; border-radius: Tokens.r-md;
-                    background: Theme.text.with-alpha(Tokens.a-fill);
-                    border-width: nfi.has-focus ? 1px : 0px; border-color: Theme.accent;
+                    background: Theme.light-mode ? #ffffff : Theme.text.with-alpha(Tokens.a-fill);
+                    border-width: nfi.has-focus || Theme.light-mode ? 1px : 0px; border-color: nfi.has-focus ? Theme.accent : Theme.text.with-alpha(0.14);
                     nfi := TextInput {
                         x: 10px; width: parent.width - 20px; height: parent.height;
                         vertical-alignment: center; font-size: Tokens.fs-label; color: Theme.text; single-line: true;
@@ -245,17 +246,17 @@ export component FolderPopover inherits Rectangle {
         if !root.is-new : Rectangle {
             width: 100%; height: 100%;
 
-            // Header bar
+            // Header bar: clean title / inline rename, + App chip, [Edit] and [Close]
             HorizontalLayout {
                 x: 14px; y: 10px; width: parent.width - 28px; height: 30px; spacing: 6px;
-                if !root.renaming : Text {
+                if !root.editing : Text {
                     text: AppFoldersState.open-folder-name;
                     color: Theme.text; font-size: Tokens.fs-lead; font-weight: 600;
                     vertical-alignment: center; overflow: elide; horizontal-stretch: 1;
                 }
-                if root.renaming : Rectangle {
+                if root.editing : Rectangle {
                     horizontal-stretch: 1; height: 28px; border-radius: Tokens.r-sm;
-                    background: Theme.text.with-alpha(Tokens.a-fill);
+                    background: Theme.light-mode ? #ffffff : Theme.text.with-alpha(Tokens.a-fill);
                     border-width: 1px; border-color: Theme.accent;
                     rni := TextInput {
                         x: 8px; width: parent.width - 16px; height: parent.height;
@@ -263,7 +264,7 @@ export component FolderPopover inherits Rectangle {
                         vertical-alignment: center; font-size: Tokens.fs-label; color: Theme.text; single-line: true;
                         accepted => {
                             if (self.text != "") { AppFoldersState.rename-folder(AppFoldersState.open-folder-id, self.text); }
-                            root.renaming = false;
+                            root.editing = false;
                         }
                         changed has-focus => { AppFoldersState.focus-input(self.has-focus); }
                     }
@@ -272,31 +273,25 @@ export component FolderPopover inherits Rectangle {
                     pad: 8px;
                     label: AppFoldersState.adding-apps ? @tr("Done") : @tr("+ App");
                     on: AppFoldersState.adding-apps;
-                    clicked => { AppFoldersState.toggle-add-apps(); }
-                }
-                if !AppFoldersState.adding-apps : IconButton {
-                    size: 28px; stroke-icon: true;
-                    label: @tr("Rename folder");
-                    path: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4";
-                    clicked => { root.renaming = !root.renaming; }
+                    clicked => { root.editing = false; AppFoldersState.toggle-add-apps(); }
                 }
                 if !AppFoldersState.adding-apps : IconButton {
                     size: 28px; stroke-icon: true;
                     label: @tr("Edit apps");
-                    fill: root.managing ? Theme.accent : Theme.text.with-alpha(Tokens.a-wash);
-                    ink: root.managing ? Theme.on-accent : Theme.text;
-                    path: "M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14";
-                    clicked => { root.managing = !root.managing; }
+                    fill: root.editing ? Theme.accent : Skin.control;
+                    ink: root.editing ? Theme.on-accent : Theme.text;
+                    path: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4";
+                    clicked => { root.editing = !root.editing; }
                 }
                 IconButton {
                     size: 28px; stroke-icon: true;
                     label: @tr("Close");
                     path: "M6 6l12 12M18 6L6 18";
-                    clicked => { root.renaming = false; root.managing = false; AppFoldersState.close-popover(); }
+                    clicked => { root.editing = false; AppFoldersState.close-popover(); }
                 }
             }
 
-            // Apps grid view (1-click launch)
+            // Apps grid view (1-click launch, or × badges in edit mode)
             if !AppFoldersState.adding-apps : Rectangle {
                 x: 12px; y: 46px; width: parent.width - 24px; height: parent.height - 86px;
                 if AppFoldersState.open-apps.length == 0 : Text {
@@ -316,7 +311,7 @@ export component FolderPopover inherits Rectangle {
                         y: Math.floor(k / 4) * 78px;
                         width: parent.cw; height: 72px;
                         border-radius: Tokens.r-md;
-                        background: ata.has-hover ? Theme.text.with-alpha(Tokens.a-fill) : transparent;
+                        background: ata.has-hover ? (Theme.light-mode ? Theme.text.with-alpha(0.06) : Theme.text.with-alpha(Tokens.a-fill)) : transparent;
                         transform-scale: ata.pressed ? Tokens.press-scale : 1.0;
                         animate background { duration: Motion.fast; }
                         animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
@@ -330,39 +325,37 @@ export component FolderPopover inherits Rectangle {
                             horizontal-alignment: center; vertical-alignment: center; overflow: elide;
                         }
                         ata := TouchArea {
+                            enabled: !root.editing;
                             mouse-cursor: pointer;
-                            clicked => {
-                                if (root.managing) {
-                                    AppFoldersState.remove-app(AppFoldersState.open-folder-id, app.path);
-                                } else {
-                                    AppFoldersState.launch-app(app.path);
-                                }
-                            }
+                            clicked => { AppFoldersState.launch-app(app.path); }
                         }
-                        if root.managing : Rectangle {
-                            x: parent.width - 20px; y: 4px; width: 16px; height: 16px; border-radius: 8px;
-                            background: Theme.pink;
-                            Text { text: "×"; color: #ffffff; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                        if root.editing : IconButton {
+                            circle: true;
+                            x: parent.width - 24px; y: 2px; size: 22px;
+                            label: @tr("Remove app") + " " + app.name;
+                            fill: Theme.pink; hover-fill: Theme.pink.brighter(0.15); ink: #ffffff; stroke-icon: true;
+                            path: "M6 6l12 12M18 6L6 18";
+                            clicked => { AppFoldersState.remove-app(AppFoldersState.open-folder-id, app.path); }
                         }
                     }
                 }
             }
 
-            // Bottom bar in apps view (delete folder option)
+            // Bottom bar in apps view (discreet delete-folder option only in edit mode)
             if !AppFoldersState.adding-apps : HorizontalLayout {
                 x: 14px; y: parent.height - 34px; width: parent.width - 28px; height: 26px;
                 Text {
-                    text: root.managing ? @tr("Click an app to remove it") : @tr("Click an app to open");
+                    text: root.editing ? @tr("Click × to remove an app") : @tr("Click an app to open");
                     color: Theme.faint; font-size: Tokens.fs-micro; vertical-alignment: center; horizontal-stretch: 1;
                 }
-                Rectangle {
+                if root.editing : Rectangle {
                     width: dl.preferred-width + 12px; height: 24px; border-radius: Tokens.r-sm;
                     background: dta.has-hover ? Theme.pink.with-alpha(0.22) : transparent;
                     dl := Text { text: @tr("Delete folder"); color: Theme.pink; font-size: Tokens.fs-micro; horizontal-alignment: center; vertical-alignment: center; }
                     dta := TouchArea {
                         mouse-cursor: pointer;
                         clicked => {
-                            root.renaming = false; root.managing = false;
+                            root.editing = false;
                             AppFoldersState.delete-folder(AppFoldersState.open-folder-id);
                         }
                     }
@@ -374,8 +367,8 @@ export component FolderPopover inherits Rectangle {
                 x: 14px; y: 46px; width: parent.width - 28px; height: parent.height - 56px;
                 Rectangle {
                     x: 0px; y: 0px; width: parent.width; height: 30px; border-radius: Tokens.r-md;
-                    background: Theme.text.with-alpha(Tokens.a-fill);
-                    border-width: sfi.has-focus ? 1px : 0px; border-color: Theme.accent;
+                    background: Theme.light-mode ? #ffffff : Theme.text.with-alpha(Tokens.a-fill);
+                    border-width: sfi.has-focus || Theme.light-mode ? 1px : 0px; border-color: sfi.has-focus ? Theme.accent : Theme.text.with-alpha(0.14);
                     sfi := TextInput {
                         x: 10px; width: parent.width - 20px; height: parent.height;
                         vertical-alignment: center; font-size: Tokens.fs-caption; color: Theme.text; single-line: true;
@@ -514,7 +507,8 @@ export component ColorSnippetsW inherits Rectangle {
         Rectangle {
             width: root.width >= 240px ? (ColorSnippetsState.picking ? 104px : 88px) : 30px;
             height: 24px; border-radius: Tokens.r-md;
-            background: ColorSnippetsState.picking ? Theme.accent : (pta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-fill));
+            background: ColorSnippetsState.picking ? Theme.accent : (pta.has-hover ? (Theme.light-mode ? #ffffff : Theme.text.with-alpha(Tokens.a-strong)) : (Theme.light-mode ? #ffffffd9 : Theme.text.with-alpha(Tokens.a-fill)));
+            border-width: !ColorSnippetsState.picking && Theme.light-mode ? 1px : 0px; border-color: Theme.text.with-alpha(0.12);
             transform-scale: pta.pressed ? Tokens.press-scale : 1.0;
             animate background { duration: Motion.fast; }
             animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
@@ -548,7 +542,7 @@ export component ColorSnippetsW inherits Rectangle {
         // HEX / OKLCH quick toggle
         Rectangle {
             width: 52px; height: 24px; border-radius: Tokens.r-md;
-            background: fta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-wash);
+            background: fta.has-hover ? (Theme.light-mode ? #ffffff : Theme.text.with-alpha(Tokens.a-strong)) : (Theme.light-mode ? #ffffffd9 : Theme.text.with-alpha(Tokens.a-wash));
             border-width: 1px; border-color: Theme.text.with-alpha(Tokens.a-fill);
             accessible-role: button; accessible-label: @tr("Toggle HEX or OKLCH");
             Text {
@@ -634,8 +628,8 @@ export component ColorSnippetsW inherits Rectangle {
         if root.form-open : VerticalLayout {
             y: 6px; spacing: 6px; alignment: start;
             Rectangle {
-                height: 26px; border-radius: Tokens.r-sm; background: Theme.text.with-alpha(Tokens.a-fill);
-                border-width: slbl.has-focus ? 1px : 0px; border-color: Theme.accent;
+                height: 26px; border-radius: Tokens.r-sm; background: Theme.light-mode ? #ffffffe6 : Theme.text.with-alpha(Tokens.a-fill);
+                border-width: slbl.has-focus || Theme.light-mode ? 1px : 0px; border-color: slbl.has-focus ? Theme.accent : Theme.text.with-alpha(0.12);
                 slbl := TextInput {
                     x: 8px; width: parent.width - 16px; height: parent.height;
                     text <=> root.draft-label; vertical-alignment: center;
@@ -648,8 +642,8 @@ export component ColorSnippetsW inherits Rectangle {
             HorizontalLayout {
                 height: 28px; spacing: 6px;
                 Rectangle {
-                    horizontal-stretch: 1; border-radius: Tokens.r-sm; background: Theme.text.with-alpha(Tokens.a-fill);
-                    border-width: stxt.has-focus ? 1px : 0px; border-color: Theme.accent;
+                    horizontal-stretch: 1; border-radius: Tokens.r-sm; background: Theme.light-mode ? #ffffffe6 : Theme.text.with-alpha(Tokens.a-fill);
+                    border-width: stxt.has-focus || Theme.light-mode ? 1px : 0px; border-color: stxt.has-focus ? Theme.accent : Theme.text.with-alpha(0.12);
                     stxt := TextInput {
                         x: 8px; width: parent.width - 16px; height: parent.height;
                         text <=> root.draft-text; vertical-alignment: center;
@@ -682,7 +676,8 @@ export component ColorSnippetsW inherits Rectangle {
                 property <bool> copied: ColorSnippetsState.copied-snippet-id == sn.id;
                 y: i * 30px; width: parent.width; height: 27px; border-radius: Tokens.r-sm;
                 background: self.copied ? Theme.green.with-alpha(0.24)
-                    : (scta.has-hover ? Theme.text.with-alpha(Tokens.a-fill) : Theme.text.with-alpha(Tokens.a-wash));
+                    : (scta.has-hover ? (Theme.light-mode ? #ffffff : Theme.text.with-alpha(Tokens.a-fill)) : (Theme.light-mode ? #ffffffb8 : Theme.text.with-alpha(Tokens.a-wash)));
+                border-width: !self.copied && Theme.light-mode ? 1px : 0px; border-color: Theme.text.with-alpha(0.08);
                 animate background { duration: Motion.fast; }
                 Text {
                     x: 8px; width: min(100px, parent.width * 0.36); height: parent.height;
@@ -753,9 +748,9 @@ export component CalcW inherits Rectangle {
     Rectangle {
         x: 12px; y: 10px; width: parent.width - 24px; height: 30px;
         border-radius: Tokens.r-md;
-        background: Theme.text.with-alpha(Tokens.a-fill);
-        border-width: ci.has-focus ? 1px : 0px;
-        border-color: root.ink;
+        background: Theme.light-mode ? #ffffffe6 : Theme.text.with-alpha(Tokens.a-fill);
+        border-width: ci.has-focus || Theme.light-mode ? 1px : 0px;
+        border-color: ci.has-focus ? root.ink : Theme.text.with-alpha(0.12);
         IconGlyph { x: 6px; width: 18px; height: parent.height; text: "\u{E8EF}"; color: root.ink; font-size: Tokens.fs-caption; }
         ci := TextInput {
             x: 28px; width: parent.width - 36px; height: parent.height;
@@ -809,7 +804,8 @@ export component CalcW inherits Rectangle {
         if CalcState.result != "" : Rectangle {
             x: parent.width - 56px; y: (parent.height - 22px) / 2; width: 54px; height: 22px;
             border-radius: Tokens.r-sm;
-            background: CalcState.copied ? Theme.green.with-alpha(0.28) : Theme.text.with-alpha(Tokens.a-fill);
+            background: CalcState.copied ? Theme.green.with-alpha(0.28) : (Theme.light-mode ? #ffffffd9 : Theme.text.with-alpha(Tokens.a-fill));
+            border-width: Theme.light-mode && !CalcState.copied ? 1px : 0px; border-color: Theme.text.with-alpha(0.12);
             Text {
                 text: CalcState.copied ? @tr("Copied!") : @tr("Copy");
                 color: CalcState.copied ? Theme.green : Theme.text;
@@ -874,7 +870,8 @@ export component GhPulseW inherits Rectangle {
         }
         Rectangle {
             width: 22px; height: 22px; border-radius: 11px;
-            background: rfta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-wash);
+            background: rfta.has-hover ? (Theme.light-mode ? #ffffff : Theme.text.with-alpha(Tokens.a-strong)) : (Theme.light-mode ? #ffffffd9 : Theme.text.with-alpha(Tokens.a-wash));
+            border-width: Theme.light-mode ? 1px : 0px; border-color: Theme.text.with-alpha(0.12);
             accessible-role: button; accessible-label: @tr("Refresh pull requests");
             Path {
                 x: 5px; y: 5px; width: 12px; height: 12px; viewbox-width: 24; viewbox-height: 24;
@@ -913,7 +910,10 @@ export component GhPulseW inherits Rectangle {
         content-height: GhPulseState.prs.length * 34px + 2px;
         for pr[i] in GhPulseState.prs : Rectangle {
             y: i * 34px; width: parent.width; height: 31px; border-radius: Tokens.r-sm;
-            background: prta.has-hover ? Theme.text.with-alpha(Tokens.a-fill) : Theme.text.with-alpha(Tokens.a-wash);
+            background: prta.has-hover
+                ? (Theme.light-mode ? #ffffff : Theme.text.with-alpha(Tokens.a-fill))
+                : (Theme.light-mode ? #ffffffb8 : Theme.text.with-alpha(Tokens.a-wash));
+            border-width: Theme.light-mode ? 1px : 0px; border-color: Theme.text.with-alpha(0.08);
             animate background { duration: Motion.fast; }
             // CI status dot (green = pass, red = fail, amber = pending, faint = none)
             Rectangle {

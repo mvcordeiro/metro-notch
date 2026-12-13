@@ -12,6 +12,11 @@ use crate::{win, Appearance, MainWindow, Theme};
 #[serde(default)]
 pub struct Cfg {
     pub theme: i32, // 0 dark, 1 light, 2 follow windows, 3 midnight, 4 graphite, 5 sakura, 6 terminal, 7 custom, 8 Windows 95/98, 9 XP, 10 Vista, 11 Windows 7, 12 Windows 8, 13 Windows 10, 14 Windows 11, 15 Liquid Glass / Spatial, 16 Nothing OS, 17 macOS Aqua, 18 Chameleon, 19 Y2K Chrome, 20 iOS 6 Skeuo, 21 Frutiger Metro, 22 Catppuccin Mocha, 23 Tokyo Night
+    pub auto_theme: i32,
+    pub auto_sync_windows: bool,
+    pub auto_sync_notch: bool,
+    pub auto_light_min: i32,
+    pub auto_dark_min: i32,
     pub accent_hex: String,
     pub custom_bg: String,
     pub custom_ink: String,
@@ -32,7 +37,7 @@ pub struct Cfg {
 
 impl Default for Cfg {
     fn default() -> Self {
-        Cfg { theme: 0, accent_hex: String::new(), custom_bg: String::new(), custom_ink: String::new(), mode: 0, h_align: 1, h_offset: 0, top_margin: 0, width_scale: 100, closed_w: 200, anim: 0, font: 0, font_name: String::new(), radius: -1, inner_radius: 14, nav_title_mode: 0, anim_speed: 100 }
+        Cfg { theme: 0, auto_theme: 0, auto_sync_windows: false, auto_sync_notch: true, auto_light_min: 420, auto_dark_min: 1140, accent_hex: String::new(), custom_bg: String::new(), custom_ink: String::new(), mode: 0, h_align: 1, h_offset: 0, top_margin: 0, width_scale: 100, closed_w: 200, anim: 0, font: 0, font_name: String::new(), radius: -1, inner_radius: 14, nav_title_mode: 0, anim_speed: 100 }
     }
 }
 
@@ -88,6 +93,11 @@ pub fn read(ui: &MainWindow) -> Cfg {
     let a = ui.global::<Appearance>();
     Cfg {
         theme: a.get_theme(),
+        auto_theme: a.get_auto_theme(),
+        auto_sync_windows: a.get_auto_sync_windows(),
+        auto_sync_notch: a.get_auto_sync_notch(),
+        auto_light_min: a.get_auto_light_min(),
+        auto_dark_min: a.get_auto_dark_min(),
         accent_hex: a.get_accent_hex().to_string(),
         custom_bg: a.get_custom_bg().to_string(),
         custom_ink: a.get_custom_ink().to_string(),
@@ -114,6 +124,11 @@ pub fn resolved_radius(c: &Cfg, corners: i32) -> i32 {
 pub fn push(ui: &MainWindow, c: &Cfg) {
     let a = ui.global::<Appearance>();
     a.set_theme(c.theme);
+    a.set_auto_theme(c.auto_theme.clamp(0, 2));
+    a.set_auto_sync_windows(c.auto_sync_windows);
+    a.set_auto_sync_notch(c.auto_sync_notch);
+    a.set_auto_light_min(c.auto_light_min.clamp(0, 1439));
+    a.set_auto_dark_min(c.auto_dark_min.clamp(0, 1439));
     a.set_accent_hex(c.accent_hex.clone().into());
     a.set_custom_bg(c.custom_bg.clone().into());
     a.set_custom_ink(c.custom_ink.clone().into());
@@ -140,13 +155,13 @@ struct Palette {
     light: bool,
 }
 
-fn palette(theme: i32, c: &Cfg) -> Palette {
+fn palette(theme: i32, c: &Cfg, want_light: Option<bool>) -> Palette {
     let dark = Palette { bg: (0, 0, 0), ink: (255, 255, 255), accent: None, light: false };
-    let light = Palette { bg: (0xf6, 0xf6, 0xf8), ink: (0x14, 0x15, 0x1a), accent: None, light: true };
-    match theme {
+    let light = Palette { bg: (0xf4, 0xf5, 0xf8), ink: (0x14, 0x15, 0x1a), accent: None, light: true };
+    let base = match theme {
         1 => light,
         2 => {
-            if win::apps_use_light_theme() { light } else { dark }
+            if want_light.unwrap_or_else(win::apps_use_light_theme) { light } else { dark }
         }
         3 => Palette { bg: (0x0b, 0x12, 0x30), ink: (0xe8, 0xec, 0xff), accent: Some((0x7a, 0xa2, 0xff)), light: false },
         4 => Palette { bg: (0x26, 0x28, 0x2c), ink: (0xf0, 0xf0, 0xf2), accent: Some((0xb8, 0xc0, 0xd0)), light: false },
@@ -189,8 +204,46 @@ fn palette(theme: i32, c: &Cfg) -> Palette {
         22 => Palette { bg: (0x1e, 0x1e, 0x2e), ink: (0xcd, 0xd6, 0xf4), accent: Some((0xcb, 0xa6, 0xf7)), light: false },
         // 23 Tokyo Night: authentic Night #1A1B26, Text #C0CAF5, Blue #7AA2F7
         23 => Palette { bg: (0x1a, 0x1b, 0x26), ink: (0xc0, 0xca, 0xf5), accent: Some((0x7a, 0xa2, 0xf7)), light: false },
+        24 => Palette { bg: (221, 243, 249), ink: (18, 49, 59), accent: Some((16, 113, 152)), light: true },
         _ => dark,
+    };
+    let Some(system_light) = want_light else { return base };
+    if theme == 7 {
+        return base;
     }
+    if base.light == system_light {
+        return base;
+    }
+    let (bg, ink, accent) = match (theme, system_light) {
+        (3, true) => ((236, 242, 255), (22, 34, 74), (48, 88, 195)),
+        (4, true) => ((239, 240, 242), (39, 42, 48), (79, 91, 115)),
+        (5, false) => ((49, 24, 37), (255, 226, 238), (255, 128, 176)),
+        (6, true) => ((233, 249, 237), (19, 53, 33), (18, 118, 65)),
+        (8, false) => ((40, 40, 44), (241, 241, 240), (119, 151, 255)),
+        (9, false) => ((27, 41, 59), (240, 245, 255), (95, 151, 242)),
+        (10, true) => ((223, 242, 252), (18, 42, 62), (19, 111, 180)),
+        (11, false) => ((21, 35, 58), (232, 243, 255), (98, 174, 255)),
+        (12, true) => ((239, 230, 255), (34, 22, 63), (0, 117, 113)),
+        (13 | 14, true) => ((243, 243, 243), (27, 27, 27), (0, 95, 184)),
+        (15, true) => ((224, 234, 249), (26, 38, 65), (23, 102, 196)),
+        (16, true) => ((243, 241, 236), (22, 21, 20), (195, 16, 30)),
+        (17, false) => ((30, 38, 52), (239, 247, 255), (90, 172, 255)),
+        (18, _) => {
+            let mix = |a: u8, b: u8| ((u16::from(a) + 4 * u16::from(b)) / 5) as u8;
+            let target = if system_light { 246 } else { 24 };
+            let bg = (mix(base.bg.0, target), mix(base.bg.1, target), mix(base.bg.2, target));
+            let ink = if system_light { (25, 26, 31) } else { (242, 246, 255) };
+            return Palette { bg, ink, accent: base.accent, light: system_light };
+        }
+        (19, false) => ((27, 37, 51), (236, 245, 255), (0, 208, 255)),
+        (20, true) => ((223, 231, 243), (28, 43, 64), (24, 96, 195)),
+        (21, true) => ((222, 247, 247), (9, 45, 66), (0, 111, 138)),
+        (22, true) => ((239, 241, 245), (76, 79, 105), (136, 57, 239)),
+        (24, false) => ((18, 48, 60), (222, 250, 245), (97, 222, 210)),
+        (23, true) => ((225, 226, 231), (52, 59, 88), (46, 85, 174)),
+        _ => return if system_light { palette(1, c, None) } else { palette(0, c, None) },
+    };
+    Palette { bg, ink, accent: Some(accent), light: system_light }
 }
 
 /// Era / aesthetic skin drawn by ui/skin.slint:
@@ -201,7 +254,7 @@ fn skin_of(theme: i32) -> i32 {
     match theme {
         8 => 1,
         9 => 2,
-        10 => 3,
+        10 | 24 => 3,
         11 => 4,
         12 => 5,
         13 => 6,
@@ -310,14 +363,24 @@ thread_local! {
 }
 
 fn apply_palette(ui: &MainWindow, c: &Cfg, accent_idx: i32) {
-    let p = palette(c.theme, c);
+    let want_light = if c.auto_sync_notch {
+        crate::auto_theme::mode(c).map(|(light, _)| light)
+    } else {
+        None
+    };
+    let p = palette(c.theme, c, want_light);
     let t = ui.global::<Theme>();
+    t.set_light_mode(p.light);
     t.set_island_bg(Color::from_rgb_u8(p.bg.0, p.bg.1, p.bg.2));
     t.set_text(ink(&p, 1.0));
     t.set_dim(ink(&p, if p.light { 0.78 } else { 0.72 }));
     t.set_faint(ink(&p, if p.light { 0.6 } else { 0.5 }));
-    t.set_tile(ink(&p, if p.light { 0.08 } else { 0.10 }));
-    t.set_tile_border(ink(&p, if p.light { 0.10 } else { 0.08 }));
+    t.set_tile(if p.light {
+        Color::from_argb_u8(224, 255, 255, 255)
+    } else {
+        ink(&p, 0.10)
+    });
+    t.set_tile_border(ink(&p, if p.light { 0.09 } else { 0.08 }));
     let acc = parse_hex(&c.accent_hex).or(if accent_idx == 0 { p.accent } else { None }).unwrap_or(ACCENTS[accent_idx.clamp(0, 4) as usize]);
     t.set_accent(Color::from_rgb_u8(acc.0, acc.1, acc.2));
     // On light surfaces the bright accent / status colours are unreadable as text: mix them towards the ink.
@@ -352,7 +415,7 @@ fn apply_palette(ui: &MainWindow, c: &Cfg, accent_idx: i32) {
         t.set_amber(adj(a, 0.55));
         t.set_pink(adj(k, 0.5));
     }
-    if c.theme == 18 && c.accent_hex.trim().is_empty() && accent_idx == 0 {
+    if c.theme == 18 && want_light.is_none() && c.accent_hex.trim().is_empty() && accent_idx == 0 {
         let ch = crate::chameleon::current_palette();
         t.set_accent_text(Color::from_rgb_u8(ch.accent_text.0, ch.accent_text.1, ch.accent_text.2));
     }
@@ -380,6 +443,7 @@ pub fn apply(ui: &MainWindow, shell: &Shell, c: &Cfg, accent_idx: i32) {
     }
     apply_palette(ui, c, accent_idx);
     LAST.with(|l| *l.borrow_mut() = Some(Applied { ui: ui.as_weak(), cfg: c.clone(), accent_idx }));
+    crate::auto_theme::arm(c);
     shell.set_geo(Geo::from_cfg(c));
     crate::home_layout::relayout();
 }
@@ -420,15 +484,30 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
 pub fn system_theme_changed() {
     LAST.with(|l| {
         if let Some(a) = l.borrow().as_ref() {
-            if a.cfg.theme == 2 {
+            if a.cfg.theme == 2 || a.cfg.auto_sync_notch && a.cfg.auto_theme != 0 {
                 if let Some(ui) = a.ui.upgrade() {
                     apply_palette(&ui, &a.cfg, a.accent_idx);
                 }
-            } else if a.cfg.theme == 18 {
+            }
+            if a.cfg.theme == 18 {
                 crate::chameleon::refresh_wallpaper();
             }
         }
     });
+}
+
+pub fn reschedule_auto_theme() {
+    let applied = LAST.with(|last| {
+        last.borrow().as_ref().map(|a| (a.ui.clone(), a.cfg.clone(), a.accent_idx))
+    });
+    if let Some((weak, cfg, accent)) = applied {
+        if cfg.auto_sync_notch && cfg.auto_theme != 0 {
+            if let Some(ui) = weak.upgrade() {
+                apply_palette(&ui, &cfg, accent);
+            }
+        }
+        crate::auto_theme::arm(&cfg);
+    }
 }
 
 #[cfg(test)]

@@ -1,10 +1,10 @@
 use std::ptr;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer};
-use windows::core::{implement, Interface, Ref, HRESULT};
+use windows::core::{implement, Ref, HRESULT};
 use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::System::Com::{
     CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_MULTITHREADED,
@@ -79,6 +79,7 @@ fn camera() -> windows::core::Result<Source> {
 struct Callback {
     frames: mpsc::Sender<Sample>,
     format: Arc<AtomicU64>,
+    stride: Arc<AtomicI32>,
 }
 
 impl IMFSourceReaderCallback_Impl for Callback_Impl {
@@ -99,7 +100,13 @@ impl IMFSourceReaderCallback_Impl for Callback_Impl {
             }
             sample
                 .as_ref()
-                .map(|sample| frame(sample, self.format.load(Ordering::Relaxed)))
+                .map(|sample| {
+                    frame(
+                        sample,
+                        self.format.load(Ordering::Relaxed),
+                        self.stride.load(Ordering::Relaxed),
+                    )
+                })
                 .transpose()
         });
         let _ = self.frames.send(result);
@@ -115,42 +122,41 @@ impl IMFSourceReaderCallback_Impl for Callback_Impl {
     }
 }
 
-fn frame(sample: &IMFSample, format: u64) -> windows::core::Result<Frame> {
+fn frame(sample: &IMFSample, format: u64, signed_stride: i32) -> windows::core::Result<Frame> {
     let (width, height) = ((format >> 32) as usize, format as u32 as usize);
     if width == 0 || height == 0 || width > 4096 || height > 4096 {
         return Err(unavailable());
     }
     unsafe {
         let buffer = sample.ConvertToContiguousBuffer()?;
-        if let Ok(planar) = buffer.cast::<IMF2DBuffer>() {
-            let (mut row, mut pitch) = (ptr::null_mut(), 0);
-            planar.Lock2D(&mut row, &mut pitch)?;
-            let result = if row.is_null() || (pitch.unsigned_abs() as usize) < width * 4 {
-                Err(unavailable())
-            } else {
-                Ok(mirror(width, height, |x, y| {
-                    let pixel = row.offset(y as isize * pitch as isize).add(x * 4);
-                    [*pixel.add(2), *pixel.add(1), *pixel]
-                }))
-            };
-            let _ = planar.Unlock2D();
-            return result;
-        }
         let (mut data, mut len) = (ptr::null_mut(), 0);
         buffer.Lock(&mut data, None, Some(&mut len))?;
-        let stride = width * 4;
-        let result = if data.is_null() || (len as usize) < stride * height {
-            Err(unavailable())
+        // Lock exposes the contiguous RGB32 buffer, typically a bottom-up DIB.
+        let stride = if signed_stride == 0 {
+            -(width as i32 * 4)
         } else {
-            let bytes = std::slice::from_raw_parts(data, len as usize);
-            Ok(mirror(width, height, |x, y| {
-                let offset = (height - 1 - y) * stride + x * 4;
-                [bytes[offset + 2], bytes[offset + 1], bytes[offset]]
-            }))
+            signed_stride
         };
+        let pitch = stride.unsigned_abs() as usize;
+        let result =
+            if data.is_null() || pitch < width * 4 || (len as usize) < pitch.saturating_mul(height)
+            {
+                Err(unavailable())
+            } else {
+                let bytes = std::slice::from_raw_parts(data, len as usize);
+                Ok(mirror(width, height, |x, y| {
+                    rgb32_pixel(bytes, stride, height, x, y)
+                }))
+            };
         let _ = buffer.Unlock();
         result
     }
+}
+
+fn rgb32_pixel(bytes: &[u8], stride: i32, height: usize, x: usize, y: usize) -> [u8; 3] {
+    let row = if stride < 0 { height - 1 - y } else { y };
+    let offset = row * stride.unsigned_abs() as usize + x * 4;
+    [bytes[offset + 2], bytes[offset + 1], bytes[offset]]
 }
 
 fn mirror(width: usize, height: usize, pixel: impl Fn(usize, usize) -> [u8; 3]) -> Frame {
@@ -184,9 +190,11 @@ fn preview(cancel: &AtomicBool, frame_ready: impl Fn(Frame)) -> windows::core::R
 
     let (frames, samples) = mpsc::channel();
     let format = Arc::new(AtomicU64::new(0));
+    let stride = Arc::new(AtomicI32::new(0));
     let callback: IMFSourceReaderCallback = Callback {
         frames,
         format: format.clone(),
+        stride: stride.clone(),
     }
     .into();
     let attrs = attributes(2)?;
@@ -219,6 +227,10 @@ fn preview(cancel: &AtomicBool, frame_ready: impl Fn(Frame)) -> windows::core::R
         reader.SetCurrentMediaType(STREAM, None, &output)?;
         let current = reader.GetCurrentMediaType(STREAM)?;
         format.store(current.GetUINT64(&MF_MT_FRAME_SIZE)?, Ordering::Relaxed);
+        stride.store(
+            current.GetUINT32(&MF_MT_DEFAULT_STRIDE).unwrap_or(0) as i32,
+            Ordering::Relaxed,
+        );
 
         let mut last_frame = Instant::now();
         while !cancel.load(Ordering::Acquire) {
@@ -382,21 +394,53 @@ mod tests {
 
         // Open -> reject duplicate -> stop -> reopen immediately while old thread is still unwinding.
         let (first_cancel, first_guard) = session.try_start().expect("first open");
-        assert!(session.try_start().is_none(), "duplicate open blocked while active");
+        assert!(
+            session.try_start().is_none(),
+            "duplicate open blocked while active"
+        );
         session.stop();
-        assert!(first_cancel.load(Ordering::Acquire), "stop cancels active session");
+        assert!(
+            first_cancel.load(Ordering::Acquire),
+            "stop cancels active session"
+        );
 
         let (second_cancel, second_guard) = session.try_start().expect("reopen after stop");
         assert!(!second_cancel.load(Ordering::Acquire));
 
         // Late exit of the first worker must not clear the newly reopened session.
         drop(first_guard);
-        assert!(session.try_start().is_none(), "second session stays active after stale guard drop");
+        assert!(
+            session.try_start().is_none(),
+            "second session stays active after stale guard drop"
+        );
 
         // When the active worker thread exits (normal or error), its guard clears the session so reopen works.
         drop(second_guard);
         let (third_cancel, third_guard) = session.try_start().expect("reopen after worker exit");
         assert!(!third_cancel.load(Ordering::Acquire));
         drop(third_guard);
+    }
+}
+
+#[cfg(test)]
+mod orientation_tests {
+    use super::*;
+
+    #[test]
+    fn bottom_up_bgr_rows_become_an_upright_mirror() {
+        let mut source = vec![0; WIDTH * HEIGHT * 4];
+        let top_right = ((HEIGHT - 1) * WIDTH + WIDTH - 1) * 4;
+        source[top_right..top_right + 3].copy_from_slice(&[1, 2, 3]);
+        source[..3].copy_from_slice(&[4, 5, 6]);
+
+        let pitch = (WIDTH * 4) as i32;
+        let frame = mirror(WIDTH, HEIGHT, |x, y| {
+            rgb32_pixel(&source, -pitch, HEIGHT, x, y)
+        });
+        let pixels = frame.as_slice();
+        assert_eq!((pixels[0].r, pixels[0].g, pixels[0].b), (3, 2, 1));
+        let last = pixels.last().unwrap();
+        assert_eq!((last.r, last.g, last.b), (6, 5, 4));
+        assert_eq!(rgb32_pixel(&source, pitch, HEIGHT, 0, 0), [6, 5, 4]);
     }
 }

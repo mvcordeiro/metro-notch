@@ -129,6 +129,22 @@ export component MainWindow inherits Window {
         animate border-bottom-left-radius, border-bottom-right-radius { duration: Appearance.mode == 2 || Appearance.anim == 3 ? 0ms : (Nav.open ? Appearance.open-ms : Appearance.close-ms); easing: cubic-bezier(0.4, 0, 0.1, 1); }
         animate opacity { duration: Nav.open ? 60ms : 120ms; delay: Nav.open ? 0ms : Appearance.close-ms * 0.6; }
 
+        if Skin.aero-scene && Nav.open : Rectangle {
+            width: 100%; height: 100%;
+            background: @linear-gradient(135deg, #77d4fa32 0%, #c7fcf014 36%, transparent 68%, #47be801c 100%);
+            Rectangle {
+                x: parent.width * 0.68; y: -46px; width: 208px; height: self.width;
+                border-radius: self.width / 2;
+                background: @radial-gradient(circle, #fff8b848 0%, #cbf8ef20 45%, transparent 72%);
+            }
+            for bubble in [{ x: 0.12, y: 0.69, size: 80 }, { x: 0.81, y: 0.45, size: 54 }, { x: 0.9, y: 0.62, size: 110 }] : Rectangle {
+                x: parent.width * bubble.x; y: parent.height * bubble.y;
+                width: bubble.size * 1px; height: self.width; border-radius: self.width / 2;
+                border-width: 1px; border-color: #e9feff37;
+                background: @linear-gradient(145deg, #ffffff32 0%, #86d7ff07 40%, #abfff727 100%);
+            }
+        }
+
         // Era skins: the title band behind the tab strip, and the Windows 95/98 raised window edge
         if Skin.title : Rectangle {
             x: Skin.title-inset; y: Skin.title-inset; width: parent.width - 2 * Skin.title-inset; height: Skin.title-h;
@@ -239,17 +255,22 @@ export component MainWindow inherits Window {
             }
         }
 
-        if ShelfState.copy-feedback != "" && Nav.open : Rectangle {
+        if (ControlsState.ocr-status != 0 || ShelfState.copy-feedback != "") && Nav.open : Rectangle {
+            property <string> message: ControlsState.ocr-status == 1 ? @tr("Text copied to the clipboard") :
+                ControlsState.ocr-status == 2 ? @tr("No text found in the selection") :
+                ControlsState.ocr-status == 3 ? @tr("Windows OCR could not read the selection") :
+                ControlsState.ocr-status == 4 ? @tr("Could not write to the clipboard") :
+                ControlsState.ocr-status == 5 ? @tr("Could not capture the screen") : ShelfState.copy-feedback;
             x: (parent.width - self.width) / 2;
             y: max(48px, parent.height - 84px);
-            width: min(250px, parent.width - 32px); height: 38px;
+            width: min(feedback-text.preferred-width + 32px, parent.width - 32px); height: 38px;
             border-radius: Tokens.r-xl;
             border-width: 1px; border-color: Theme.text.with-alpha(0.18);
             background: Theme.island-bg;
             accessible-role: text;
-            accessible-label: ShelfState.copy-feedback;
-            Text {
-                text: ShelfState.copy-feedback; color: Theme.text;
+            accessible-label: self.message;
+            feedback-text := Text {
+                text: parent.message; color: Theme.text;
                 font-size: Tokens.fs-caption; horizontal-alignment: center;
                 vertical-alignment: center; width: parent.width - 20px;
             }

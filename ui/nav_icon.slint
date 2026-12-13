@@ -32,7 +32,7 @@ export component NavIcon inherits Path {
     commands: self.filled ? root.solid : root.outlines[root.symbol];
     fill: self.filled ? root.ink : transparent;
     stroke: !self.filled ? root.ink : (Skin.luna || Skin.aero || Skin.aero7 || Skin.aqua || Skin.ios6 ? root.ink.with-alpha(0.5) : transparent);
-    stroke-width: self.filled ? 0.75px : (Skin.glass ? 1.75px : Skin.icon-stroke);
-    stroke-line-cap: Skin.icon-round ? round : square;
-    stroke-line-join: Skin.icon-round ? round : miter;
+    stroke-width: self.filled ? 0.75px : (Skin.glass ? 1.65px : Skin.catppuccin ? 1.95px : Skin.tokyo ? 1.55px : Skin.icon-stroke);
+    stroke-line-cap: Skin.icon-round && !Skin.tokyo && !Skin.nothing ? round : square;
+    stroke-line-join: Skin.icon-round && !Skin.tokyo && !Skin.nothing ? round : miter;
 }

@@ -49,6 +49,13 @@ fn weekday_of(date: &str) -> Option<usize> {
 }
 
 thread_local! { static ST: RefCell<Cache> = RefCell::new(Cache::default()); }
+pub fn coords() -> Option<(f64, f64)> {
+    ST.with(|state| {
+        let cache = state.borrow();
+        (!cache.city.is_empty() && cache.lat.is_finite() && cache.lon.is_finite()).then_some((cache.lat, cache.lon))
+    })
+}
+
 static BUSY: AtomicBool = AtomicBool::new(false);
 
 fn now() -> u64 {
@@ -250,7 +257,11 @@ fn spawn(ui: &MainWindow, geocode: Option<String>) {
             if err.is_empty() {
                 // keep the user's unit choice made while fetching
                 c.fahrenheit = ST.with(|s| s.borrow().fahrenheit);
+                let previous_coords = coords();
                 ST.with(|s| *s.borrow_mut() = c.clone());
+                if coords() != previous_coords {
+                    crate::appearance::reschedule_auto_theme();
+                }
                 w.set_error("".into());
                 render(&ui, &c);
             } else if ST.with(|s| s.borrow().city.is_empty()) || c.city != ST.with(|s| s.borrow().city.clone()) {
@@ -263,6 +274,7 @@ fn spawn(ui: &MainWindow, geocode: Option<String>) {
 pub fn init(ui: &MainWindow, shell: &Shell) {
     let c: Cache = std::fs::read_to_string(path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
     ST.with(|s| *s.borrow_mut() = c.clone());
+    crate::appearance::reschedule_auto_theme();
     render(ui, &c);
     let w = ui.global::<WeatherState>();
 

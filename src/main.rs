@@ -7,6 +7,7 @@ mod agents;
 mod ambient;
 mod app_folders;
 mod appearance;
+mod auto_theme;
 mod bt_battery;
 mod calc;
 mod camera_mirror;

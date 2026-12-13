@@ -246,9 +246,9 @@ export component AgentsPage inherits Rectangle {
                 width: parent.card-w;
                 height: parent.card-h;
                 border-radius: Tokens.r-md;
-                background: Theme.text.with-alpha(Tokens.a-fill);
+                background: Theme.light-mode ? Theme.tile : Theme.text.with-alpha(Tokens.a-fill);
                 border-width: 1px;
-                border-color: Theme.text.with-alpha(Tokens.a-strong);
+                border-color: Theme.light-mode ? Theme.tile-border : Theme.text.with-alpha(Tokens.a-strong);
                 VerticalLayout {
                     padding: 12px;
                     spacing: 8px;

@@ -102,8 +102,11 @@ export global HomeMeta {
     }
     // Colour of the tile body and of the accents drawn on it.
     public pure function fill(k: int, t: int) -> color {
-        t > 0 ? Tint.color(t, Theme.accent).with-alpha(0.22)
-        : k == 0 ? Theme.accent : k == 1 ? Theme.amber.with-alpha(0.2) : k == 3 ? Theme.pink.with-alpha(0.18) : Theme.tile
+        t > 0 ? (Theme.light-mode ? Tint.color(t, Theme.accent).mix(#ffffff, 0.18) : Tint.color(t, Theme.accent).with-alpha(0.22))
+        : k == 0 ? Theme.accent
+        : k == 1 ? (Theme.light-mode ? #fffaf0e8 : Theme.amber.with-alpha(0.2))
+        : k == 3 ? (Theme.light-mode ? #fff5f8e8 : Theme.pink.with-alpha(0.18))
+        : Theme.tile
     }
     public pure function ink(k: int, t: int) -> color {
         // Metro tiles are vivid colours with white labels

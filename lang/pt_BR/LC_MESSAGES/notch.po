@@ -968,8 +968,8 @@ msgstr "Fechar"
 msgid "No apps in this folder yet. Click '+ App' to add Windows apps."
 msgstr "Nenhum app nesta pasta ainda. Clique em '+ App' para adicionar apps."
 
-msgid "Click an app to remove it"
-msgstr "Clique em um app para remover"
+msgid "Click × to remove an app"
+msgstr "Clique no × para remover um app"
 
 msgid "Click an app to open"
 msgstr "Clique em um app para abrir"
@@ -1162,7 +1162,7 @@ msgid "Text copied to the clipboard"
 msgstr "Texto copiado para a área de transferência"
 
 msgid "No text found in the selection"
-msgstr "Nenhum texto encontrado na seleção"
+msgstr "Nenhum texto encontrado"
 
 msgid "Windows OCR could not read the selection"
 msgstr "O OCR do Windows não conseguiu ler a seleção"
@@ -1175,3 +1175,28 @@ msgstr "Não foi possível capturar a tela"
 
 msgid "Drag across text to copy it. Press Esc to cancel."
 msgstr "Arraste sobre o texto para copiá-lo. Pressione Esc para cancelar."
+
+
+msgid "Remove app"
+msgstr "Remover app"
+
+msgid "Automatic light/dark mode"
+msgstr "Modo claro/escuro automático"
+
+msgid "Sun"
+msgstr "Solar"
+
+msgid "Fixed"
+msgstr "Horário fixo"
+
+msgid "Sync Notch"
+msgstr "Sincronizar Notch"
+
+msgid "Sync Windows"
+msgstr "Sincronizar Windows"
+
+msgid "Light at"
+msgstr "Modo claro às"
+
+msgid "Dark at"
+msgstr "Modo escuro às"

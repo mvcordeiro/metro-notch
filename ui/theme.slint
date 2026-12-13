@@ -4,6 +4,11 @@ import { Theme } from "globals.slint";
 // the semantic `Theme` colours, window geometry and fonts.
 export global Appearance {
     in-out property <int> theme: 0;        // 0 Dark, 1..7 legacy, 8..14 Windows eras, 15 Liquid Glass / Spatial, 16 Nothing OS, 17 macOS Aqua, 18 Chameleon, 19 Y2K Chrome, 20 iOS 6, 21 Frutiger Metro, 22 Catppuccin Mocha, 23 Tokyo Night
+    in-out property <int> auto-theme;
+    in-out property <bool> auto-sync-windows;
+    in-out property <bool> auto-sync-notch: true;
+    in-out property <int> auto-light-min: 420;
+    in-out property <int> auto-dark-min: 1140;
     in-out property <string> custom-bg;    // hex, used by theme 7
     in-out property <string> custom-ink;
     callback filter-fonts(string);

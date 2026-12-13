@@ -367,6 +367,7 @@ impl Shell {
                 }
             }
             WinEvent::DisplayChange => self.refresh_visibility(true),
+            WinEvent::TimeOrResume => crate::appearance::reschedule_auto_theme(),
             WinEvent::ThemeChanged => crate::appearance::system_theme_changed(),
             WinEvent::ForegroundChanged(ours) => {
                 self.refresh_visibility(false);

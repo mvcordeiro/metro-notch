@@ -1,6 +1,6 @@
 //! Controls page: volume (IAudioEndpointVolume + change callback), laptop brightness (LCD IOCTL),
 //! battery, theme/keep-awake toggles and launcher tools. Event-driven; reads happen only when the page opens.
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use slint::{ComponentHandle, Weak};
@@ -168,6 +168,155 @@ fn key(vks: &[VIRTUAL_KEY]) {
     unsafe { SendInput(&v, std::mem::size_of::<INPUT>() as i32); }
 }
 
+const NIGHT_LIGHT_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current\default$windows.data.bluelightreduction.bluelightreductionstate\windows.data.bluelightreduction.bluelightreductionstate");
+
+fn night_light(enable: Option<bool>) -> Option<bool> {
+    unsafe {
+        let mut key = HKEY::default();
+        let access = if enable.is_some() { KEY_QUERY_VALUE | KEY_SET_VALUE } else { KEY_QUERY_VALUE };
+        if RegOpenKeyExW(HKEY_CURRENT_USER, NIGHT_LIGHT_KEY, None, access, &mut key) != ERROR_SUCCESS {
+            return None;
+        }
+        let result = (|| {
+            let mut raw = [0u8; 43];
+            let mut len = raw.len() as u32;
+            let mut kind = REG_VALUE_TYPE::default();
+            if RegQueryValueExW(key, w!("Data"), None, Some(&mut kind), Some(raw.as_mut_ptr()), Some(&mut len)) != ERROR_SUCCESS || kind != REG_BINARY {
+                return None;
+            }
+            let enabled = match (len, raw[18]) {
+                (41, 0x13) => false,
+                (43, 0x15) if raw[23..25] == [0x10, 0] => true,
+                _ => return None,
+            };
+            let Some(enable) = enable.filter(|wanted| *wanted != enabled) else {
+                return Some(enabled);
+            };
+            let mut data = raw[..len as usize].to_vec();
+            for byte in &mut data[10..15] {
+                let (next, carry) = byte.overflowing_add(1);
+                *byte = next;
+                if !carry {
+                    break;
+                }
+            }
+            if enable {
+                data[18] = 0x15;
+                data.splice(23..23, [0x10, 0]);
+            } else {
+                data[18] = 0x13;
+                data.drain(23..25);
+            }
+            (RegSetValueExW(key, w!("Data"), None, REG_BINARY, Some(&data)) == ERROR_SUCCESS)
+                .then_some(enable)
+        })();
+        let _ = RegCloseKey(key);
+        result
+    }
+}
+
+fn captions_window() -> Option<HWND> {
+    unsafe { FindWindowW(w!("LiveCaptionsDesktopWindow"), PCWSTR::null()).ok() }
+}
+
+thread_local! {
+    static SYSTEM_TOGGLE_BUSY: [Cell<bool>; 3] = [const { Cell::new(false) }; 3];
+}
+
+#[derive(Clone, Copy)]
+enum SystemToggle {
+    NightLight,
+    EnergySaver,
+    Captions,
+}
+
+impl SystemToggle {
+    fn read(self) -> i32 {
+        match self {
+            Self::NightLight => night_light(None).map(i32::from).unwrap_or(-1),
+            Self::EnergySaver => crate::sysinfo::energy_saver(),
+            Self::Captions => i32::from(captions_window().is_some()),
+        }
+    }
+
+    fn apply(self, enable: bool) {
+        match self {
+            Self::NightLight => {
+                if night_light(Some(enable)).is_none() {
+                    let _ = launch(w!("ms-settings:nightlight"));
+                }
+            }
+            Self::EnergySaver => {
+                if !crate::sysinfo::set_energy_saver(enable) {
+                    let _ = launch(w!("ms-settings:batterysaver"));
+                }
+            }
+            Self::Captions => {
+                if enable {
+                    if captions_window().is_none() && !launch(w!("LiveCaptions.exe")) {
+                        key(&[VK_LWIN, VK_CONTROL, VIRTUAL_KEY(u16::from(b'L'))]);
+                    }
+                } else if let Some(window) = captions_window() {
+                    let _ = unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+                }
+            }
+        }
+    }
+
+    fn state(self, controls: &ControlsState) -> i32 {
+        match self {
+            Self::NightLight => controls.get_night_light(),
+            Self::EnergySaver => controls.get_energy_saver(),
+            Self::Captions => controls.get_live_captions(),
+        }
+    }
+
+    fn update(self, controls: &ControlsState, state: i32) {
+        match self {
+            Self::NightLight => controls.set_night_light(state),
+            Self::EnergySaver => controls.set_energy_saver(state),
+            Self::Captions => controls.set_live_captions(state),
+        }
+    }
+}
+
+fn init_system_toggles(ui: &MainWindow) {
+    let toggle = |kind: SystemToggle| {
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if SYSTEM_TOGGLE_BUSY.with(|busy| busy[kind as usize].replace(true)) {
+                return;
+            }
+            let controls = ui.global::<ControlsState>();
+            let state = kind.state(&controls);
+            let enable = state != 1;
+            kind.update(&controls, i32::from(enable));
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                kind.apply(enable);
+                let mut state = kind.read();
+                for _ in 0..12 {
+                    if state == i32::from(enable) {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(125));
+                    state = kind.read();
+                }
+                let _ = weak.upgrade_in_event_loop(move |ui| {
+                    let controls = ui.global::<ControlsState>();
+                    SYSTEM_TOGGLE_BUSY.with(|busy| busy[kind as usize].set(false));
+                    kind.update(&controls, state);
+                });
+            });
+        }
+    };
+    let controls = ui.global::<ControlsState>();
+    controls.on_toggle_night_light(toggle(SystemToggle::NightLight));
+    controls.on_toggle_energy_saver(toggle(SystemToggle::EnergySaver));
+    controls.on_toggle_live_captions(toggle(SystemToggle::Captions));
+}
+
 fn refresh(ui: &MainWindow, audio: &RefCell<Option<Audio>>) {
     let g = ui.global::<ControlsState>();
     if audio.borrow().is_none() {
@@ -196,6 +345,21 @@ fn refresh(ui: &MainWindow, audio: &RefCell<Option<Audio>>) {
     }
     g.set_dark(is_dark());
     refresh_radios(ui.as_weak(), None);
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let states = [SystemToggle::NightLight, SystemToggle::EnergySaver, SystemToggle::Captions]
+            .map(|kind| (kind, kind.read()));
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            let controls = ui.global::<ControlsState>();
+            SYSTEM_TOGGLE_BUSY.with(|busy| {
+                for (kind, state) in states {
+                    if !busy[kind as usize].get() {
+                        kind.update(&controls, state);
+                    }
+                }
+            });
+        });
+    });
 }
 
 
@@ -300,6 +464,7 @@ fn sync_stats(ui: &MainWindow) {
 
 pub fn init(ui: &MainWindow, shell: &Shell) {
     init_actions(ui, shell);
+    init_system_toggles(ui);
     init_wifi(ui, shell);
     init_bluetooth(ui, shell);
     crate::camera_mirror::init(ui, shell);
@@ -371,9 +536,6 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
               6 => { let _ = launch(w!("calc.exe")); }
               8 => unsafe { let _ = PostMessageW(Some(sh.hwnd()), WM_SYSCOMMAND, WPARAM(0xF170), LPARAM(2)); },
               9 => { let _ = launch(w!("ms-settings:network-airplanemode")); }
-              10 => { let _ = launch(w!("ms-settings:batterysaver")); }
-              11 => { let _ = launch(w!("ms-settings:nightlight")); }
-              12 => key(&[VK_LWIN, VK_CONTROL, VIRTUAL_KEY(u16::from(b'L'))]),
               13 => { let _ = launch(w!("ms-settings:notifications")); }
               14 => { let _ = launch(w!("ms-settings:bluetooth")); }
               _ => {}
