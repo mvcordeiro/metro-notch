@@ -7,10 +7,14 @@ mod agents;
 mod ambient;
 mod app_folders;
 mod appearance;
+mod bt_battery;
 mod calc;
+mod camera_mirror;
 mod chameleon;
 mod color_snippets;
 mod controls;
+mod win_controls;
+mod wifi;
 mod events;
 mod files;
 mod gh_pulse;
@@ -19,8 +23,10 @@ mod home_layout;
 mod install;
 mod hud;
 mod onboarding;
+mod ocr;
 mod prefs;
 mod lyrics;
+mod meeting;
 mod music;
 mod reminders;
 mod settings;
@@ -74,6 +80,7 @@ fn main() {
                 reminders::init(&ui, &shell);
                 shelf::init(&ui, &shell);
                 weather::init(&ui, &shell);
+                meeting::init(&ui, &shell);
                 agenda::init(&ui, &shell);
                 controls::init(&ui, &shell);
                 onboarding::init(&ui, &shell);
@@ -111,5 +118,7 @@ fn main() {
             None => {}
         }
     });
-    slint::run_event_loop_until_quit().expect("event loop");
+    let result = slint::run_event_loop_until_quit();
+    win_controls::shutdown();
+    result.expect("event loop");
 }

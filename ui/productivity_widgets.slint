@@ -532,7 +532,7 @@ export component ColorSnippetsW inherits Rectangle {
                     fill: root.ink;
                 }
                 if root.width >= 240px : Text {
-                    text: ColorSnippetsState.picking ? @tr("Click pixel") : @tr("Pick");
+                    text: ColorSnippetsState.picking ? @tr("Click pixel") : @tr("Eyedropper" => "Pick");
                     color: ColorSnippetsState.picking ? Theme.on-accent : Theme.text;
                     font-size: Tokens.fs-micro; font-weight: 600; vertical-alignment: center;
                 }

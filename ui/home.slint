@@ -4,7 +4,7 @@ import { ControlsState } from "controls.slint";
 import { AgendaState } from "agenda.slint";
 import { Motion, IconButton, IconGlyph, Button, Skin, Bevel, Gloss } from "widgets.slint";
 import { HomeLayout, HomeMeta, Tint } from "home_edit.slint";
-import { ClockW, WeatherW, NextW, MusicW, AgendaW, TimerW, RemindersW, ClipW, BatteryW, VolumeW, BrightnessW, StatsW, CalendarW, ZoneW, QuickW, MailW, NoteW, AgendaListW, AgentsWidget } from "home_widgets.slint";
+import { ClockW, WeatherW, NextW, MusicW, AgendaW, TimerW, RemindersW, ClipW, BatteryW, VolumeW, BrightnessW, StatsW, CalendarW, ZoneW, QuickW, MailW, NoteW, AgendaListW, AgentsWidget, BluetoothBatteryWidget } from "home_widgets.slint";
 import { FoldersW, FolderPopover, ColorSnippetsW, CalcW, GhPulseW } from "productivity_widgets.slint";
 
 // L-shaped corner mark that doubles as the resize handle (only the corners are drawn, not a full outline).
@@ -369,6 +369,7 @@ export component HomePage inherits Rectangle {
                 if it.kind == 20 : ColorSnippetsW { width: parent.width; height: parent.height; tint: it.tint; }
                 if it.kind == 21 : CalcW { width: parent.width; height: parent.height; tint: it.tint; }
                 if it.kind == 22 : GhPulseW { width: parent.width; height: parent.height; tint: it.tint; }
+                if it.kind == 23 : BluetoothBatteryWidget { width: parent.width; height: parent.height; tint: it.tint; }
                 if it.kind == 16 : NoteW {
                     width: parent.width; height: parent.height; tint: it.tint; value: it.text;
                     edited(t) => { HomeLayout.set-text(i, t); }

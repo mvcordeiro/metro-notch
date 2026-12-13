@@ -348,11 +348,25 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
 
 unsafe extern "system" fn fg_hook(_h: HWINEVENTHOOK, _ev: u32, hwnd: HWND, _o: i32, _c: i32, _t: u32, _ms: u32) {
     let ours = OUR_HWND.with(|o| *o.borrow());
+    if hwnd.0 as isize != ours {
+        crate::win_controls::remember_foreground(hwnd);
+        crate::meeting::foreground(hwnd);
+    }
     emit(WinEvent::ForegroundChanged(hwnd.0 as isize == ours));
+}
+
+unsafe extern "system" fn fg_title_changed(_: HWINEVENTHOOK, _: u32, hwnd: HWND, object: i32, child: i32, _: u32, _: u32) {
+    if object == OBJID_WINDOW.0 && child == 0 && hwnd == unsafe { GetForegroundWindow() } {
+        crate::meeting::foreground(hwnd);
+    }
 }
 
 /// Subclass the window, register hotkey, tray icon and foreground hook. Events go to `handler`.
 pub fn install(hwnd: HWND, handler: Handler) {
+    let foreground = unsafe { GetForegroundWindow() };
+    if foreground != hwnd {
+        crate::win_controls::remember_foreground(foreground);
+    }
     HANDLER.with(|h| *h.borrow_mut() = Some(handler));
     OUR_HWND.with(|o| *o.borrow_mut() = hwnd.0 as isize);
     unsafe {
@@ -370,6 +384,7 @@ pub fn install(hwnd: HWND, handler: Handler) {
         );
         let _ = RegisterHotKey(Some(hwnd), 1, MOD_WIN | MOD_ALT | MOD_NOREPEAT, 'N' as u32);
         let _ = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(fg_hook), 0, 0, WINEVENT_OUTOFCONTEXT);
+        let _ = SetWinEventHook(EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, None, Some(fg_title_changed), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         add_tray(hwnd);
     }
 }

@@ -59,7 +59,7 @@ impl Default for Item {
 }
 
 /// kind, min w, min h, max w, max h, default w, default h
-const CAT: [(i32, i32, i32, i32, i32, i32, i32); 23] = [
+const CAT: [(i32, i32, i32, i32, i32, i32, i32); 24] = [
     (0, 1, 1, 4, 3, 2, 2),   // clock
     (1, 1, 1, 4, 3, 1, 1),   // weather
     (2, 1, 1, 4, 3, 1, 1),   // next up
@@ -83,6 +83,7 @@ const CAT: [(i32, i32, i32, i32, i32, i32, i32); 23] = [
     (20, 1, 1, 4, 3, 2, 2),  // color picker & quick snippets
     (21, 2, 1, 4, 2, 2, 1),  // instant calculator & converter
     (22, 2, 1, 4, 3, 2, 2),  // github pr / ci pulse
+    (23, 1, 1, 4, 3, 2, 1),  // Bluetooth battery
 ];
 
 thread_local! {
@@ -117,13 +118,13 @@ pub fn has_kind(kind: i32) -> bool {
 }
 
 /// Catalogue names (kind, English, Portuguese): the add-widget list is sorted by the one in the current language.
-const NAMES: [(i32, &str, &str); 23] = [
+const NAMES: [(i32, &str, &str); 24] = [
     (0, "Clock", "Relógio"), (1, "Weather", "Clima"), (2, "Next up", "A seguir"), (3, "Music", "Música"), (4, "Next event", "Próximo evento"),
     (5, "Timer", "Timer"), (6, "Reminders", "Lembretes"), (7, "Clipboard", "Clipboard"), (8, "Battery", "Bateria"), (9, "Volume", "Volume"),
     (10, "Brightness", "Brilho"), (11, "System", "Sistema"), (12, "Calendar", "Calendário"), (13, "World clock", "Relógio mundial"),
     (14, "Quick actions", "Ações rápidas"), (15, "Gmail", "Gmail"), (16, "Note", "Nota"), (17, "Agenda", "Agenda"),
     (18, "Agents", "Agentes"), (19, "App folders", "Pastas de apps"), (20, "Color & snippets", "Cores e snippets"),
-    (21, "Calculator", "Calculadora"), (22, "PR Pulse", "PR Pulse"),
+    (21, "Calculator", "Calculadora"), (22, "PR Pulse", "PR Pulse"), (23, "Bluetooth battery", "Bateria Bluetooth"),
 ];
 
 fn fold(s: &str) -> String {

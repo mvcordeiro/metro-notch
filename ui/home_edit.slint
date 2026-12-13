@@ -9,7 +9,8 @@ import { AgentsState } from "agents.slint";
 
 // kind: 0 clock, 1 weather, 2 next up, 3 music, 4 next event, 5 timer, 6 reminders, 7 clipboard, 8 battery,
 //       9 volume, 10 brightness, 11 system, 12 calendar, 13 world clock, 14 quick actions, 15 unread mail, 16 note,
-//       17 agenda (next events list), 18 agents
+//       17 agenda (next events list), 18 agents, 19 app folders, 20 color & snippets, 21 calculator, 22 PR pulse,
+//       23 Bluetooth battery
 // col/row/w/h are grid cells (4 columns, up to 3 rows). tint: 0 default, 1..7 palette.
 export struct HomeItem { kind: int, col: int, row: int, w: int, h: int, tint: int, text: string }
 // Per-kind size limits (filled by Rust so the rules live in one place).
@@ -73,7 +74,8 @@ export global HomeMeta {
         : k == 8 ? @tr("Battery") : k == 9 ? @tr("Volume") : k == 10 ? @tr("Brightness") : k == 11 ? @tr("System")
         : k == 12 ? @tr("Calendar") : k == 13 ? @tr("World clock") : k == 14 ? @tr("Quick actions") : k == 15 ? @tr("Gmail")
         : k == 17 ? @tr("Agenda") : k == 18 ? @tr("Agents") : k == 19 ? @tr("App folders")
-        : k == 20 ? @tr("Color & snippets") : k == 21 ? @tr("Calculator") : k == 22 ? @tr("PR Pulse") : @tr("Note")
+        : k == 20 ? @tr("Color & snippets") : k == 21 ? @tr("Calculator") : k == 22 ? @tr("PR Pulse")
+        : k == 23 ? @tr("Bluetooth battery") : @tr("Note")
     }
     public pure function blurb(k: int) -> string {
         k == 0 ? @tr("Time, greeting and date") : k == 1 ? @tr("Temperature and forecast") : k == 2 ? @tr("Timer or next reminder")
@@ -87,6 +89,7 @@ export global HomeMeta {
         : k == 20 ? @tr("Screen eyedropper & quick snippets")
         : k == 21 ? @tr("Math, units, currency & timezones")
         : k == 22 ? @tr("Your open GitHub PRs and CI status")
+        : k == 23 ? @tr("Battery of connected Bluetooth devices")
         : @tr("Free text note")
     }
     public pure function glyph(k: int) -> string {
@@ -95,7 +98,7 @@ export global HomeMeta {
         : k == 8 ? "\u{EBAA}" : k == 9 ? "\u{E995}" : k == 10 ? "\u{E706}" : k == 11 ? "\u{E950}"
         : k == 12 ? "\u{E163}" : k == 13 ? "\u{E909}" : k == 14 ? "\u{E7C5}" : k == 15 ? "\u{E715}"
         : k == 17 ? "\u{E787}" : k == 18 ? "\u{E99A}" : k == 19 ? "\u{E8B7}" : k == 20 ? "\u{E790}"
-        : k == 21 ? "\u{E8EF}" : k == 22 ? "\u{E943}" : "\u{E70B}"
+        : k == 21 ? "\u{E8EF}" : k == 22 ? "\u{E943}" : k == 23 ? "\u{E702}" : "\u{E70B}"
     }
     // Colour of the tile body and of the accents drawn on it.
     public pure function fill(k: int, t: int) -> color {
@@ -116,6 +119,7 @@ export global HomeMeta {
         : k == 10 ? Math.round(ControlsState.brightness * 100) + "%" : k == 11 ? "CPU" : k == 12 ? HomeData.day + ""
         : k == 13 ? (ZonesState.items.length > 0 ? ZonesState.items[0].time : "--:--") : k == 14 ? "+ + +"
         : k == 15 ? "Gmail" : k == 17 ? "14:30" : k == 18 ? AgentsState.summary-5h
-        : k == 19 ? "2×2" : k == 20 ? "#HEX" : k == 21 ? "= 42" : k == 22 ? "PR" : "Aa"
+        : k == 19 ? "2×2" : k == 20 ? "#HEX" : k == 21 ? "= 42" : k == 22 ? "PR"
+        : k == 23 ? (ControlsState.peripheral-batteries.length > 0 ? ControlsState.peripheral-batteries[0].battery + "%" : "BT") : "Aa"
     }
 }

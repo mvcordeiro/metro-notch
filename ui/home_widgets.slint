@@ -868,7 +868,6 @@ export component QuickW inherits Rectangle {
         { glyph: "\u{E7F4}", id: 8, label: @tr("Sleep display") },
         { glyph: "\u{E708}", id: 100, label: @tr("Dark mode") },
         { glyph: "\u{E8EF}", id: 6, label: @tr("Calculator") },
-        { glyph: "\u{E9D9}", id: 5, label: @tr("Task Manager") },
         { glyph: "\u{E713}", id: 4, label: @tr("Settings") },
     ];
     clip: true;
@@ -1213,6 +1212,39 @@ export component AgentsWidget inherits Rectangle {
                         color: Theme.dim; font-size: 10px; vertical-alignment: center; overflow: elide;
                     }
                 }
+            }
+        }
+    }
+}
+
+
+export component BluetoothBatteryWidget inherits Rectangle {
+    in property <int> tint;
+    property <color> ink: HomeMeta.ink(23, root.tint);
+    clip: true;
+    property <bool> is-open: Nav.open;
+    init => { if (root.is-open) { ControlsState.load-bluetooth(); } }
+    changed is-open => { if (root.is-open) { ControlsState.load-bluetooth(); } }
+    Head { x: 16px; y: 8px; width: parent.width - 32px; glyph: "\u{E702}"; text: @tr("Bluetooth battery"); ink: root.tint > 0 ? root.ink : Theme.text; }
+    VerticalLayout {
+        x: 16px; y: 32px; width: parent.width - 32px; height: parent.height - 36px;
+        spacing: 4px;
+        alignment: start;
+        for device[i] in ControlsState.peripheral-batteries : Rectangle {
+            visible: i < max(1, Math.floor((root.height - 34px) / 24px));
+            height: 20px;
+            accessible-role: text;
+            accessible-label: device.name + " " + device.battery + "%";
+            HorizontalLayout {
+                spacing: 6px;
+                IconGlyph { text: "\u{E702}"; width: 12px; color: Theme.dim; }
+                Text { text: device.name; color: Theme.text; font-size: Tokens.fs-caption; overflow: elide; horizontal-stretch: 1; }
+                Text { text: device.battery + "%"; color: Theme.dim; font-size: Tokens.fs-caption; }
+            }
+            Rectangle {
+                y: parent.height - 2px; height: 2px; width: parent.width;
+                background: Theme.text.with-alpha(Tokens.a-fill);
+                Rectangle { x: 0px; height: parent.height; width: parent.width * device.battery / 100; background: root.tint > 0 ? root.ink : Theme.accent; }
             }
         }
     }

@@ -451,6 +451,7 @@ struct VEvent {
     uid: String,
     title: String,
     place: String,
+    link: String,
     start: Dt,
     /// Length of one occurrence in seconds (timed) or whole days * 86400 (all-day).
     dur: i64,
@@ -473,6 +474,7 @@ struct EvBuilder {
     uid: String,
     title: String,
     place: String,
+    link: String,
     start: Option<Dt>,
     end: Option<Dt>,
     due: Option<Dt>,
@@ -540,7 +542,16 @@ pub fn parse_ics(text: &str) -> Calendar {
             Some("VEVENT") | Some("VTODO") => match p.name.as_str() {
                 "UID" => ev.uid = p.value.trim().to_string(),
                 "SUMMARY" => ev.title = unescape(&p.value),
-                "LOCATION" => ev.place = unescape(&p.value),
+                "LOCATION" => {
+                    ev.place = unescape(&p.value);
+                    if ev.link.is_empty() {
+                        ev.link = crate::meeting::invite_url(&ev.place).unwrap_or_default().to_string();
+                    }
+                }
+                "URL" | "CONFERENCE" | "DESCRIPTION" | "X-GOOGLE-CONFERENCE" if ev.link.is_empty() => {
+                    let value = unescape(&p.value);
+                    ev.link = crate::meeting::invite_url(&value).unwrap_or_default().to_string();
+                }
                 "DTSTART" => ev.start = parse_dt(&p),
                 "DTEND" => ev.end = parse_dt(&p),
                 "DUE" => ev.due = parse_dt(&p),
@@ -602,7 +613,7 @@ fn finish_event(cal: &mut Calendar, b: EvBuilder) {
     let rule = b.rrule.and_then(|r| parse_rule(&r, tz));
     let uid = if b.uid.is_empty() { format!("ev{}", cal.events.len()) } else { b.uid };
     let title = if b.title.is_empty() { "(No title)".to_string() } else { b.title };
-    cal.events.push(VEvent { uid, title, place: b.place.lines().next().unwrap_or("").to_string(), start, dur, rule, exdates: b.exdates, recurrence_id: b.rid, is_task: b.is_todo });
+    cal.events.push(VEvent { uid, title, place: b.place.lines().next().unwrap_or("").to_string(), link: b.link, start, dur, rule, exdates: b.exdates, recurrence_id: b.rid, is_task: b.is_todo });
 }
 
 impl Calendar {
@@ -644,7 +655,7 @@ impl Calendar {
                 // all-day events are naive: compare by day with one day of slack
                 let hit = if all_day { end > from - 86400 && start < to + 86400 } else { hit };
                 if hit {
-                    out.push(Event { id: format!("{}@{}", e.uid, start), title: e.title.clone(), start, end, all_day, place: e.place.clone(), link: String::new(), is_task: e.is_task });
+                    out.push(Event { id: format!("{}@{}", e.uid, start), title: e.title.clone(), start, end, all_day, place: e.place.clone(), link: e.link.clone(), is_task: e.is_task });
                 }
             };
             match &e.rule {
@@ -706,6 +717,18 @@ mod tests {
         assert_eq!(e[0].place, "Room 3 Floor 2");
         assert_eq!(e[0].end - e[0].start, 3600);
         assert!(!e[0].all_day);
+    }
+
+    #[test]
+    fn recurring_events_keep_the_join_link_from_the_description() {
+        let ics = wrap(concat!(
+            "BEGIN:VEVENT\r\nUID:m\r\nDTSTART:20261210T100000Z\r\n",
+            "RRULE:FREQ=DAILY;COUNT=2\r\n",
+            "DESCRIPTION:Join https://meet.google.com/abc-defg-hij\r\nEND:VEVENT\r\n",
+        ));
+        let meetings = ev(&ics, day(2026, 12, 10), day(2026, 12, 12));
+        assert_eq!(meetings.len(), 2);
+        assert!(meetings.iter().all(|event| event.link == "https://meet.google.com/abc-defg-hij"));
     }
 
     #[test]

@@ -108,13 +108,16 @@ export global Skin {
     // ---- tab strip typography and selection indicator
     // 0 full-width underline, 1 short centred accent pill (Win 11, Nothing OS, Chameleon, Catppuccin, Tokyo Night)
     out property <int> tab-indicator: self.win11 || self.nothing || self.chameleon || self.catppuccin || self.tokyo ? 1 : 0;
-    out property <length> tab-size: self.classic || self.nothing || self.aqua || self.y2k || self.ios6 ? 14px
-        : (self.luna || self.win11 || self.glass || self.chameleon || self.frutiger || self.catppuccin || self.tokyo ? 15px : 16px);
+    out property <length> tab-size: self.nothing || self.catppuccin || self.tokyo ? 13.5px
+        : (self.classic || self.aqua || self.y2k || self.ios6 ? 14px
+        : (self.luna || self.win11 || self.glass || self.chameleon || self.frutiger ? 15px : 16px));
     out property <int> tab-weight: self.classic || self.luna || self.y2k ? 700
         : (self.aqua || self.ios6 ? 600
         : (self.glass || self.nothing || self.chameleon || self.catppuccin || self.tokyo ? 500
         : (self.win10 || self.aero7 || self.win11 || self.frutiger ? 400 : 300)));
-    out property <length> tab-spacing: self.win11 ? 2px : (self.y2k || self.nothing || self.aqua || self.ios6 ? 11px : 13px);
+    out property <length> tab-spacing: self.win11 ? 2px
+        : (self.nothing || self.catppuccin || self.tokyo ? 9px
+        : (self.y2k || self.aqua || self.ios6 ? 10px : 12px));
     out property <length> tab-pad: self.win11 ? 8px : 0px;
 
     // ---- icons: the system icon font of the era and the stroke weight of drawn icons
@@ -239,7 +242,7 @@ export global Skin {
     out property <bool> vivid: self.metro || self.win10 || self.frutiger;
     public pure function tile-of(k: int) -> brush {
         !self.vivid ? self.tile
-        : self.win10 ? (k == 1 || k == 3 || k == 7 || k == 11 || k == 15 || k == 19 || k == 21 ? Theme.accent.darker(0.18) : Theme.accent)
+        : self.win10 ? (k == 1 || k == 3 || k == 7 || k == 11 || k == 15 || k == 19 || k == 21 || k == 23 ? Theme.accent.darker(0.18) : Theme.accent)
         : self.frutiger ? (
             k == 1 ? @linear-gradient(155deg, #00c9ff 0%, #0082d9 100%)
             : k == 2 || k == 18 ? @linear-gradient(155deg, #7c4dff 0%, #4b1fb8 100%)
