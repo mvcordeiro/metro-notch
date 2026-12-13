@@ -1,6 +1,6 @@
 import { Tokens } from "globals.slint";
 import { Theme, ShelfState } from "globals.slint";
-import { Button, Segmented, Enter, Motion } from "widgets.slint";
+import { Button, Segmented, Enter, Motion, Skin } from "widgets.slint";
 import { Prefs } from "prefs.slint";
 import { FilesState, FilesPane } from "files.slint";
 
@@ -10,7 +10,8 @@ export component ShelfPage inherits Rectangle {
     Enter {
     index: 0; width: parent.width; height: parent.height;
     VerticalLayout {
-        padding-left: 30px; padding-right: 30px; spacing: 0px;
+        padding-left: max(30px, Skin.page-pad); padding-right: max(30px, Skin.page-pad);
+        padding-top: 4px; padding-bottom: 10px; spacing: 0px;
         Rectangle {
             height: 40px;
             Text { x: 0; text: @tr("Clipboard"); color: Theme.text; font-size: 24px; font-weight: Theme.display-weight; font-family: Theme.font-light; vertical-alignment: center; }
@@ -29,7 +30,7 @@ export component ShelfPage inherits Rectangle {
         Rectangle { height: 14px; }
         Flickable {
             visible: root.clip-tab;
-            height: 337px;
+            min-height: 0px; vertical-stretch: 1;
             content-height: max(ShelfState.content-h, 1px);
             content-width: self.width;
             init => { ShelfState.view-w = self.width; ShelfState.resized(); }
@@ -53,7 +54,7 @@ export component ShelfPage inherits Rectangle {
                     color: c.kind == "link" ? Theme.accent-text : Theme.text; font-size: Tokens.fs-caption;
                 }
                 if c.kind == "color" : Text {
-                    x: 10px; y: parent.height - 26px; text: c.text; font-size: Tokens.fs-caption;
+                    x: 10px; y: parent.height - 26px; width: parent.width - 20px; overflow: elide; text: c.text; font-size: Tokens.fs-caption;
                     color: (c.color.red * 0.3 + c.color.green * 0.6 + c.color.blue * 0.1) > 140 ? #000000cc : #ffffffee;
                 }
                 if c.pinned : Rectangle { x: parent.width - 16px; y: 8px; width: 8px; height: 8px; border-radius: Tokens.r-sm; background: Theme.accent; }
@@ -62,7 +63,7 @@ export component ShelfPage inherits Rectangle {
                     border-color: Theme.accent; border-radius: Tokens.r-sm;
                 }
                 Rectangle { background: ca.has-hover && ShelfState.selected != c.id ? Theme.text.with-alpha(Tokens.a-wash) : transparent; animate background { duration: Motion.fast; } }
-                ca := TouchArea { mouse-cursor: pointer; clicked => { ShelfState.select(ShelfState.selected == c.id ? -1 : c.id); } }
+                ca := TouchArea { mouse-cursor: pointer; clicked => { ShelfState.select(c.id); ShelfState.copy-again(c.id); } }
             }
         }
         Rectangle {

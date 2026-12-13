@@ -21,6 +21,7 @@ pub enum WinEvent {
     TrayRight,
     DisplayChange,
     ThemeChanged,
+    TimeOrResume,
     ForegroundChanged(bool), // true when the new foreground window is ours
     PowerStatus,
     Brightness(u32), // percent
@@ -28,6 +29,7 @@ pub enum WinEvent {
     Click,
     MiddleClick,
     Drop, // files dropped; take them with `take_dropped()`
+    CaptureLost,
 }
 
 pub const MENU_SETTINGS: u32 = 1;
@@ -123,6 +125,31 @@ pub fn set_focusable(hwnd: HWND, on: bool) {
 
 pub fn primary_screen_width_px() -> i32 {
     unsafe { GetSystemMetrics(SM_CXSCREEN) }
+}
+
+pub fn work_area_height_px() -> i32 {
+    unsafe {
+        let mut r = RECT::default();
+        if SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut r as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)).is_ok() {
+            (r.bottom - r.top).max(400)
+        } else {
+            GetSystemMetrics(SM_CYSCREEN).max(400)
+        }
+    }
+}
+
+pub fn set_capture(hwnd: HWND, on: bool) {
+    unsafe {
+        if on {
+            let _ = windows::Win32::UI::Input::KeyboardAndMouse::SetCapture(hwnd);
+        } else if windows::Win32::UI::Input::KeyboardAndMouse::GetCapture() == hwnd {
+            let _ = windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture();
+        }
+    }
+}
+
+pub fn left_button_down() -> bool {
+    unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 }
 }
 
 /// Place the window (physical px) on the primary monitor: align 0 left / 1 center / 2 right, plus offsets.
@@ -250,6 +277,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_HOTKEY => emit(WinEvent::Hotkey),
         WM_LBUTTONUP => emit(WinEvent::Click),
         WM_MBUTTONUP => emit(WinEvent::MiddleClick),
+        WM_CAPTURECHANGED => emit(WinEvent::CaptureLost),
         WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
             let delta = ((wp.0 >> 16) & 0xFFFF) as u16 as i16 as i32;
             let h = WHEEL.with(|w| w.borrow().clone());
@@ -260,6 +288,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             }
         }
         WM_POWERBROADCAST => {
+            if wp.0 == 0x12 {
+                emit(WinEvent::TimeOrResume);
+            }
             if wp.0 == 0xA {
                 emit(WinEvent::PowerStatus); // PBT_APMPOWERSTATUSCHANGE
             } else if wp.0 == 0x8013 && lp.0 != 0 {
@@ -299,6 +330,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             return LRESULT(0);
         }
         WM_DISPLAYCHANGE | WM_DPICHANGED => emit(WinEvent::DisplayChange),
+        WM_TIMECHANGE => emit(WinEvent::TimeOrResume),
         WM_SETTINGCHANGE => {
             let is_theme = lp.0 != 0 && PCWSTR(lp.0 as *const u16).to_string().map(|s| s == "ImmersiveColorSet").unwrap_or(false);
             emit(if is_theme { WinEvent::ThemeChanged } else { WinEvent::DisplayChange });
@@ -321,11 +353,25 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
 
 unsafe extern "system" fn fg_hook(_h: HWINEVENTHOOK, _ev: u32, hwnd: HWND, _o: i32, _c: i32, _t: u32, _ms: u32) {
     let ours = OUR_HWND.with(|o| *o.borrow());
+    if hwnd.0 as isize != ours {
+        crate::win_controls::remember_foreground(hwnd);
+        crate::meeting::foreground(hwnd);
+    }
     emit(WinEvent::ForegroundChanged(hwnd.0 as isize == ours));
+}
+
+unsafe extern "system" fn fg_title_changed(_: HWINEVENTHOOK, _: u32, hwnd: HWND, object: i32, child: i32, _: u32, _: u32) {
+    if object == OBJID_WINDOW.0 && child == 0 && hwnd == unsafe { GetForegroundWindow() } {
+        crate::meeting::foreground(hwnd);
+    }
 }
 
 /// Subclass the window, register hotkey, tray icon and foreground hook. Events go to `handler`.
 pub fn install(hwnd: HWND, handler: Handler) {
+    let foreground = unsafe { GetForegroundWindow() };
+    if foreground != hwnd {
+        crate::win_controls::remember_foreground(foreground);
+    }
     HANDLER.with(|h| *h.borrow_mut() = Some(handler));
     OUR_HWND.with(|o| *o.borrow_mut() = hwnd.0 as isize);
     unsafe {
@@ -343,6 +389,7 @@ pub fn install(hwnd: HWND, handler: Handler) {
         );
         let _ = RegisterHotKey(Some(hwnd), 1, MOD_WIN | MOD_ALT | MOD_NOREPEAT, 'N' as u32);
         let _ = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(fg_hook), 0, 0, WINEVENT_OUTOFCONTEXT);
+        let _ = SetWinEventHook(EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, None, Some(fg_title_changed), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         add_tray(hwnd);
     }
 }

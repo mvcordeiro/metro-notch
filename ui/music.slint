@@ -3,7 +3,6 @@ import { Tokens } from "globals.slint";
 import { Theme, MusicState } from "globals.slint";
 import { Prefs } from "prefs.slint";
 import { Enter, Chip, Slider, Motion, IconButton } from "widgets.slint";
-import { Visualizer } from "hud.slint";
 
 component Glyph inherits Path {
     in property <string> d;
@@ -95,7 +94,6 @@ export component MusicPage inherits Rectangle {
                 text: MusicState.has-session ? (MusicState.artist + (MusicState.app-name != "" && MusicState.artist != "" ? " · " : "") + MusicState.app-name) : @tr("Play something to see it here");
                 color: Theme.dim; font-size: Tokens.fs-body; overflow: elide;
             }
-            Visualizer { x: parent.width - 110px; y: 10px; width: 20px; height: 16px; active: MusicState.playing; }
             Chip {
                 x: parent.width - self.width; y: 4px;
                 label: @tr("Lyrics"); on: Prefs.show-lyrics;

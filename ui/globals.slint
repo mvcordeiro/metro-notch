@@ -2,6 +2,7 @@
 // this file holds only the shell-level globals. Do not remove/rename properties.
 
 export global Theme {
+    in property <bool> light-mode;
     in-out property <color> accent: #4cc2ff;
     in-out property <color> on-accent: #001726;
     in-out property <length> corner: 24px;
@@ -20,14 +21,21 @@ export global Theme {
     in-out property <color> green: #7ee0a6;
     in-out property <color> amber: #ffb454;
     in-out property <color> pink: #ff7aa8;
-    // Era skin (see ui/skin.slint): 0 flat, 1 Classic 95/98, 2 Luna XP, 3 Aero Vista, 4 Aero 7, 5 Metro, 6 Windows 10, 7 Windows 11, 8 Liquid Glass.
+    // Era / aesthetic skin (see ui/skin.slint):
+    // 0 flat, 1 Classic 95/98, 2 Luna XP, 3 Aero Vista, 4 Aero 7, 5 Metro, 6 Windows 10, 7 Windows 11,
+    // 8 Liquid Glass / Spatial, 9 Nothing OS, 10 macOS Aqua, 11 Chameleon, 12 Y2K Chrome,
+    // 13 iOS 6 Skeuomorphism, 14 Frutiger Metro, 15 Catppuccin Mocha, 16 Tokyo Night.
     in-out property <int> skin: 0;
-    // Radius scale for the Tokens radii: square corners for Classic, small rounded corners for Luna / Aero.
-    // Liquid Glass: large concentric radii, capsule controls
-    // weight of large display text (clock, timer, temperature): Segoe UI Light from Vista to 10,
-    // Variable Display semibold on 11, SF Pro medium on Glass, regular where the era had no light cut
-    out property <int> display-weight: self.skin == 1 || self.skin == 2 ? 400 : (self.skin == 7 ? 600 : (self.skin == 8 ? 500 : 300));
-    out property <float> radius-k: self.skin == 8 ? 2.4 : (self.skin == 7 ? 1 : (self.skin == 1 || self.skin >= 5 ? 0 : (self.skin >= 2 ? 0.6 : 1)));
+    // weight of large display text (clock, timer, temperature)
+    out property <int> display-weight: self.skin == 1 || self.skin == 2 || self.skin == 12 ? 400
+        : (self.skin == 7 || self.skin == 10 || self.skin == 13 ? 600
+        : (self.skin == 8 || self.skin == 9 || self.skin == 11 || self.skin == 15 || self.skin == 16 ? 500 : 300));
+    out property <float> radius-k: self.skin == 8 ? 2.4
+        : (self.skin == 11 || self.skin == 15 ? 1.35
+        : (self.skin == 10 || self.skin == 13 || self.skin == 14 ? 1.2
+        : (self.skin == 12 ? 0.55
+        : (self.skin == 1 || self.skin == 5 || self.skin == 6 ? 0.0
+        : (self.skin >= 2 && self.skin <= 4 ? 0.6 : 1.0)))));
 }
 
 // Design tokens: the only place raw spacing / radius / type / alpha / easing values live. See docs/DESIGN-SYSTEM.md.
@@ -63,11 +71,11 @@ export global Tokens {
     out property <float> a-disabled: 0.4;  // opacity of disabled controls
     // Press feedback and easing follow the era (Theme.skin): 95–7 controls sink or glow instead of shrinking,
     // Metro/10 tilt in a little, Windows 11 barely moves, Liquid Glass squishes and springs back.
-    out property <float> press-scale: Theme.skin >= 1 && Theme.skin <= 4 ? 1.0 : (Theme.skin == 7 ? 0.98 : (Theme.skin == 8 ? 0.94 : 0.96));
-    out property <easing> ease: Theme.skin == 8 ? cubic-bezier(0.32, 1.25, 0.5, 1)   // spring-like overshoot
-        : Theme.skin == 7 ? cubic-bezier(0, 0, 0, 1)                               // Fluent "decelerate"
-        : Theme.skin == 5 || Theme.skin == 6 ? cubic-bezier(0.1, 0.9, 0.2, 1)      // Metro / MDL2 exponential out
-        : Theme.skin >= 2 && Theme.skin <= 4 ? cubic-bezier(0.25, 0.1, 0.25, 1)    // plain ease (XP, Aero)
+    out property <float> press-scale: Theme.skin >= 1 && Theme.skin <= 4 ? 1.0 : (Theme.skin == 7 || Theme.skin == 9 ? 0.98 : (Theme.skin == 8 ? 0.94 : 0.96));
+    out property <easing> ease: Theme.skin == 8 ? cubic-bezier(0.32, 1.25, 0.5, 1)   // Liquid Glass / Spatial spring
+        : Theme.skin == 7 || Theme.skin == 9 ? cubic-bezier(0, 0, 0, 1)            // Fluent / Nothing crisp decelerate
+        : Theme.skin == 5 || Theme.skin == 6 || Theme.skin == 14 ? cubic-bezier(0.1, 0.9, 0.2, 1) // Metro / Frutiger Metro exponential out
+        : (Theme.skin >= 2 && Theme.skin <= 4) || Theme.skin == 10 || Theme.skin == 12 || Theme.skin == 13 ? cubic-bezier(0.25, 0.1, 0.25, 1)
         : cubic-bezier(0.23, 1, 0.32, 1);
 }
 
@@ -87,7 +95,7 @@ export global Nav {
     in-out property <length> target-w: 128px;
     in-out property <length> target-h: 4px;
     // Size of the page content area (only changes on open/navigate, so content never squashes during close).
-    in-out property <length> page-w: 700px;
+    in-out property <length> page-w: 820px;
     in-out property <length> page-h: 376px;
     callback navigate(int);
     callback request-close();
@@ -103,11 +111,20 @@ export global TimerState {
     in-out property <int> focus-min: 25;
     in-out property <int> break-min: 5;
     in-out property <int> preset: 0; // 0 = 25/5, 1 = 30/5, 2 = custom
+    // Ambient focus sound (0 = Off, 1 = Brown Noise, 2 = Soft Rain)
+    in-out property <int> ambient-mode: 0;
+    in-out property <bool> ambient-playing: false;
+    in-out property <float> ambient-volume: 0.45;
+    in-out property <bool> ambient-sync: true;
     callback start(int, int);   // focus, break minutes; starts immediately
     callback toggle();          // pause/resume (starts the selected preset if idle)
     callback reset();
     callback set-preset(int);
     callback set-custom(int, int);
+    callback ambient-set-mode(int);
+    callback ambient-toggle();
+    callback ambient-set-volume(float);
+    callback ambient-set-sync(bool);
 }
 
 export struct LyricLines { prev: string, cur: string, next: string, next2: string }
@@ -168,7 +185,7 @@ export global ShelfState {
     callback toggle-pause();
 }
 
-export struct ForecastDay { label: string, glyph: string, hi: string, lo: string }
+export struct ForecastDay { label: string, glyph: string, code: int, hi: string, lo: string }
 
 export global WeatherState {
     in-out property <[ForecastDay]> forecast;
@@ -176,6 +193,8 @@ export global WeatherState {
     in-out property <string> temp-text: "--°";
     in-out property <string> label: "Weather";
     in-out property <string> glyph: "☁";
+    in-out property <int> code: 3;
+    in-out property <bool> is-day: true;
     in-out property <string> hi-lo: "";
     in-out property <string> updated-hint: "";
     in-out property <string> city;

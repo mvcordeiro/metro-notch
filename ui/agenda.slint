@@ -3,12 +3,13 @@ import { TextField } from "widgets2.slint";
 import { Tokens } from "globals.slint";
 import { Motion, IconButton, Button } from "widgets.slint";
 import { Theme, Nav, Settings } from "globals.slint";
-import { IconButton } from "widgets.slint";
 
 // kind: 0 day header, 1 event, 2 "nothing scheduled" placeholder
 export struct AgendaRow { kind: int, title: string, time: string, place: string, live: bool, past: bool }
 // Today's events for the Home agenda widget: start/end are minutes since local midnight; col/ncols place overlaps side by side.
-export struct DayEv { title: string, place: string, time: string, all-day: bool, start: int, end: int, live: bool, past: bool, col: int, ncols: int }
+export struct DayEv { title: string, place: string, time: string, all-day: bool, is-task: bool, start: int, end: int, live: bool, past: bool, col: int, ncols: int }
+// One day column for the multi-day Agenda view (1d / 3d / 5d / 7d).
+export struct MultiDayCol { dow: string, day-num: string, is-today: bool, events: [DayEv] }
 // One saved calendar link (the URL itself stays private: only a name and the host are shown).
 export struct LinkRow { name: string, host: string }
 
@@ -22,12 +23,17 @@ export global AgendaState {
     in-out property <[DayEv]> day-events;
     in-out property <int> now-min;
     in-out property <int> day-allday;
+    in-out property <int> multi-max-allday;
     in-out property <[LinkRow]> links;
     in-out property <string> link-error;
     // day shown by the day view (the Home Agenda widget and the Agenda page): 0 = today, up to 29 days ahead
     in-out property <int> day-offset: 0;
     in-out property <string> day-title;
     in-out property <int> scroll-h: 0;   // hours the grid is scrolled from its default position
+    in-out property <int> view-days: 1;  // 1, 3, 5, or 7
+    in-out property <[MultiDayCol]> multi-days;
+    callback set-view-days(int);
+    callback new-event();
     callback shift-day(int);
     callback opened();                 // page shown: refresh if stale
     callback refresh();                // explicit refresh
@@ -99,8 +105,217 @@ export component AgendaPage inherits Rectangle {
 
     if AgendaState.stage != 2 : SetupView { }
 
-    // The day view itself is passed in as the child (main.slint), the same component the Home widget uses.
-    Rectangle { x: 6px; y: 0px; width: parent.width - 12px; height: parent.height - 24px; visible: AgendaState.stage == 2; @children }
+    // Unified header bar: DayNav + day title on the left; 1d / 3d / 5d / 7d selector + New event on the right.
+    // No duplicate < > buttons underneath.
+    if AgendaState.stage == 2 : HorizontalLayout {
+        x: Skin.page-pad; y: 2px; width: parent.width - 2 * Skin.page-pad; height: 28px;
+        spacing: 8px; alignment: stretch;
+        DayNav { y: 2px; }
+        Text {
+            text: AgendaState.day-title; color: Theme.text; font-size: Tokens.fs-body; font-weight: 600;
+            vertical-alignment: center; overflow: elide;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        // 1d / 3d / 5d / 7d pill selector
+        Rectangle {
+            width: 136px; height: 24px; y: 2px; border-radius: Tokens.r-sm;
+            background: Theme.text.with-alpha(Tokens.a-fill);
+            border-width: 1px; border-color: Theme.text.with-alpha(Tokens.a-strong);
+            HorizontalLayout {
+                padding: 2px; spacing: 2px;
+                for d in [1, 3, 5, 7] : Rectangle {
+                    horizontal-stretch: 1; border-radius: max(2px, Tokens.r-sm - 2px);
+                    background: AgendaState.view-days == d ? Theme.accent : (dta-v.has-hover ? Theme.text.with-alpha(Tokens.a-wash) : transparent);
+                    Text {
+                        text: d + "d"; font-size: Tokens.fs-micro; font-weight: 600;
+                        color: AgendaState.view-days == d ? Theme.on-accent : Theme.dim;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                    dta-v := TouchArea { mouse-cursor: pointer; clicked => { AgendaState.set-view-days(d); } }
+                }
+            }
+        }
+        // + New event button
+        Rectangle {
+            width: max(88px, nev-txt.preferred-width + 20px); height: 24px; y: 2px;
+            border-radius: Tokens.r-sm;
+            background: nev-ta.has-hover ? Theme.accent.brighter(0.12) : Theme.accent;
+            nev-txt := Text {
+                text: "+ " + @tr("New event"); color: Theme.on-accent;
+                font-size: Tokens.fs-micro; font-weight: 600;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+            nev-ta := TouchArea { mouse-cursor: pointer; clicked => { AgendaState.new-event(); } }
+        }
+    }
+
+    // Unified timeline view for 1d, 3d, 5d, and 7d: same left hour axis (08..23), pink "now" line,
+    // all-day strip, and 1/3/5/7 side-by-side day columns separated by subtle vertical dividers.
+    if AgendaState.stage == 2 : timeline := Rectangle {
+        property <int> ncols: max(1, AgendaState.multi-days.length);
+        property <bool> multi: self.ncols > 1;
+        property <length> hdr-h: self.multi ? 22px : 0px;
+        property <int> shown-ad: min(AgendaState.multi-max-allday, 2);
+        property <length> adh: self.shown-ad == 0 ? 0px : self.shown-ad * 20px + 6px;
+        property <length> gx: 26px;
+        property <length> gw: max(1px, self.width - self.gx);
+        property <length> col-w: self.gw / self.ncols;
+        property <length> gy: self.hdr-h + self.adh;
+        property <length> gh: max(56px, self.height - self.gy);
+        property <int> hrs: clamp(Math.floor(self.gh / 28px), 4, 10);
+        property <length> hh: self.gh / self.hrs;
+        property <int> nowh: AgendaState.now-min >= 0 ? Math.floor(AgendaState.now-min / 60) : 8;
+        property <int> base: AgendaState.day-offset == 0 ? clamp(self.nowh - 1, 0, 24 - self.hrs) : 8;
+        property <int> ws: clamp(self.base + AgendaState.scroll-h, 0, 24 - self.hrs);
+        function wheel(d: length) {
+            AgendaState.scroll-h = clamp(AgendaState.scroll-h + (d < 0px ? 1 : -1), -self.base, 24 - self.hrs - self.base);
+        }
+        x: Skin.page-pad; y: 34px; width: parent.width - 2 * Skin.page-pad; height: parent.height - 60px;
+        clip: true;
+
+        // Compact multi-day column headers (e.g., "Sáb 12", "Dom 13", "Seg 14")
+        if self.multi : Rectangle {
+            x: timeline.gx; y: 0px; width: timeline.gw; height: timeline.hdr-h;
+            for col[c] in AgendaState.multi-days : Rectangle {
+                x: c * timeline.col-w; y: 0px; width: timeline.col-w; height: parent.height;
+                HorizontalLayout {
+                    alignment: center; spacing: 4px;
+                    Text {
+                        text: col.dow;
+                        color: col.is-today ? Theme.accent-text : Theme.dim;
+                        font-size: Tokens.fs-micro; font-weight: 600; vertical-alignment: center;
+                    }
+                    Rectangle {
+                        width: 20px; height: 18px; y: 2px; border-radius: 9px;
+                        background: col.is-today ? Theme.accent : transparent;
+                        Text {
+                            text: col.day-num;
+                            color: col.is-today ? Theme.on-accent : Theme.text;
+                            font-size: Tokens.fs-micro; font-weight: col.is-today ? 700 : 600;
+                            horizontal-alignment: center; vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+            Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.text.with-alpha(Tokens.a-fill); }
+        }
+
+        // All-day strip (shared row above the hour grid, aligned per day column)
+        if self.shown-ad > 0 : Rectangle {
+            x: timeline.gx; y: timeline.hdr-h + 2px; width: timeline.gw; height: timeline.shown-ad * 20px; clip: true;
+            for col[c] in AgendaState.multi-days : Rectangle {
+                x: c * timeline.col-w + 2px; y: 0px; width: max(0px, timeline.col-w - 4px); height: parent.height; clip: true;
+                VerticalLayout {
+                    alignment: start; spacing: 2px;
+                    for e in col.events : Rectangle {
+                        height: e.all-day ? 18px : 0px; visible: e.all-day;
+                        border-radius: Tokens.r-sm; background: Theme.accent.with-alpha(0.22); clip: true;
+                        Rectangle { x: 0px; y: 0px; width: 3px; height: parent.height; background: Theme.accent; }
+                        if e.is-task : Rectangle {
+                            x: 6px; y: (parent.height - 8px) / 2; width: 8px; height: 8px;
+                            border-radius: 2px; border-width: 1.2px; border-color: Theme.accent-text;
+                        }
+                        Text {
+                            x: e.is-task ? 17px : 7px; width: max(0px, parent.width - self.x - 4px); height: parent.height;
+                            text: e.title; color: Theme.text; font-size: Tokens.fs-micro; font-weight: 600;
+                            vertical-alignment: center; overflow: elide;
+                        }
+                    }
+                }
+            }
+        }
+        if self.shown-ad > 0 : Rectangle {
+            x: timeline.gx; y: timeline.gy - 2px; width: timeline.gw; height: 1px;
+            background: Theme.text.with-alpha(Tokens.a-strong);
+        }
+
+        // Vertical time grid
+        Rectangle {
+            x: 0px; y: timeline.gy; width: parent.width; height: timeline.gh; clip: true;
+
+            // Subtle highlight on today's column in multi-day mode
+            if timeline.multi : Rectangle {
+                x: timeline.gx; y: 0px; width: timeline.gw; height: parent.height;
+                for col[c] in AgendaState.multi-days : Rectangle {
+                    x: c * timeline.col-w; y: 0px; width: timeline.col-w; height: parent.height;
+                    background: col.is-today ? Theme.accent.with-alpha(0.035) : transparent;
+                }
+            }
+
+            // Horizontal hour grid lines + left hour labels (00..23)
+            for i in timeline.hrs : Rectangle {
+                property <int> hr: timeline.ws + i;
+                x: timeline.gx; y: i * timeline.hh; width: timeline.gw; height: 1px;
+                background: Theme.text.with-alpha(Tokens.a-fill);
+                Text {
+                    x: -timeline.gx; y: -6px; width: timeline.gx - 6px; height: 12px;
+                    text: parent.hr < 10 ? "0" + parent.hr : "" + parent.hr;
+                    color: Theme.faint; font-size: 9px;
+                    horizontal-alignment: right; vertical-alignment: center;
+                }
+            }
+
+            // Subtle vertical column dividers between days (3d / 5d / 7d)
+            if timeline.multi : Rectangle {
+                x: timeline.gx; y: 0px; width: timeline.gw; height: parent.height;
+                for col[c] in AgendaState.multi-days : Rectangle {
+                    visible: c > 0;
+                    x: c * timeline.col-w; y: 0px; width: 1px; height: parent.height;
+                    background: Theme.text.with-alpha(Tokens.a-fill);
+                }
+            }
+
+            // Timed events & tasks positioned inside each day column
+            for col[c] in AgendaState.multi-days : Rectangle {
+                x: timeline.gx + c * timeline.col-w; y: 0px; width: timeline.col-w; height: parent.height;
+                for e in col.events : Rectangle {
+                    property <length> y0: (e.start - timeline.ws * 60) / 60 * timeline.hh;
+                    property <length> y1: (e.end - timeline.ws * 60) / 60 * timeline.hh;
+                    visible: !e.all-day && e.end > timeline.ws * 60 && e.start < (timeline.ws + timeline.hrs) * 60;
+                    x: 2px + (parent.width - 4px) / max(1, e.ncols) * e.col;
+                    y: max(0px, self.y0) + 1px;
+                    width: max(8px, (parent.width - 4px) / max(1, e.ncols) - 2px);
+                    height: max(18px, min(timeline.gh, self.y1) - max(0px, self.y0) - 2px);
+                    border-radius: Tokens.r-sm; clip: true; opacity: e.past ? 0.55 : 1;
+                    background: Theme.accent.with-alpha(e.live ? 0.42 : 0.26);
+                    Rectangle { x: 0px; y: 0px; width: 3px; height: parent.height; background: Theme.accent; }
+                    if e.is-task : Rectangle {
+                        x: 6px; y: 5px; width: 8px; height: 8px;
+                        border-radius: 2px; border-width: 1.2px; border-color: Theme.accent-text;
+                    }
+                    Text {
+                        x: e.is-task ? 17px : 7px; y: 2px; width: max(0px, parent.width - self.x - 4px); height: 14px;
+                        text: e.title; color: Theme.text; font-size: Tokens.fs-micro; font-weight: 600; overflow: elide;
+                    }
+                    if parent.height >= 34px && parent.width >= 64px : Text {
+                        x: 7px; y: 16px; width: max(0px, parent.width - 11px); height: 13px;
+                        text: e.time; color: Theme.dim; font-size: 10px; overflow: elide;
+                    }
+                }
+            }
+
+            // Mouse-wheel scroll across all 24 hours
+            TouchArea {
+                scroll-event(e) => { timeline.wheel(e.delta-y); return accept; }
+            }
+
+            // Pink current-time line (subtle across all columns + bright line & dot on today's column)
+            if AgendaState.now-min >= timeline.ws * 60 && AgendaState.now-min < (timeline.ws + timeline.hrs) * 60 : Rectangle {
+                x: timeline.gx; y: (AgendaState.now-min - timeline.ws * 60) / 60 * timeline.hh - 3px;
+                width: timeline.gw; height: 7px;
+                if timeline.multi : Rectangle {
+                    x: 0px; y: 3px; width: parent.width; height: 1px;
+                    background: Theme.pink.with-alpha(0.28);
+                }
+                for col[c] in AgendaState.multi-days : Rectangle {
+                    visible: col.is-today;
+                    x: c * timeline.col-w - 3px; y: 0px; width: timeline.col-w + 3px; height: 7px;
+                    Rectangle { x: 3px; y: 3px; width: parent.width - 3px; height: 1.5px; background: Theme.pink; }
+                    Rectangle { x: 0px; y: 0px; width: 7px; height: 7px; border-radius: 3.5px; background: Theme.pink; }
+                }
+            }
+        }
+    }
     if AgendaState.stage == 2 : Rectangle {
         // footer
         HorizontalLayout {

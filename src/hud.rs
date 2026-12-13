@@ -256,9 +256,6 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
         if on {
             NP_T.with(|t| t.stop());
             let Some(ui) = weak.upgrade() else { return };
-            let a = ui.global::<Appearance>();
-            let h = if a.get_mode() == 2 { 38.0 } else { 40.0 };
-            let w = if a.get_mode() == 1 || a.get_mode() == 2 { a.get_closed_w() as f32 + 120.0 } else { 240.0 };
             update_np_time(&ui);
             start_meter(&ui);
             NP_CLOCK.with(|t| {
@@ -269,7 +266,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
                     }
                 });
             });
-            sh.set_closed_extra(1, Some((w + 8.0, h + 2.0)));
+            sh.reserve_now_playing();
         } else {
             NP_CLOCK.with(|t| t.stop());
             stop_meter(weak.upgrade().as_ref());

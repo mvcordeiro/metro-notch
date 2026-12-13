@@ -3,7 +3,12 @@ import { Theme } from "globals.slint";
 // Appearance options (Settings -> Appearance). Raw choices live here; src/appearance.rs turns them into
 // the semantic `Theme` colours, window geometry and fonts.
 export global Appearance {
-    in-out property <int> theme: 0;        // 0 Dark, 1 Light, 2 Follow Windows, 3 Midnight, 4 Graphite, 5 Sakura, 6 Terminal, 7 Custom
+    in-out property <int> theme: 0;        // 0 Dark, 1..7 legacy, 8..14 Windows eras, 15 Liquid Glass / Spatial, 16 Nothing OS, 17 macOS Aqua, 18 Chameleon, 19 Y2K Chrome, 20 iOS 6, 21 Frutiger Metro, 22 Catppuccin Mocha, 23 Tokyo Night
+    in-out property <int> auto-theme;
+    in-out property <bool> auto-sync-windows;
+    in-out property <bool> auto-sync-notch: true;
+    in-out property <int> auto-light-min: 420;
+    in-out property <int> auto-dark-min: 1140;
     in-out property <string> custom-bg;    // hex, used by theme 7
     in-out property <string> custom-ink;
     callback filter-fonts(string);
@@ -16,6 +21,8 @@ export global Appearance {
     in-out property <int> closed-w: 200;   // px, closed notch/island width
     in-out property <int> anim: 0;         // 0 Spring, 1 Smooth, 2 Snappy, 3 None
     in-out property <int> radius: 24;      // px, island corner radius
+    in-out property <int> inner-radius: 14; // px, inner card/widget corner radius
+    in-out property <int> nav-title-mode: 0; // 0 Text (default), 1 Icons
     in-out property <int> anim-speed: 100; // % (50..200)
     in-out property <string> font-name: "Segoe UI"; // any installed family
     in property <[string]> fonts;          // installed families, filled at startup

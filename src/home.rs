@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::time::Duration;
 use windows::Win32::System::SystemInformation::GetLocalTime;
 
-const DAYS_PT: [&str; 7] = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+const DAYS_PT: [&str; 7] = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
 const MONTHS_PT: [&str; 12] = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS: [&str; 12] = [
@@ -34,7 +34,7 @@ fn apply(ui: &MainWindow) -> u64 {
     // Extras for the date/calendar widgets
     let hd = ui.global::<HomeData>();
     let pt = crate::settings::is_pt();
-    let short_d = if pt { ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"] } else { ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] };
+    let short_d = if pt { ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"] } else { ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] };
     let short_m = if pt { ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"] } else { ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] };
     hd.set_date_short(if pt { format!("{}, {} {}", short_d[di], t.wDay, short_m[mi]) } else { format!("{}, {} {}", short_d[di], short_m[mi], t.wDay) }.into());
     let mname = if pt { MONTHS_PT[mi] } else { MONTHS[mi] };
@@ -53,30 +53,19 @@ fn apply(ui: &MainWindow) -> u64 {
     (60 - t.wSecond as u64).max(1)
 }
 
-/// CPU load since the previous sample plus memory load. Called by the System widget only while it is visible.
+/// CPU, RAM, Disk, GPU (best-effort) and Network sample. Called by the System widget only while it is visible.
 fn sample(ui: &MainWindow) {
-    use std::cell::Cell;
-    use windows::Win32::Foundation::FILETIME;
-    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-    use windows::Win32::System::Threading::GetSystemTimes;
-    thread_local!(static PREV: Cell<Option<(u64, u64)>> = const { Cell::new(None) });
-    let q = |f: FILETIME| ((f.dwHighDateTime as u64) << 32) | f.dwLowDateTime as u64;
+    use std::cell::RefCell;
+    thread_local!(static SAMPLER: RefCell<crate::sysinfo::Sampler> = RefCell::new(crate::sysinfo::Sampler::new()));
+    let s = SAMPLER.with(|sm| sm.borrow_mut().sample());
     let hd = ui.global::<HomeData>();
-    let (mut idle, mut kernel, mut user) = (FILETIME::default(), FILETIME::default(), FILETIME::default());
-    if unsafe { GetSystemTimes(Some(&mut idle), Some(&mut kernel), Some(&mut user)) }.is_ok() {
-        let (i, total) = (q(idle), q(kernel) + q(user)); // kernel time includes idle
-        if let Some((pi, pt)) = PREV.with(|p| p.get()) {
-            let dt = total.saturating_sub(pt);
-            if dt > 0 {
-                hd.set_cpu((1.0 - (i.saturating_sub(pi)) as f32 / dt as f32).clamp(0.0, 1.0));
-            }
-        }
-        PREV.with(|p| p.set(Some((i, total))));
-    }
-    let mut m = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
-    if unsafe { GlobalMemoryStatusEx(&mut m) }.is_ok() {
-        hd.set_ram(m.dwMemoryLoad as f32 / 100.0);
-    }
+    hd.set_cpu(s.cpu);
+    hd.set_ram(s.ram);
+    hd.set_disk(s.disk);
+    hd.set_has_gpu(s.gpu.is_some());
+    hd.set_gpu(s.gpu.unwrap_or(0.0));
+    hd.set_net_down(crate::sysinfo::rate(s.down_bps).into());
+    hd.set_net_up(crate::sysinfo::rate(s.up_bps).into());
 }
 
 pub fn init(ui: &MainWindow, shell: &Shell) {

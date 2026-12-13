@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/mvcordeiro/metro-notch/discussions
+    about: Use Discussions for questions, setup help, and open-ended ideas.
+  - name: Report a security vulnerability
+    url: https://github.com/mvcordeiro/metro-notch/security/advisories/new
+    about: Please use a private security advisory instead of a public issue.

@@ -1,0 +1,38 @@
+import { Skin } from "skin.slint";
+
+export component NavIcon inherits Path {
+    in property <int> symbol;
+    in property <string> solid;
+    in property <color> ink;
+    // Shared 24-unit grid for the filled and line variants of each navigation icon.
+    property <[string]> outlines: [
+        "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10",
+        "M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
+        "M9 2h6M12 8v5l3 2M12 5a8 8 0 1 0 0 16 8 8 0 0 0 0-16z",
+        "M4 4h16v16H4zM7 12l3 3 7-7",
+        "M8 5H5v16h14V5h-3M8 3h8v4H8zM8 12h8M8 16h6",
+        "M4 6h16M4 12h16M4 18h16M8 4v4M15 10v4M10 16v4",
+        "M4 5h16v15H4zM8 3v4M16 3v4M4 10h16M8 14h2M14 14h2",
+        "M4 6h16M4 12h16M4 18h16M15 4v4M9 10v4M15 16v4",
+        "M4 4h16v16H4z",
+        "M5 9h14v11H5zM12 9V4M3 12v5M21 12v5M9 13v2M15 13v2",
+        "M5 5h14v14H5zM8 9h8M8 15h8M10 7v4M14 13v4",
+        "M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5",
+        "M4 6h16v13H4zM4 10h16M8 15h3",
+        "M4 12h4l3-7 3 14 3-7h3",
+        "M4 5h16v15H4zM8 3v4M16 3v4M4 10h16M8 14h2M14 16h2",
+        "M8 19l3-14 3 14M9 15h4M17 9v10",
+        "M3 5h18v14H3zM7 10v4M10 8v8M14 11v2M17 9v6",
+        "M5 5h14v14H5zM9 9l3 3-3 3M13 15h3",
+        "M5 4h14v16H5zM8 3v4M16 3v4M5 9h14M8 13h8M8 16h5"
+    ];
+    property <bool> filled: root.solid != "" && (Skin.flat || Skin.luna || Skin.aero || Skin.aero7 || Skin.aqua || Skin.ios6 || Skin.frutiger);
+    width: 16px; height: 16px;
+    viewbox-width: 24; viewbox-height: 24;
+    commands: self.filled ? root.solid : root.outlines[root.symbol];
+    fill: self.filled ? root.ink : transparent;
+    stroke: !self.filled ? root.ink : (Skin.luna || Skin.aero || Skin.aero7 || Skin.aqua || Skin.ios6 ? root.ink.with-alpha(0.5) : transparent);
+    stroke-width: self.filled ? 0.75px : (Skin.glass ? 1.65px : Skin.catppuccin ? 1.95px : Skin.tokyo ? 1.55px : Skin.icon-stroke);
+    stroke-line-cap: Skin.icon-round && !Skin.tokyo && !Skin.nothing ? round : square;
+    stroke-line-join: Skin.icon-round && !Skin.tokyo && !Skin.nothing ? round : miter;
+}

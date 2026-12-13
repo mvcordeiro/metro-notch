@@ -10,7 +10,7 @@ mod time;
 
 use crate::settings::{data_dir, is_pt, t};
 use crate::shell::Shell;
-use crate::{AgendaRow, AgendaState, DayEv, LinkRow, MainWindow, Nav};
+use crate::{AgendaRow, AgendaState, DayEv, LinkRow, MainWindow, MultiDayCol, Nav};
 use parse::{event_day, Calendar, Event};
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
@@ -55,6 +55,7 @@ struct St {
     demo_events: Vec<Event>,
     timer: Timer,
     shift: i64, // day shown by the day view, days after today
+    view_days: i32, // 1, 3, 5, or 7
 }
 
 thread_local! { static ST: RefCell<St> = RefCell::new(St::default()); }
@@ -87,6 +88,7 @@ fn save_cache(r: &[Raw]) {
 
 const DAYS_EN: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAYS_PT: [&str; 7] = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
+const DAYS_PT_CAP: [&str; 7] = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 const MON_EN: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MON_PT: [&str; 12] = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
@@ -129,9 +131,10 @@ fn build_rows(events: &[Event], now: i64, off: i64) -> Vec<AgendaRow> {
             let (a, b) = ((e.start + off).rem_euclid(86400) / 60, (e.end + off).rem_euclid(86400) / 60);
             if e.end > e.start { format!("{} – {}", fmt_hm(a), fmt_hm(b)) } else { fmt_hm(a) }
         };
+        let title = if e.is_task { format!("☐ {}", e.title) } else { e.title.clone() };
         rows.push(AgendaRow {
             kind: 1,
-            title: e.title.as_str().into(),
+            title: title.into(),
             time: time.into(),
             place: e.place.as_str().into(),
             live: !e.all_day && e.start <= now && now < e.end,
@@ -146,7 +149,7 @@ fn build_day(events: &[Event], now: i64, off: i64, shift: i64) -> Vec<DayEv> {
     let today = (now + off).div_euclid(86400) + shift;
     let mut out: Vec<DayEv> = vec![];
     for e in events.iter().filter(|e| e.all_day && e.start.div_euclid(86400) <= today && (e.end - 1).div_euclid(86400).max(e.start.div_euclid(86400)) >= today) {
-        out.push(DayEv { title: e.title.as_str().into(), place: e.place.as_str().into(), time: t("All day", "Dia todo").into(), all_day: true, ncols: 1, ..Default::default() });
+        out.push(DayEv { title: e.title.as_str().into(), place: e.place.as_str().into(), time: t("All day", "Dia todo").into(), all_day: true, is_task: e.is_task, ncols: 1, ..Default::default() });
     }
     let mut timed: Vec<&Event> = events.iter().filter(|e| !e.all_day && event_day(e, off) == today).collect();
     timed.sort_by_key(|e| (e.start, e.end));
@@ -163,7 +166,7 @@ fn build_day(events: &[Event], now: i64, off: i64, shift: i64) -> Vec<DayEv> {
         }
         let col = match ends.iter().position(|&x| x <= a) { Some(c) => { ends[c] = b; c } None => { ends.push(b); ends.len() - 1 } };
         out.push(DayEv {
-            title: e.title.as_str().into(), place: e.place.as_str().into(), time: label.into(), all_day: false, start: a, end: b,
+            title: e.title.as_str().into(), place: e.place.as_str().into(), time: label.into(), all_day: false, is_task: e.is_task, start: a, end: b,
             live: e.start <= now && now < e.end, past: e.end <= now, col: col as i32, ncols: 1,
         });
     }
@@ -190,10 +193,34 @@ fn collect_events(s: &St, n: i64, off: i64) -> Vec<Event> {
     v
 }
 
+fn build_multi_days(events: &[Event], now: i64, off: i64, shift: i64, count: i32) -> (Vec<MultiDayCol>, i32) {
+    let today = (now + off).div_euclid(86400);
+    let n = count.clamp(1, 7) as i64;
+    let mut max_ad = 0i32;
+    let cols = (0..n)
+        .map(|d| {
+            let day = today + shift + d;
+            let wd = weekday(day);
+            let (_, _, dom) = civil_from_days(day);
+            let dow = if is_pt() { DAYS_PT_CAP[wd] } else { DAYS_EN[wd] };
+            let evs = build_day(events, now, off, shift + d);
+            let ad = evs.iter().filter(|e| e.all_day).count() as i32;
+            max_ad = max_ad.max(ad);
+            MultiDayCol {
+                dow: dow.into(),
+                day_num: dom.to_string().into(),
+                is_today: day == today,
+                events: ModelRc::new(VecModel::from(evs)),
+            }
+        })
+        .collect();
+    (cols, max_ad)
+}
+
 fn render(ui: &MainWindow) {
     let n = api::now();
     let off = api::offset_at(n);
-    let (stage, busy, err, events, links, fetched, shift) = st(|s| {
+    let (stage, busy, err, events, links, fetched, shift, view_days) = st(|s| {
         s.last_pt = is_pt();
         s.last_render = n;
         let links: Vec<LinkRow> = s
@@ -207,8 +234,18 @@ fn render(ui: &MainWindow) {
             })
             .collect();
         let fetched = s.raw.iter().filter(|r| s.links.iter().any(|l| l.url == r.url)).map(|r| r.fetched).max().unwrap_or(0);
-        (if s.demo || !s.links.is_empty() { 2 } else { 0 }, s.inflight > 0, s.err.clone(), collect_events(s, n, off), links, fetched, s.shift)
+        let vd = if matches!(s.view_days, 1 | 3 | 5 | 7) { s.view_days } else { 1 };
+        (if s.demo || !s.links.is_empty() { 2 } else { 0 }, s.inflight > 0, s.err.clone(), collect_events(s, n, off), links, fetched, s.shift, vd)
     });
+    crate::meeting::update_invites(events.iter()
+        .filter(|event| !event.link.is_empty() && !event.all_day && !event.is_task)
+        .map(|event| crate::meeting::Invite {
+            start: event.start,
+            end: event.end,
+            title: event.title.clone(),
+            url: event.link.clone(),
+        })
+        .collect());
     let g = ui.global::<AgendaState>();
     g.set_stage(stage);
     g.set_busy(busy);
@@ -217,6 +254,10 @@ fn render(ui: &MainWindow) {
     let day = build_day(&events, n, off, shift);
     g.set_day_allday(day.iter().filter(|d| d.all_day).count() as i32);
     g.set_day_events(ModelRc::new(VecModel::from(day)));
+    g.set_view_days(view_days);
+    let (multi_cols, max_ad) = build_multi_days(&events, n, off, shift, view_days);
+    g.set_multi_max_allday(max_ad);
+    g.set_multi_days(ModelRc::new(VecModel::from(multi_cols)));
     g.set_now_min(if shift == 0 { ((n + off).rem_euclid(86400) / 60) as i32 } else { -1 });
     g.set_day_offset(shift as i32);
     g.set_day_title(day_label((n + off).div_euclid(86400) + shift, (n + off).div_euclid(86400)).into());
@@ -288,7 +329,7 @@ fn demo_events() -> Vec<Event> {
     let off = api::offset_at(n);
     let today = (n + off).div_euclid(86400);
     let at = |day: i64, h: i64, m: i64| api::local_to_utc(day * 86400 + h * 3600 + m * 60);
-    let ev = |id: &str, title: &str, a: i64, b: i64, place: &str| Event { id: id.into(), title: title.into(), start: a, end: b, all_day: false, place: place.into(), link: String::new() };
+    let ev = |id: &str, title: &str, a: i64, b: i64, place: &str| Event { id: id.into(), title: title.into(), start: a, end: b, all_day: false, place: place.into(), link: String::new(), is_task: false };
     let allday = |id: &str, title: &str, day: i64| Event { id: id.into(), title: title.into(), start: day * 86400, end: (day + 1) * 86400, all_day: true, ..Default::default() };
     let r5 = n - n.rem_euclid(300);
     vec![
@@ -390,6 +431,16 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
         render(&ui);
     });
     g.on_open_mail(|| api::open_url("https://mail.google.com"));
+    g.on_new_event(|| api::open_url("https://calendar.google.com/calendar/render?action=TEMPLATE"));
+    {
+        let w = ui.as_weak();
+        g.on_set_view_days(move |d| {
+            let Some(ui) = w.upgrade() else { return };
+            let vd = match d { 1 | 3 | 5 | 7 => d, _ => 1 };
+            st(|s| s.view_days = vd);
+            render(&ui);
+        });
+    }
     let sh = shell.clone();
     g.on_focus_input(move |on| sh.set_text_focus(on));
 

@@ -3,17 +3,31 @@
 slint::include_modules!();
 
 mod agenda;
+mod agents;
+mod ambient;
+mod app_folders;
 mod appearance;
+mod auto_theme;
+mod bt_battery;
+mod calc;
+mod camera_mirror;
+mod chameleon;
+mod color_snippets;
 mod controls;
+mod win_controls;
+mod wifi;
 mod events;
 mod files;
+mod gh_pulse;
 mod home;
 mod home_layout;
 mod install;
 mod hud;
 mod onboarding;
+mod ocr;
 mod prefs;
 mod lyrics;
+mod meeting;
 mod music;
 mod reminders;
 mod settings;
@@ -44,6 +58,7 @@ fn main() {
         let _ = slint::BackendSelector::new().backend_name("winit".into()).renderer_name("software".into()).select();
     }
     let ui = MainWindow::new().expect("create window");
+    ui.set_version_label(concat!("v", env!("CARGO_PKG_VERSION")).into());
     ui.show().expect("show window");
     // The native window is created lazily by the event loop: finish setup once it exists.
     let weak = ui.as_weak();
@@ -61,15 +76,22 @@ fn main() {
                 home_layout::init(&ui, &shell);
                 music::init(&ui, &shell);
                 timer::init(&ui, &shell);
+                ambient::init(&ui);
                 zones::init(&ui);
                 reminders::init(&ui, &shell);
                 shelf::init(&ui, &shell);
                 weather::init(&ui, &shell);
+                meeting::init(&ui, &shell);
                 agenda::init(&ui, &shell);
                 controls::init(&ui, &shell);
                 onboarding::init(&ui, &shell);
                 hud::init(&ui, &shell);
                 files::init(&ui, &shell);
+                agents::init(&ui);
+                app_folders::init(&ui, &shell);
+                color_snippets::init(&ui, &shell);
+                calc::init(&ui, &shell);
+                gh_pulse::init(&ui, &shell);
                 t2.stop();
                 // Dev/screenshot aid: NOTCH_PAGE=<n> opens the island on that page and keeps it open.
                 if let Some(n) = std::env::var("NOTCH_PAGE").ok().and_then(|v| v.parse::<usize>().ok()) {
@@ -97,5 +119,7 @@ fn main() {
             None => {}
         }
     });
-    slint::run_event_loop_until_quit().expect("event loop");
+    let result = slint::run_event_loop_until_quit();
+    win_controls::shutdown();
+    result.expect("event loop");
 }

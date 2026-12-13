@@ -823,3 +823,380 @@ msgstr "Dia anterior"
 
 msgid "Next day"
 msgstr "Próximo dia"
+
+msgid "Agents"
+msgstr "Agentes"
+
+msgid "Agent status and usage limits"
+msgstr "Status e limites de uso dos agentes"
+
+msgid "Nav titles"
+msgstr "Títulos da navegação"
+
+msgid "Text"
+msgstr "Texto"
+
+msgid "Icons"
+msgstr "Ícones"
+
+msgid "v0.4 Variant"
+msgstr "Variante v0.4"
+
+msgid "Outer corner radius"
+msgstr "Raio externo"
+
+msgid "Inner corner radius"
+msgstr "Raio interno"
+
+msgid "Expand"
+msgstr "Expandir"
+
+msgid "Collapse"
+msgstr "Recolher"
+
+msgid "5h: {0}"
+msgstr "5h: {0}"
+
+msgid "Weekly: {0}"
+msgstr "Semanal: {0}"
+
+msgid "Waiting for reply"
+msgstr "Aguardando resposta"
+
+msgid "Idle"
+msgstr "Ocioso"
+
+msgid "Demo data · {0}"
+msgstr "Dados de demonstração · {0}"
+
+msgid "Camera"
+msgstr "Câmera"
+
+msgid "AI Agents · Sync: "
+msgstr "Agentes IA · Sync: "
+
+msgid "Restore defaults"
+msgstr "Restaurar padrão"
+
+msgid "Show: Used"
+msgstr "Exibir: Usado"
+
+msgid "Show: Remaining"
+msgstr "Exibir: Restante"
+
+msgid "No AI agents detected on this machine"
+msgstr "Nenhum agente de IA detectado neste PC"
+
+msgid "Detected · no quota API"
+msgstr "Detectado · sem API de cota"
+
+msgid "Loading agents..."
+msgstr "Carregando agentes..."
+
+msgid "No agents detected"
+msgstr "Nenhum agente detectado"
+
+msgid "Brown noise"
+msgstr "Ruído marrom"
+
+msgid "Soft rain"
+msgstr "Chuva suave"
+
+msgid "Ambient volume"
+msgstr "Volume ambiente"
+
+msgid "Ambient sound"
+msgstr "Som ambiente"
+
+msgid "Auto"
+msgstr "Auto"
+
+msgid "App folders"
+msgstr "Pastas de apps"
+
+msgid "Color & snippets"
+msgstr "Cores e snippets"
+
+msgid "PR Pulse"
+msgstr "PR Pulse"
+
+msgid "Group Windows apps into folders"
+msgstr "Agrupe apps do Windows em pastas"
+
+msgid "Screen eyedropper & quick snippets"
+msgstr "Conta-gotas de tela e snippets rápidos"
+
+msgid "Math, units, currency & timezones"
+msgstr "Matemática, unidades, moedas e fusos"
+
+msgid "Your open GitHub PRs and CI status"
+msgstr "Seus PRs abertos no GitHub e status de CI"
+
+msgid "New folder"
+msgstr "Nova pasta"
+
+msgid "Click + to group apps into folders"
+msgstr "Clique em + para agrupar apps em pastas"
+
+msgid "New app folder"
+msgstr "Nova pasta de apps"
+
+msgid "Folder name"
+msgstr "Nome da pasta"
+
+msgid "e.g. Design, Dev, Communication"
+msgstr "ex.: Design, Dev, Comunicação"
+
+msgid "Create"
+msgstr "Criar"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "+ App"
+msgstr "+ App"
+
+msgid "Rename folder"
+msgstr "Renomear pasta"
+
+msgid "Edit apps"
+msgstr "Editar apps"
+
+msgid "Close"
+msgstr "Fechar"
+
+msgid "No apps in this folder yet. Click '+ App' to add Windows apps."
+msgstr "Nenhum app nesta pasta ainda. Clique em '+ App' para adicionar apps."
+
+msgid "Click × to remove an app"
+msgstr "Clique no × para remover um app"
+
+msgid "Click an app to open"
+msgstr "Clique em um app para abrir"
+
+msgid "Delete folder"
+msgstr "Excluir pasta"
+
+msgid "Search installed apps"
+msgstr "Buscar apps instalados"
+
+msgid "Search installed apps..."
+msgstr "Buscar apps instalados..."
+
+msgid "Scanning Start Menu apps..."
+msgstr "Buscando apps do Menu Iniciar..."
+
+msgid "Added"
+msgstr "Adicionado"
+
+msgid "+ Add"
+msgstr "+ Adicionar"
+
+msgid "Pick screen color"
+msgstr "Capturar cor da tela"
+
+msgid "Click pixel"
+msgstr "Clique no pixel"
+
+msgctxt "Eyedropper"
+msgid "Pick"
+msgstr "Capturar"
+
+msgid "Toggle HEX or OKLCH"
+msgstr "Alternar HEX ou OKLCH"
+
+msgid "Add snippet"
+msgstr "Adicionar snippet"
+
+msgid "Move cursor & click (Esc cancels)"
+msgstr "Mova o cursor e clique (Esc cancela)"
+
+msgid "Last 6 picked colors appear here"
+msgstr "As últimas 6 cores capturadas aparecem aqui"
+
+msgid "Snippet label"
+msgstr "Nome do snippet"
+
+msgid "Label (e.g. Email, Command)"
+msgstr "Nome (ex.: E-mail, Comando)"
+
+msgid "Snippet text"
+msgstr "Texto do snippet"
+
+msgid "Text to copy..."
+msgstr "Texto para copiar..."
+
+msgid "No quick snippets yet — click + to pin one"
+msgstr "Sem snippets ainda — clique em + para fixar"
+
+msgid "Copied!"
+msgstr "Copiado!"
+
+msgid "Calculator and converter"
+msgstr "Calculadora e conversor"
+
+msgid "15% of 840 · 24px to rem · 14:00 PST"
+msgstr "15% de 840 · 24px para rem · 14:00 PST"
+
+msgid "Type math, units (10km to mi), currencies (120 usd to brl) or timezones (09:30 UTC to BRT). Enter copies."
+msgstr "Digite cálculos, unidades (10km para mi), moedas (120 usd para brl) ou fusos (09:30 UTC para BRT). Enter copia."
+
+msgid "Enter copies live result"
+msgstr "Enter copia o resultado"
+
+msgid "Copy"
+msgstr "Copiar"
+
+msgid "Refresh pull requests"
+msgstr "Atualizar pull requests"
+
+msgid "Checking GitHub PRs..."
+msgstr "Verificando PRs do GitHub..."
+
+msgid "No open pull requests"
+msgstr "Nenhum pull request aberto"
+
+msgid "Always on top"
+msgstr "Sempre no topo"
+
+msgid "Could not change window pin"
+msgstr "Não foi possível alterar a fixação da janela"
+
+msgid "Wi-Fi networks"
+msgstr "Redes Wi-Fi"
+
+msgid "Checking Wi-Fi…"
+msgstr "Verificando Wi-Fi…"
+
+msgid "Windows could not complete the Wi-Fi request"
+msgstr "O Windows não conseguiu concluir a solicitação de Wi-Fi"
+
+msgid "Request sent. Refresh to check the connection."
+msgstr "Solicitação enviada. Atualize para verificar a conexão."
+
+msgid "No Wi-Fi networks found"
+msgstr "Nenhuma rede Wi-Fi encontrada"
+
+msgid "Network password"
+msgstr "Senha da rede"
+
+msgid "Connected"
+msgstr "Conectado"
+
+msgid "Connect"
+msgstr "Conectar"
+
+msgid "Disconnect"
+msgstr "Desconectar"
+
+msgid "Bluetooth settings"
+msgstr "Configurações de Bluetooth"
+
+msgid "Airplane mode"
+msgstr "Modo avião"
+
+msgid "Energy saver"
+msgstr "Economia de energia"
+
+msgid "Night light"
+msgstr "Luz noturna"
+
+msgid "Live captions"
+msgstr "Legendas ao vivo"
+
+msgid "Do not disturb"
+msgstr "Não perturbe"
+
+msgid "Paired Bluetooth devices"
+msgstr "Dispositivos Bluetooth emparelhados"
+
+msgid "Paired devices"
+msgstr "Dispositivos emparelhados"
+
+msgid "Checking Bluetooth"
+msgstr "Verificando Bluetooth"
+
+msgid "Bluetooth devices unavailable"
+msgstr "Dispositivos Bluetooth indisponíveis"
+
+msgid "No paired Bluetooth devices"
+msgstr "Nenhum dispositivo Bluetooth emparelhado"
+
+msgid "Disconnected"
+msgstr "Desconectado"
+
+msgid "Bluetooth battery"
+msgstr "Bateria Bluetooth"
+
+msgid "Battery of connected Bluetooth devices"
+msgstr "Bateria dos dispositivos Bluetooth conectados"
+
+msgid "Join meeting"
+msgstr "Entrar na reunião"
+
+msgid "Mute microphone"
+msgstr "Silenciar microfone"
+
+msgid "Unmute microphone"
+msgstr "Reativar microfone"
+
+msgid "Upcoming meeting"
+msgstr "Próxima reunião"
+
+msgid "Camera mirror"
+msgstr "Espelho da câmera"
+
+msgid "Camera unavailable or in use"
+msgstr "Câmera indisponível ou em uso"
+
+msgid "Opening camera"
+msgstr "Abrindo câmera"
+
+msgid "Copy text from screen"
+msgstr "Copiar texto da tela"
+
+msgid "Reading selected text"
+msgstr "Lendo texto selecionado"
+
+msgid "Text copied to the clipboard"
+msgstr "Texto copiado para a área de transferência"
+
+msgid "No text found in the selection"
+msgstr "Nenhum texto encontrado"
+
+msgid "Windows OCR could not read the selection"
+msgstr "O OCR do Windows não conseguiu ler a seleção"
+
+msgid "Could not write to the clipboard"
+msgstr "Não foi possível copiar para a área de transferência"
+
+msgid "Could not capture the screen"
+msgstr "Não foi possível capturar a tela"
+
+msgid "Drag across text to copy it. Press Esc to cancel."
+msgstr "Arraste sobre o texto para copiá-lo. Pressione Esc para cancelar."
+
+
+msgid "Remove app"
+msgstr "Remover app"
+
+msgid "Automatic light/dark mode"
+msgstr "Modo claro/escuro automático"
+
+msgid "Sun"
+msgstr "Solar"
+
+msgid "Fixed"
+msgstr "Horário fixo"
+
+msgid "Sync Notch"
+msgstr "Sincronizar Notch"
+
+msgid "Sync Windows"
+msgstr "Sincronizar Windows"
+
+msgid "Light at"
+msgstr "Modo claro às"
+
+msgid "Dark at"
+msgstr "Modo escuro às"

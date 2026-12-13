@@ -98,7 +98,7 @@ export component Segmented inherits Rectangle {
     callback picked(int);
     height: 32px;
     border-radius: Tokens.r-lg;
-    background: Skin.flat ? Theme.text.with-alpha(Tokens.a-wash) : (Skin.classic ? #ffffff : Skin.control);
+    background: Skin.flat ? Theme.text.with-alpha(Tokens.a-wash) : (Skin.classic && !Skin.alternate-surface ? #ffffff : Skin.control);
     border-width: Skin.control-border-w; border-color: Skin.control-border;
     if Skin.bevel : Bevel { width: parent.width; height: parent.height; sunken: true; }
     property <length> seg: (self.width - 4px) / max(1, root.options.length);
@@ -276,7 +276,7 @@ export component IconButton inherits Rectangle {
     accessible-label: root.label;
     animate background { duration: Motion.fast; }
     animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
-    if Skin.bevel && root.framed : Bevel { width: parent.width; height: parent.height; sunken: ta.pressed && root.enabled; }
+    if Skin.bevel && root.framed && (!root.circle || Skin.classic) : Bevel { width: parent.width; height: parent.height; sunken: ta.pressed && root.enabled; }
     if Skin.gloss && root.framed : Gloss { width: parent.width; height: parent.height; r: parent.border-radius; }
     if root.path != "" : Path {
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;

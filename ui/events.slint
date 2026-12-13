@@ -52,9 +52,12 @@ export component EventPillView inherits Rectangle {
     animate opacity { duration: Theme.reduced-motion ? 0ms : (root.on ? 90ms : 220ms); }
     accessible-role: text; accessible-label: EventPill.title + " " + EventPill.status;
     HorizontalLayout {
-        padding-left: 14px; padding-right: 14px; spacing: 9px; alignment: start;
-        EventIcon { icon: EventPill.icon; off: EventPill.off; y: 7px; }
-        Text { text: EventPill.title; color: Theme.text; font-size: Tokens.fs-body; font-weight: 600; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        padding-left: 14px; padding-right: 14px; spacing: 9px;
+        HorizontalLayout {
+            spacing: 9px; horizontal-stretch: 1;
+            EventIcon { icon: EventPill.icon; off: EventPill.off; y: 7px; }
+            Text { text: EventPill.title; color: Theme.text; font-size: Tokens.fs-body; font-weight: 600; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        }
         Text { text: EventPill.status; color: EventPill.off ? Theme.faint : Theme.green; font-size: Tokens.fs-label; vertical-alignment: center; overflow: elide; horizontal-stretch: 0; }
     }
 }

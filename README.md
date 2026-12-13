@@ -1,136 +1,67 @@
 # Notch
 
-A minimalist dynamic notch for Windows 11. A thin line sits flush on the top edge of your screen; hover it and an island springs open with your clock, music, timers, reminders, clipboard history, calendar and PC controls. Native Rust + Slint: no Chromium, no WebView, no account required, and nothing running while it is closed.
+A minimalist dynamic notch for Windows 11. A thin line sits flush on the top edge of your screen; hover it (or press `Win+Alt+N`) and an island springs open with your widgets, controls, AI agent quotas, calendar, music, timer, reminders, and encrypted clipboard. Native Rust + Slint: no Chromium, no WebView, no accounts, and zero polling while closed.
 
-![Home](docs/img/home.png)
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/img/home.png" alt="Home (Dark)" width="100%">
+      <sub><b>Home (Dark)</b> — Expandable widget grid &amp; AI Agents</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/img/home-light.png" alt="Home (Light Mode)" width="100%">
+      <sub><b>Light Mode</b> — Luminous tiles &amp; solar auto-theme</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/img/controls.png" alt="Controls (Windows 11 style)" width="100%">
+      <sub><b>Controls</b> — Win11 toggles, Wi-Fi/BT panels, OCR &amp; live stats</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/img/agents.png" alt="AI Agents" width="100%">
+      <sub><b>AI Agents</b> — Real-time 5h / 7d quotas &amp; local usage</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/img/agenda.png" alt="Multi-day Agenda" width="100%">
+      <sub><b>Agenda</b> — Multi-day iCal schedule, recurring events &amp; VTODO</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/img/themes.png" alt="Themes (Catppuccin Mocha)" width="100%">
+      <sub><b>24 Themes</b> — Catppuccin Mocha, macOS Aqua, Nothing OS, Chameleon &amp; more</sub>
+    </td>
+  </tr>
+</table>
 
-## Pages
+## Highlights
 
-### Home
+- **Home (24 widgets, unlimited rows):** 4-column expandable grid (drag to move, resize, and tint) featuring Clock, Weather, Music with synced lyrics, Next up, **App Folders**, **Instant Calculator & Converter**, **Color Picker & Quick Snippets**, **GitHub PR / CI Pulse**, **Bluetooth Battery**, AI Agents, Agenda, Mini Calendar, World Clock, Reminders, Clipboard, System stats, and Notes.
+- **Controls (Windows 11 style):** Quick toggles with inline **Wi-Fi** (networks & passwords) and **Bluetooth** (paired devices & battery) sub-panels, Night light, Live captions, Do not disturb, Airplane mode, **Keep awake**, **Always on top** (Win32 window pin), **Camera mirror**, native **Windows OCR** (copy text from screen), Screen record, Lock PC, Volume/Brightness sliders, Battery + Energy saver, live CPU/RAM/GPU/Disk/Network cards, and up to 6 custom actions.
+- **AI Agents:** Tracks real-time 5h/7d quotas and local usage for **Antigravity**, **Codex CLI**, **GitHub Copilot**, **Claude**, **OpenCode**, and **Aider**, plus CLI detection for Gemini CLI, Cursor, and Windsurf.
+- **Multi-day Agenda & Meetings:** 1d / 3d / 5d / 7d calendar view powered by up to 3 private read-only iCal links (Google, Outlook, iCloud) with recurring events, **VTODO** tasks, offline caching, and a **Meeting HUD** with one-click mic mute.
+- **Music, Timer, Reminders & Clipboard:** Windows media session with LRCLIB synced lyrics; Pomodoro timer with synthesized WASAPI ambient sound (**Brown Noise & Soft Rain**); quick reminders with due chimes; masonry clipboard & file-drop shelf.
+- **24 Themes & Solar Auto Light/Dark:** Dark, Light, Follow Windows, Midnight, Graphite, Sakura, Terminal, Custom, Windows 95–11 eras, Liquid Glass, Nothing OS, macOS Aqua, **Chameleon (OKLCH)**, Y2K Chrome, iOS 6 Skeuo, Frutiger Metro, Catppuccin Mocha, and Tokyo Night — plus sunrise/sunset or scheduled **Auto Light/Dark Mode** (optionally synced with Windows) and English / Português (Brasil) UI.
+- **Privacy & Zero Idle Polling:** Event-driven native binary (~40 MB RAM closed, no background polling). Clipboard history is encrypted at rest with **Windows DPAPI** and automatically skips passwords/secrets; Camera mirror and OCR run strictly on-demand in memory.
 
-A customisable widget grid (4 columns, up to 3 rows, as many widgets as fit): clock, weather, next-up, music with synced lyrics, next event, timer, reminders, latest clip, battery, volume and brightness sliders, CPU/RAM, mini calendar, world clock, quick actions, a Gmail shortcut and a free note. Tap the pencil at the top-right of the island to edit: drag tiles to move them, drag a corner to resize (every widget adapts to its size), pick a colour, remove, add from the catalogue, or reset to the default layout.
+## Install & Develop
 
-<p align="center"><img src="docs/img/home.png" alt="Home" width="720"></p>
+Windows 11 (x86_64) only.
 
-<br>
-
-### Music
-
-Any app that talks to Windows media controls (Spotify, YouTube Music, browsers…): art, controls, seek, synced lyrics via LRCLIB.
-
-<p align="center"><img src="docs/img/music.png" alt="Music" width="720"></p>
-
-<br>
-
-### Timer
-
-Pomodoro with 25/5, 30/5 and custom presets you can save. The timer runs quietly in the background while the island is closed.
-
-<p align="center"><img src="docs/img/timer.png" alt="Timer" width="720"></p>
-
-<br>
-
-### Reminders
-
-Quick notes and to-dos. The bell opens the remind-in options right inside the field; toast + chime when due.
-
-<p align="center"><img src="docs/img/reminders.png" alt="Reminders" width="720"></p>
-
-<br>
-
-### Clipboard
-
-Masonry history of text, links, colours and images; pin, copy again. A Files tab holds files dropped on the island.
-
-<p align="center"><img src="docs/img/clipboard.png" alt="Clipboard" width="720"></p>
-
-<br>
-
-### Agenda
-
-Paste the private iCal link of your calendar (in Google Calendar: Settings, Integrate calendar, Secret address in iCal format; Outlook and iCloud links work too) and your events appear in Agenda and on Home. Up to 3 calendars, read-only, recurring events included. No sign-in and no account: Notch only downloads the link you paste, at most every 15 minutes while the island is open on Home or Agenda, and keeps the last copy for offline use. Manage the links in Settings, Calendar.
-
-<p align="center"><img src="docs/img/agenda.png" alt="Agenda" width="720"></p>
-
-<br>
-
-### Controls
-
-Volume, brightness (laptops), battery, live CPU / RAM / GPU / disk / network stats, dark mode, keep awake, Bluetooth and Wi-Fi toggles, screenshot, screen record, lock, Task Manager, empty bin, and up to six custom action buttons (any command or URL).
-
-<p align="center"><img src="docs/img/controls.png" alt="Controls" width="720"></p>
-
-<br>
-
-### Settings
-
-Behaviour, appearance (themes, display mode, position, size, radius, animation, font) and extras.
-
-<p align="center"><img src="docs/img/settings.png" alt="Settings" width="720"></p>
-
-<br>
-
-### Onboarding
-
-A short animated first-run tour.
-
-<p align="center"><img src="docs/img/onboarding.png" alt="Onboarding" width="720"></p>
-
-<br>
-
-## Make it yours
-
-- Themes: Dark, Light, Follow Windows, Midnight, Graphite, Sakura, Terminal and Custom (your own background and text colours), plus any accent colour (hex).
-- Display mode: edge line, notch, floating island or hidden; left / centre / right placement, offset, top margin, width, corner radius, animation (spring, smooth, snappy, none) and speed, any installed font.
-- Pages: turn any page on or off; Home tiles, clipboard columns, timer and reminder presets are all yours to change.
-- Live activities in the closed notch: volume / brightness popup (optionally replacing the Windows one), charging and low-battery popup, now-playing bars, Bluetooth / Wi-Fi / USB events; scroll wheel switches pages.
-- Languages: English and Português (Brasil).
-- Hotkey: `Win+Alt+N` toggles the island. Tray icon: Settings, Welcome tour, Keep open (pins the island open), Pause, Quit.
-
-## Install and build
-
-Notch is Windows 11 only (x86_64).
-
-**Installer.** Download `MetroNotch-Setup.exe` from the latest release and run it. It installs for your account (no admin rights) into `%LOCALAPPDATA%\Programs\Metro Notch`, adds a Start menu entry and lists Metro Notch under Settings > Apps > Installed apps, where you can uninstall it. Your settings in `%APPDATA%\Notch` are kept. `MetroNotch-Setup.exe --install --quiet` installs without prompts. `notch.exe` is also published as a portable file: quit it from the tray before deleting it.
-
-**Build from source.**
-
-Requirements: [Rust](https://rustup.rs) (stable) and the Visual Studio Build Tools ("Desktop development with C++" workload).
+- **Release installer:** Download `MetroNotch-Setup.exe` from Releases (per-user install into `%LOCALAPPDATA%\Programs\Metro Notch`, no admin required; `--install --quiet` for unattended install) or run the portable `notch.exe`.
+- **Build & run from source:** Requires [Rust](https://rustup.rs) (stable) and Visual Studio Build Tools (*Desktop development with C++*).
 
 ```powershell
 git clone https://github.com/OWNER/notch
 cd notch
-cargo build --release    # the first build is slow: Slint and the Windows crates are large
-.\target\release\notch.exe
+.\scripts\dev.ps1        # dev build & run (or: cargo run)
+cargo build --release    # optimized release binary -> .\target\release\notch.exe
+cargo test               # unit tests
 ```
 
-Run `cargo test` for the unit tests. For development `cargo run` builds faster and keeps a console window.
+User data lives in `%APPDATA%\Notch`. Note: unsigned release binaries may trigger SmartScreen on first run; brightness controls require a laptop panel; only the primary monitor is used.
 
-Data lives in `%APPDATA%\Notch` (settings, reminders, caches); clipboard history is encrypted with DPAPI. Developer variables (`NOTCH_DATA_DIR`, `NOTCH_PAGE`, `NOTCH_PIN`, `NOTCH_DEMO`, `NOTCH_ALLOW_MULTI`) are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+## Docs & License
 
-## Known limitations
-
-- The binary is not code-signed, so SmartScreen may warn on first run.
-- Settings fits each tab, up to about 700 px tall; on very short screens the bottom may be cut off.
-- Brightness control works on laptop panels only; the battery widgets hide themselves on desktops.
-- Music uses the Windows media session: apps that do not publish one do not show up. Lyrics come from LRCLIB.
-- Calendars are read-only (iCal links); events with time zones that the feed does not describe are shown in your local time. The Gmail tile just opens Gmail in your browser.
-- Memory is around 40 MB while closed (software renderer); see [docs/PRIVACY-AND-BATTERY.md](docs/PRIVACY-AND-BATTERY.md).
-- Languages: English and Portuguese (Brazil). Only the primary monitor is used.
-
-## Docs
-
-- [Architecture](docs/ARCHITECTURE.md): modules, threads, window behaviour, developer variables.
-- [Design system](docs/DESIGN-SYSTEM.md): tokens and shared components.
-- [Privacy and battery](docs/PRIVACY-AND-BATTERY.md): what leaves your PC and what runs while closed.
-
-## License
-
-[MIT](LICENSE)
-
-## Principles
-
-1. Event-driven, never polling. Closed means asleep.
-2. No Chromium. Small native binary.
-3. No accounts and no sign-in.
-4. Local-first. Only weather, lyrics lookups and the calendar link you paste touch the network. No telemetry.
+- [Architecture](docs/ARCHITECTURE.md) · [Design System](docs/DESIGN-SYSTEM.md) · [Privacy & Battery](docs/PRIVACY-AND-BATTERY.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT License](LICENSE)

@@ -1,0 +1,72 @@
+name: Bug report
+description: Report a problem with Notch
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please search existing issues before creating a new report.
+  - type: input
+    id: windows-version
+    attributes:
+      label: Windows version
+      description: For example, Windows 11 24H2 (build 26100).
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: input
+    id: notch-version
+    attributes:
+      label: Notch version
+      description: Find this in Settings or in the installed app details.
+      placeholder: v0.5.0
+    validations:
+      required: true
+  - type: input
+    id: theme-mode
+    attributes:
+      label: Theme and active mode
+      description: Include the theme and display mode, for example Graphite / floating island.
+      placeholder: Theme / display mode
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Provide a minimal sequence of steps that reproduces the issue.
+      placeholder: |
+        1. Open Notch
+        2. Select ...
+        3. Click ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Attach screenshots or relevant diagnostic output. Do not include clipboard contents, credentials, private calendar links, or personal data.
+      placeholder: Drag and drop screenshots or paste relevant non-sensitive logs here.
+  - type: checkboxes
+    id: privacy-check
+    attributes:
+      label: Privacy
+      options:
+        - label: I removed sensitive or personal information from this report.
+          required: true

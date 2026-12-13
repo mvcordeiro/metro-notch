@@ -214,6 +214,7 @@ fn apply(ui: &MainWindow, snap: Snapshot) {
         st.set_app_name(SharedString::new());
         st.set_has_art(false);
         st.set_art(Default::default());
+        crate::chameleon::set_music_art(None);
         LOCAL.with(|l| *l.borrow_mut() = Local::default());
     } else {
         if let Some(p) = snap.props {
@@ -221,8 +222,16 @@ fn apply(ui: &MainWindow, snap: Snapshot) {
             st.set_artist(p.artist.clone().into());
             st.set_app_name(p.app.into());
             match p.art {
-                Some(buf) => { st.set_art(slint::Image::from_rgba8(buf)); st.set_has_art(true); }
-                None => { st.set_art(Default::default()); st.set_has_art(false); }
+                Some(buf) => {
+                    crate::chameleon::set_music_art(Some((buf.as_bytes(), buf.width(), buf.height())));
+                    st.set_art(slint::Image::from_rgba8(buf));
+                    st.set_has_art(true);
+                }
+                None => {
+                    crate::chameleon::set_music_art(None);
+                    st.set_art(Default::default());
+                    st.set_has_art(false);
+                }
             }
             let key = format!("{}\u{1}{}", p.title, p.artist);
             st.set_liked(LIKED.with(|s| s.borrow().contains(&key)));

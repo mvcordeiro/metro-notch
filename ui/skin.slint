@@ -1,12 +1,11 @@
 import { Theme, Tokens } from "globals.slint";
 import { Appearance } from "theme.slint";
 
-// Era skins. A skin only restyles the existing components (fills, frames, bevels, gloss, title band, icon font,
-// stroke weight, tab typography and indicator, shadows); it adds no UI.
-// Theme.skin is set by src/appearance.rs from the chosen theme: 0 flat (the original look), 1 Classic (Windows 95/98),
-// 2 Luna (XP), 3 Aero (Vista), 4 Aero 7 (Windows 7), 5 Metro (Windows 8), 6 Windows 10, 7 Windows 11, 8 Liquid Glass.
-// Every value here is a pure function of Theme, so editing this file in the live sandbox (scripts/sandbox.ps1)
-// restyles the running app.
+// Era & aesthetic skins. A skin restyles the existing components (fills, frames, bevels, gloss, title band,
+// icon font, stroke weight, tab typography and indicator, shadows).
+// Theme.skin: 0 flat, 1 Classic (95/98), 2 Luna (XP), 3 Aero (Vista), 4 Aero 7 (Win 7), 5 Metro (Win 8),
+// 6 Windows 10, 7 Windows 11, 8 Liquid Glass / Spatial, 9 Nothing OS, 10 macOS Aqua, 11 Chameleon,
+// 12 Y2K Chrome, 13 iOS 6 Skeuomorphism, 14 Frutiger Metro, 15 Catppuccin Mocha, 16 Tokyo Night.
 export global Skin {
     out property <bool> flat: Theme.skin == 0;
     out property <bool> classic: Theme.skin == 1;
@@ -17,123 +16,350 @@ export global Skin {
     out property <bool> win10: Theme.skin == 6;
     out property <bool> win11: Theme.skin == 7;
     out property <bool> glass: Theme.skin == 8;
+    out property <bool> nothing: Theme.skin == 9;
+    out property <bool> aqua: Theme.skin == 10;
+    out property <bool> chameleon: Theme.skin == 11;
+    out property <bool> y2k: Theme.skin == 12;
+    out property <bool> ios6: Theme.skin == 13;
+    out property <bool> frutiger: Theme.skin == 14;
+    out property <bool> catppuccin: Theme.skin == 15;
+    out property <bool> tokyo: Theme.skin == 16;
 
     // ---- outer shape: Ilha mode rounds all four corners with at least 28px (see main.slint), whatever the era's
     // radius. Anything sitting in a corner uses `inner-r(margin)` so it stays concentric instead of poking out.
     out property <bool> rounded-top: Appearance.mode == 2;
-    out property <length> outer-r: Appearance.mode == 2 ? max(Theme.corner, 28px) : Theme.corner;
-    public pure function inner-r(margin: length, own: length) -> length { max(own, self.outer-r - margin) }
+    out property <length> outer-r: self.rounded-top ? max(Theme.corner, 28px) : Theme.corner;
+    public pure function inner-r(margin: length, own: length) -> length { max(own, min(Appearance.inner-radius * 1px, self.outer-r - margin)) }
 
+    out property <bool> aero-nature: Appearance.theme == 24;
+    out property <bool> aero-scene: self.aero || self.aero7 || self.frutiger;
+    out property <bool> alternate-surface: Appearance.auto-theme != 0 && Appearance.auto-sync-notch &&
+        (Theme.light-mode ? self.aero || self.glass || self.nothing || self.frutiger || self.ios6 || self.catppuccin || self.tokyo || self.win10 || self.win11 || self.metro
+                          : self.aero7 || self.aqua || self.y2k || self.classic || self.luna);
     // ---- island body and window frame
-    out property <brush> island: self.aero
+    out property <brush> island: self.nothing ? Theme.island-bg
+        : self.aero-nature
+        ? (Theme.light-mode
+            ? @linear-gradient(160deg, #c5edfb 0%, #e3f7f6 55%, #d2eeb8 100%)
+            : @linear-gradient(155deg, #113f59 0%, #123343 54%, #163d31 100%))
+        : self.glass && Theme.light-mode
+        ? @linear-gradient(160deg, #eef5ff 0%, #e1ecfb 52%, #d5e4f7 100%)
+        : self.win11 && Theme.light-mode
+        ? @linear-gradient(180deg, #f7f7f7 0%, #f3f3f3 45%, #ededed 100%)
+        : self.catppuccin && Theme.light-mode
+        ? @linear-gradient(180deg, #e6e9ef 0%, #eff1f5 38%, #eff1f5 100%)
+        : self.tokyo && Theme.light-mode
+        ? @linear-gradient(180deg, #d5d6db 0%, #e1e2e7 35%, #e6e7ed 100%)
+        : self.alternate-surface
+        ? @linear-gradient(155deg, Theme.accent.mix(Theme.island-bg, 0.10) 0%, Theme.island-bg 48%, Theme.island-bg.darker(0.06) 100%)
+        : self.aero
         ? @linear-gradient(180deg, #34495ff2 0%, #1b2939f5 22%, #0d151ef8 60%, #080d13fa 100%)
-        // Windows 11 Mica: the base colour with a faint wallpaper tint towards the top
+        : self.aero7 ? @linear-gradient(160deg, #dbeefb 0%, #edf7fc 50%, #e2eaf4 100%)
         : self.win11 ? @linear-gradient(180deg, #262a31 0%, #222429 30%, #202020 100%)
-        // Liquid Glass (macOS 26 dark): the window background stays a calm, nearly solid surface; glass is
-        // reserved for the controls and navigation layer floating above it (HIG, Materials)
-        : self.glass ? @linear-gradient(180deg, #2a2a2e 0%, #1f1f22 35%, #1c1c1e 100%)
+        // Liquid Glass / Spatial: translucent dark layered spatial glass with subtle top-lit sheen
+        : self.glass ? @linear-gradient(165deg, #2b2f3be8 0%, #1d2028ee 38%, #15171ef2 100%)
+        // macOS Aqua: subtle brushed aluminum / pinstripe horizontal-to-vertical metallic wash
+        : self.aqua ? @linear-gradient(180deg, #eef1f6 0%, #dfe4ec 18%, #d4dae4 52%, #e3e7ee 82%, #ced5e0 100%)
+        // Chameleon: adaptive OKLCH surface with subtle ambient glow from top
+        : self.chameleon ? @linear-gradient(180deg, Theme.accent.mix(Theme.island-bg, 0.14) 0%, Theme.island-bg 42%, Theme.island-bg.darker(0.12) 100%)
+        // Y2K Chrome: specular metallic silver gradient
+        : self.y2k ? @linear-gradient(135deg, #ebf0f7 0%, #bcc6d6 24%, #e2e8f2 48%, #9eabbd 74%, #d7e0ec 100%)
+        // iOS 6 Skeuomorphism: dark textured linen-slate depth
+        : self.ios6 ? @linear-gradient(180deg, #2d3138 0%, #22252b 25%, #1c1f24 72%, #15181c 100%)
+        // Frutiger Metro: vibrant clean cobalt-teal depth
+        : self.frutiger ? @linear-gradient(160deg, #0e344d 0%, #0a2438 48%, #071928 100%)
+        // Catppuccin Mocha: Mantle -> Base
+        : self.catppuccin ? @linear-gradient(180deg, #181825 0%, #1e1e2e 32%, #1e1e2e 100%)
+        // Tokyo Night: Night storm gradient
+        : self.tokyo ? @linear-gradient(180deg, #16161e 0%, #1a1b26 30%, #1f2335 100%)
         : Theme.island-bg;
-    out property <brush> frame: self.luna ? #0831d9 : self.aero ? #ffffff66 : self.aero7 ? #6e8db5
-        : self.win10 ? Theme.accent                       // Windows 10: the 1px accent-coloured window border
-        : self.win11 ? #ffffff1f
-        : self.glass ? @linear-gradient(180deg, #ffffff38 0%, #ffffff14 18%, #ffffff0a 100%)   // window edge, lit from above
-        : transparent;
-    out property <length> frame-w: self.luna ? 3px : (self.aero || self.aero7 || self.win10 || self.win11 || self.glass ? 1px : 0px);
 
-    // ---- title band behind the tab strip (95/98 caption, XP blue caption, Vista dark glass, 7 sky glass)
-    // Metro, 10, 11 and Glass have no caption: the tabs are a pivot / top navigation.
-    out property <bool> title: self.classic || self.luna || self.aero || self.aero7;
-    out property <brush> title-fill: self.classic ? @linear-gradient(90deg, #000080 0%, #1084d0 100%)
+    out property <brush> frame: self.glass && Theme.light-mode
+        ? @linear-gradient(155deg, #ffffffeb 0%, #ffffff80 35%, #5b82b838 75%, #ffffffb0 100%)
+        : self.nothing && Theme.light-mode ? #16151424
+        : self.win11 && Theme.light-mode ? #00000018
+        : self.catppuccin && Theme.light-mode ? #bcc0cc
+        : self.tokyo && Theme.light-mode ? #b4b5b9
+        : self.alternate-surface ? Theme.text.with-alpha(0.14)
+        : self.luna ? #0831d9 : self.aero ? #ffffff66 : self.aero7 ? #6e8db5
+        : self.win10 ? Theme.accent
+        : self.win11 ? #ffffff1f
+        // Liquid Glass / Spatial: specular refractive edge catching cool light on top-left & warm rim on bottom-right
+        : self.glass ? @linear-gradient(155deg, #ffffff7a 0%, #9cd4ff38 22%, #ffffff14 55%, #ffffff42 100%)
+        // Nothing OS: stark 1px geometric hairline
+        : self.nothing ? #ffffff33
+        // macOS Aqua: crisp silver-steel rim
+        : self.aqua ? #7b889c
+        // Chameleon: subtle accent-tinted rim
+        : self.chameleon ? Theme.accent.with-alpha(0.32)
+        // Y2K Chrome: electric cyan specular rim
+        : self.y2k ? @linear-gradient(135deg, #ffffff 0%, #00d4ff 50%, #4b5d73 100%)
+        // iOS 6: embossed top highlight, dark lower rim
+        : self.ios6 ? @linear-gradient(180deg, #ffffff38 0%, #000000cc 100%)
+        // Frutiger Metro: crisp cyan glass border
+        : self.frutiger ? #00d8eb66
+        // Catppuccin Mocha: Surface1
+        : self.catppuccin ? #45475a
+        // Tokyo Night: terminal border
+        : self.tokyo ? #414868
+        : transparent;
+    out property <length> frame-w: self.luna ? 3px
+        : (self.y2k ? 2px
+        : (self.aero || self.aero7 || self.win10 || self.win11 || self.glass || self.nothing || self.aqua || self.chameleon || self.ios6 || self.frutiger || self.catppuccin || self.tokyo ? 1px : 0px));
+
+    // ---- title band behind the tab strip
+    out property <bool> title: self.classic || self.luna || self.aero || self.aero7 || self.aqua || self.y2k || self.ios6;
+    out property <brush> title-fill: self.alternate-surface ? @linear-gradient(180deg, #ffffff30 0%, #ffffff08 50%, #ffffff1c 100%) : self.classic ? @linear-gradient(90deg, #000080 0%, #1084d0 100%)
         : self.luna ? @linear-gradient(180deg, #3d95ff 0%, #0a5fdc 9%, #0054e3 22%, #0058ee 55%, #0061fe 85%, #0048d0 100%)
         : self.aero ? @linear-gradient(180deg, #ffffff42 0%, #ffffff1c 46%, #ffffff05 54%, #ffffff0f 100%)
         : self.aero7 ? @linear-gradient(180deg, #e3eefb 0%, #cfe0f4 45%, #b9d1ee 55%, #c6dbf2 100%)
+        // macOS Aqua brushed metallic title bar
+        : self.aqua ? @linear-gradient(180deg, #f7f9fc 0%, #dfe5ef 48%, #c9d2e0 52%, #d8e0ec 100%)
+        // Y2K Chrome specular metallic blue-cyan bar
+        : self.y2k ? @linear-gradient(180deg, #4ae3ff 0%, #0088cc 46%, #005c99 54%, #00a8e8 100%)
+        // iOS 6 glossy curved dark steel-blue navigation bar
+        : self.ios6 ? @linear-gradient(180deg, #5c7596 0%, #3d5575 48%, #283c58 52%, #1d2d45 100%)
         : transparent;
-    out property <color> title-ink: !self.title ? Theme.text : (self.aero7 ? #1e3250 : #ffffff);
-    out property <length> title-inset: self.classic ? 4px : 0px;   // the 95/98 caption sits inside the 3D frame
-    // The band ends 8px above the pages (which start at 44px), and the pages keep that same 8px from the window edge,
-    // so content sits in an even margin: page-pad = frame (bevel 2px / Luna 3px / Aero 1px) + 8px.
+    out property <color> title-ink: !self.title || self.alternate-surface || self.aero-nature ? Theme.text : (self.aero7 ? #1e3250 : (self.aqua ? #141923 : #ffffff));
+    out property <length> title-inset: self.classic ? 4px : (self.y2k ? 2px : 0px);
     out property <length> title-h: 36px - self.title-inset;
-    out property <length> page-pad: self.classic ? 10px : (self.luna ? 11px : (self.aero || self.aero7 ? 9px : (self.glass ? 14px : 24px)));
+    out property <length> page-pad: max(
+        self.classic ? 10px : (self.luna ? 11px : (self.aero || self.aero7 || self.aqua || self.y2k || self.ios6 ? 10px : (self.glass || self.nothing || self.chameleon || self.frutiger || self.catppuccin || self.tokyo ? 14px : 24px))),
+        self.frame-w + (self.outer-r - Math.sqrt(2) * self.outer-r / 2));
+
+    // At 4px from the top, a rounded island still cuts into the sides of the caption.
+    out property <length> header-pad: max(self.page-pad - self.tab-pad,
+        self.frame-w + (self.rounded-top ? self.outer-r - Math.sqrt(8 * (self.outer-r / 1px) - 16) * 1px : 0px));
 
     // ---- tab strip typography and selection indicator
-    // 0 full-width underline (flat, Metro pivot, 10, Glass), 1 short centred pill (Windows 11 top navigation)
-    out property <int> tab-indicator: self.win11 ? 1 : 0;
-    // Glass: macOS toolbar/segmented labels are 13pt (body), medium, semibold when selected
-    out property <length> tab-size: self.classic ? 14px : self.luna ? 15px : self.win11 || self.glass ? 15px : 17px;
-    out property <int> tab-weight: self.classic || self.luna ? 700 : self.glass ? 500 : self.win10 || self.aero7 || self.win11 ? 400 : 300;
-    out property <length> tab-spacing: self.win11 ? 2px : 17px;   // pill / capsule tabs carry their own padding
-    out property <length> tab-pad: self.win11 ? 9px : 0px;
+    // 0 full-width underline, 1 short centred accent pill (Win 11, Nothing OS, Chameleon, Catppuccin, Tokyo Night)
+    out property <int> tab-indicator: self.win11 || self.nothing || self.chameleon || self.catppuccin || self.tokyo ? 1 : 0;
+    out property <length> tab-size: self.nothing || self.catppuccin || self.tokyo ? 13.5px
+        : (self.classic || self.aqua || self.y2k || self.ios6 ? 14px
+        : (self.luna || self.win11 || self.glass || self.chameleon || self.frutiger ? 15px : 16px));
+    out property <int> tab-weight: self.classic || self.luna || self.y2k ? 700
+        : (self.aqua || self.ios6 ? 600
+        : (self.glass || self.nothing || self.chameleon || self.catppuccin || self.tokyo ? 500
+        : (self.win10 || self.aero7 || self.win11 || self.frutiger ? 400 : 300)));
+    out property <length> tab-spacing: self.win11 ? 2px
+        : (self.nothing || self.catppuccin || self.tokyo ? 9px
+        : (self.y2k || self.aqua || self.ios6 ? 10px : 12px));
+    out property <length> tab-pad: self.win11 ? 8px : 0px;
 
     // ---- icons: the system icon font of the era and the stroke weight of drawn icons
-    // Segoe MDL2 Assets is the Windows 10 icon set (also the nearest match for the older skins); Fluent Icons is Windows 11's.
-    out property <string> icon-font: self.flat || self.win11 || self.glass ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
-    out property <length> icon-stroke: self.classic ? 2.2px : self.win10 || self.metro ? 1.6px : self.win11 ? 1.8px : 2px;
-    out property <bool> icon-round: !(self.classic || self.win10 || self.metro);   // MDL2-era icons have square ends
+    out property <string> icon-font: self.flat || self.win11 || self.glass || self.nothing || self.chameleon || self.catppuccin || self.tokyo ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
+    out property <length> icon-stroke: self.classic || self.y2k ? 2.1px
+        : (self.nothing ? 1.5px
+        : (self.win10 || self.metro ? 1.6px
+        : (self.win11 || self.catppuccin || self.tokyo || self.chameleon ? 1.8px : 2px)));
+    out property <bool> icon-round: !(self.classic || self.win10 || self.metro || self.y2k);
 
     // ---- controls (Button, IconButton, Chip, Segmented track)
-    out property <brush> control: self.classic ? #c0c0c0
+    out property <brush> control: Theme.light-mode
+        ? (self.classic ? #c0c0c0
+            : self.luna ? @linear-gradient(180deg, #ffffff 0%, #f7f6f1 45%, #ece9d8 85%, #d6d0c0 100%)
+            : self.aero7 ? @linear-gradient(180deg, #f2f2f2 0%, #ebebeb 49%, #dddddd 51%, #cfcfcf 100%)
+            : self.aqua ? @linear-gradient(180deg, #ffffff 0%, #eef4fc 46%, #dde8f6 54%, #edf4fd 100%)
+            : self.y2k ? @linear-gradient(180deg, #f4f8fc 0%, #ccd6e4 47%, #aebbc9 53%, #dce4ee 100%)
+            : self.glass ? @linear-gradient(180deg, #ffffffeb 0%, #ffffffc7 60%, #f0f5fdcc 100%)
+            : self.nothing ? #ffffff
+            : self.win11 ? #ffffffc2
+            : self.catppuccin ? #ffffffd4
+            : self.tokyo ? #f4f5f9
+            : #ffffffcc)
+        : self.alternate-surface
+        ? @linear-gradient(180deg, #ffffff1f 0%, #ffffff10 48%, #ffffff16 100%)
+        : self.classic ? #c0c0c0
         : self.luna ? @linear-gradient(180deg, #ffffff 0%, #f7f6f1 45%, #ece9d8 85%, #d6d0c0 100%)
         : self.aero ? @linear-gradient(180deg, #ffffff3d 0%, #ffffff1f 48%, #ffffff0a 52%, #ffffff1a 100%)
         : self.aero7 ? @linear-gradient(180deg, #f2f2f2 0%, #ebebeb 49%, #dddddd 51%, #cfcfcf 100%)
         : self.metro ? transparent
         : self.win10 ? #ffffff33
         : self.win11 ? #ffffff0f
-        : self.glass ? @linear-gradient(180deg, #ffffff2e 0%, #ffffff14 100%)
+        : self.glass ? @linear-gradient(180deg, #ffffff34 0%, #ffffff16 55%, #ffffff0d 100%)
+        : self.nothing ? #0c0c0c
+        // macOS Aqua gel button
+        : self.aqua ? @linear-gradient(180deg, #ffffff 0%, #e9f0fa 46%, #d2dfef 54%, #e8f1fc 100%)
+        : self.chameleon ? Theme.text.with-alpha(0.11)
+        // Y2K Chrome metallic button
+        : self.y2k ? @linear-gradient(180deg, #f4f8fc 0%, #ccd6e4 47%, #aebbc9 53%, #dce4ee 100%)
+        // iOS 6 tactile glossy dark button
+        : self.ios6 ? @linear-gradient(180deg, #4b525e 0%, #373d47 48%, #282d35 52%, #323842 100%)
+        // Frutiger Metro translucent gloss control
+        : self.frutiger ? @linear-gradient(180deg, #ffffff30 0%, #ffffff14 50%, #ffffff0a 100%)
+        : self.catppuccin ? #313244
+        : self.tokyo ? #24283b
         : Theme.text.with-alpha(Tokens.a-fill);
-    out property <brush> control-hover: self.classic ? #c0c0c0
+
+    out property <brush> control-hover: Theme.light-mode
+        ? (self.classic ? #c0c0c0
+            : self.luna ? @linear-gradient(180deg, #ffffff 0%, #fdf8ea 45%, #f6e7c4 100%)
+            : self.aero7 ? @linear-gradient(180deg, #eaf6fd 0%, #d9f0fc 49%, #bee6fd 51%, #a7d9f5 100%)
+            : self.aqua ? @linear-gradient(180deg, #e0f0ff 0%, #b5d9ff 46%, #8ac2ff 54%, #bfe0ff 100%)
+            : self.y2k ? @linear-gradient(180deg, #e0fbff 0%, #7ce7ff 48%, #28c8f5 52%, #9ef0ff 100%)
+            : self.nothing ? #ebe8e2
+            : self.glass ? @linear-gradient(180deg, #ffffff 0%, #eef5ffeb 100%)
+            : #ffffff)
+        : self.alternate-surface ? Theme.accent.with-alpha(0.23) : self.classic ? #c0c0c0
         : self.luna ? @linear-gradient(180deg, #ffffff 0%, #fdf8ea 45%, #f6e7c4 100%)
         : self.aero ? @linear-gradient(180deg, #a8dcff66 0%, #5ab4f040 48%, #2a8fd833 52%, #5ec8ff4d 100%)
         : self.aero7 ? @linear-gradient(180deg, #eaf6fd 0%, #d9f0fc 49%, #bee6fd 51%, #a7d9f5 100%)
         : self.metro ? #ffffff26
         : self.win10 ? #ffffff33
         : self.win11 ? #ffffff15
-        : self.glass ? @linear-gradient(180deg, #ffffff40 0%, #ffffff1f 100%)
+        : self.glass ? @linear-gradient(180deg, #ffffff4a 0%, #ffffff22 100%)
+        : self.nothing ? #1b1b1b
+        : self.aqua ? @linear-gradient(180deg, #e0f0ff 0%, #b5d9ff 46%, #8ac2ff 54%, #bfe0ff 100%)
+        : self.chameleon ? Theme.accent.with-alpha(0.24)
+        : self.y2k ? @linear-gradient(180deg, #e0fbff 0%, #7ce7ff 48%, #28c8f5 52%, #9ef0ff 100%)
+        : self.ios6 ? @linear-gradient(180deg, #5d6778 0%, #444c59 48%, #343a45 52%, #424957 100%)
+        : self.frutiger ? @linear-gradient(180deg, #00d8eb52 0%, #00d8eb26 100%)
+        : self.catppuccin ? #45475a
+        : self.tokyo ? #2f354d
         : Theme.text.with-alpha(Tokens.a-strong);
-    out property <brush> control-border: self.luna ? #003c74 : self.aero ? #000000a6 : self.aero7 ? #707070 : self.metro ? Theme.text
+
+    out property <brush> control-border: Theme.light-mode
+        ? (self.luna ? #003c74 : self.aero7 ? #707070 : self.aqua ? #7b93b0 : self.y2k ? #4a627d
+            : self.glass ? @linear-gradient(160deg, #ffffff 0%, #1a264122 65%, #ffffffc0 100%)
+            : self.nothing ? #16151428
+            : self.catppuccin ? #bcc0cc
+            : self.tokyo ? #b4b5b9
+            : Theme.text.with-alpha(0.14))
+        : self.alternate-surface ? Theme.text.with-alpha(0.22) : self.luna ? #003c74 : self.aero ? #000000a6 : self.aero7 ? #707070 : self.metro ? Theme.text
         : self.win10 ? transparent
-        : self.win11 ? @linear-gradient(180deg, #ffffff17 0%, #ffffff17 90%, #ffffff0a 100%)   // elevation stroke
-        : self.glass ? @linear-gradient(170deg, #ffffff73 0%, #ffffff1a 45%, #ffffff0d 70%, #ffffff33 100%)
+        : self.win11 ? @linear-gradient(180deg, #ffffff17 0%, #ffffff17 90%, #ffffff0a 100%)
+        : self.glass ? @linear-gradient(160deg, #ffffff8c 0%, #a8dcff33 35%, #ffffff14 68%, #ffffff45 100%)
+        : self.nothing ? #ffffff2e
+        : self.aqua ? #7b93b0
+        : self.chameleon ? Theme.accent.with-alpha(0.26)
+        : self.y2k ? #4a627d
+        : self.ios6 ? @linear-gradient(180deg, #ffffff40 0%, #000000b8 100%)
+        : self.frutiger ? #ffffff3d
+        : self.catppuccin ? #45475a
+        : self.tokyo ? #414868
         : transparent;
+
     out property <brush> control-border-hover: self.luna ? #e5a01a : self.aero ? #7fd0ff : self.aero7 ? #3c7fb1 : self.metro ? Theme.text
-        : self.win10 ? #ffffff80                         // Windows 10 reveal: a light 2px edge on hover
-        : self.win11 || self.glass ? self.control-border
+        : self.win10 ? #ffffff80
+        : self.nothing ? #d71921
+        : self.aqua ? #1b76f2
+        : self.y2k ? #00d4ff
+        : self.ios6 ? #5aa2ff
+        : self.frutiger ? #00e5ff
+        : self.catppuccin ? #cba6f7
+        : self.tokyo ? #7aa2f7
+        : self.win11 || self.glass || self.chameleon ? self.control-border
         : transparent;
-    out property <length> control-border-w: self.luna || self.aero || self.aero7 || self.win11 || self.glass ? 1px : (self.metro || self.win10 ? 2px : 0px);
+
+    out property <length> control-border-w: self.luna || self.aero || self.aero7 || self.win11 || self.glass || self.nothing || self.aqua || self.chameleon || self.y2k || self.ios6 || self.frutiger || self.catppuccin || self.tokyo || Theme.light-mode ? 1px
+        : (self.metro || self.win10 ? 2px : 0px);
 
     // ---- Home tiles
-    out property <brush> tile: self.classic ? #c0c0c0
+    out property <brush> tile: Theme.light-mode
+        ? (self.classic ? #d8d8d8
+            : self.luna ? @linear-gradient(180deg, #ffffff 0%, #f2f5fc 55%, #e2e8f8 100%)
+            : self.aero7 ? @linear-gradient(180deg, #ffffff 0%, #f6f9fd 60%, #eaf1fa 100%)
+            : self.aqua ? @linear-gradient(180deg, #ffffffeb 0%, #f5f8fce0 55%, #ebf0f7d9 100%)
+            : self.y2k ? @linear-gradient(155deg, #f8fbff 0%, #e4ebf4 52%, #d4deea 100%)
+            // Liquid Glass / Spatial Light: luminous frosted white glass
+            : self.glass ? @linear-gradient(165deg, #ffffffe0 0%, #ffffffc4 55%, #f5f9ffd4 100%)
+            // Nothing OS Light: crisp paper-white
+            : self.nothing ? #ffffff
+            // Windows 11 Light: Fluent elevated white surface
+            : self.win11 ? #ffffffdb
+            // Catppuccin Latte: luminous elevated white card
+            : self.catppuccin ? #ffffffeb
+            // Tokyo Day: crisp light elevated card
+            : self.tokyo ? #f6f7faf0
+            // Aero / Aero Nature Light: bright airy glass
+            : self.aero ? @linear-gradient(180deg, #ffffffe0 0%, #f4fbffcf 55%, #e8f5fcc7 100%)
+            // iOS 6 Light: clean embossed white panel
+            : self.ios6 ? @linear-gradient(180deg, #ffffff 0%, #f6f8fc 55%, #edf1f8 100%)
+            // Frutiger Metro Light: airy translucent white-cyan glass
+            : self.frutiger ? @linear-gradient(165deg, #ffffffe0 0%, #f0fcfdd4 100%)
+            // Chameleon Light: luminous frosted white letting tint peek through
+            : self.chameleon ? #ffffffdb
+            : Theme.tile)
+        : self.alternate-surface ? Theme.tile
+        : self.classic ? #c0c0c0
         : self.luna ? @linear-gradient(180deg, #ffffff 0%, #eef2fb 55%, #d6dff7 100%)
         : self.aero ? @linear-gradient(180deg, #ffffff26 0%, #ffffff12 50%, #ffffff08 100%)
         : self.aero7 ? @linear-gradient(180deg, #ffffff 0%, #f6f9fd 60%, #eaf1fa 100%)
-        : self.win11 ? #ffffff0d                         // Windows 11 card fill
-        // Glass: tiles are content, so they get a plain grouped-background fill (no glass in the content layer)
-        : self.glass ? #ffffff12
+        : self.win11 ? #ffffff0d
+        // Liquid Glass / Spatial: translucent frosted tile layer
+        : self.glass ? @linear-gradient(165deg, #ffffff1f 0%, #ffffff10 55%, #ffffff0a 100%)
+        // Nothing OS: matte black with stark hairline
+        : self.nothing ? #080808
+        // macOS Aqua: clean subtle frosted aluminum card
+        : self.aqua ? @linear-gradient(180deg, #f8fafd 0%, #edf1f7 55%, #e2e8f2 100%)
+        // Chameleon: gently tinted surface
+        : self.chameleon ? Theme.accent.mix(Theme.island-bg, 0.10)
+        // Y2K Chrome: bright polished silver card
+        : self.y2k ? @linear-gradient(155deg, #f2f6fb 0%, #d8e1ec 52%, #c2cedc 100%)
+        // iOS 6: embossed slate panel
+        : self.ios6 ? @linear-gradient(180deg, #343942 0%, #282c34 55%, #20242b 100%)
+        // Catppuccin Mocha Surface0
+        : self.catppuccin ? #313244
+        // Tokyo Night elevated card
+        : self.tokyo ? #24283b
         : Theme.tile;
-    out property <brush> tile-border: self.luna ? #7f9db9 : self.aero ? #ffffff38 : self.aero7 ? #b9cfe8
+
+    out property <brush> tile-border: Theme.light-mode
+        ? (self.luna ? #7f9db9 : self.aero7 ? #b9cfe8 : self.aqua ? #a9b6c8 : self.y2k ? #7489a3
+            : self.glass ? @linear-gradient(155deg, #ffffff 0%, #ffffffa0 35%, #1a264124 75%, #ffffffcc 100%)
+            : self.nothing ? #1615141f
+            : self.win11 ? #00000014
+            : self.catppuccin ? #ccd0da
+            : self.tokyo ? #c4c8da
+            : self.aero ? #12313b22
+            : self.ios6 ? #1c2b4022
+            : self.frutiger ? #092d4222
+            : Theme.tile-border)
+        : self.alternate-surface ? Theme.tile-border
+        : self.luna ? #7f9db9 : self.aero ? #ffffff38 : self.aero7 ? #b9cfe8
         : self.win11 ? #ffffff12
+        : self.glass ? @linear-gradient(155deg, #ffffff55 0%, #a8dcff22 30%, #ffffff0d 70%, #ffffff2c 100%)
+        : self.nothing ? #ffffff26
+        : self.aqua ? #a9b6c8
+        : self.chameleon ? Theme.accent.with-alpha(0.22)
+        : self.y2k ? #7489a3
+        : self.ios6 ? @linear-gradient(180deg, #ffffff2c 0%, #00000099 100%)
+        : self.frutiger ? #ffffff38
+        : self.catppuccin ? #45475a
+        : self.tokyo ? #3b4261
         : transparent;
-    out property <length> tile-border-w: self.luna || self.aero || self.aero7 || self.win11 ? 1px : 0px;
-    // no era draws shadows under content tiles; glass controls carry their own (see glass-shadow)
+    out property <length> tile-border-w: self.luna || self.aero || self.aero7 || self.win11 || self.glass || self.nothing || self.aqua || self.chameleon || self.y2k || self.ios6 || self.frutiger || self.catppuccin || self.tokyo || Theme.light-mode ? 1px : 0px;
     out property <length> tile-shadow: 0px;
     out property <color> tile-shadow-color: #00000059;
-    // Metro: every widget gets its own Start-screen colour; Windows 10: Start-menu tiles in the accent colour.
-    // Both carry white labels.
-    out property <bool> vivid: self.metro || self.win10;
+
+    // Metro, Windows 10, and Frutiger Metro give each widget a vivid signature colour with white labels (dark mode).
+    out property <bool> vivid: !Theme.light-mode && (self.metro || self.win10 || self.frutiger);
     public pure function tile-of(k: int) -> brush {
         !self.vivid ? self.tile
-        : self.win10 ? (k == 1 || k == 3 || k == 7 || k == 11 || k == 15 ? Theme.accent.darker(0.18) : Theme.accent)
+        : self.win10 ? (k == 1 || k == 3 || k == 7 || k == 11 || k == 15 || k == 19 || k == 21 || k == 23 ? Theme.accent.darker(0.18) : Theme.accent)
+        : self.frutiger ? (
+            k == 1 ? @linear-gradient(155deg, #00c9ff 0%, #0082d9 100%)
+            : k == 2 || k == 18 ? @linear-gradient(155deg, #7c4dff 0%, #4b1fb8 100%)
+            : k == 3 ? @linear-gradient(155deg, #ff7eb3 0%, #d92672 100%)
+            : k == 4 || k == 12 || k == 17 ? @linear-gradient(155deg, #ff5e62 0%, #cc2936 100%)
+            : k == 5 || k == 8 ? @linear-gradient(155deg, #43e97b 0%, #0fa958 100%)
+            : k == 6 || k == 21 ? @linear-gradient(155deg, #ff9a3c 0%, #e05a10 100%)
+            : k == 7 || k == 20 ? @linear-gradient(155deg, #00e5c3 0%, #009c8a 100%)
+            : k == 19 || k == 22 ? @linear-gradient(155deg, #29b6f6 0%, #0277bd 100%)
+            : @linear-gradient(155deg, #26c6da 0%, #00838f 100%)
+        )
         : k == 1 ? #2d89ef : k == 2 ? #603cba : k == 3 ? #f09609 : k == 4 || k == 12 || k == 17 ? #b91d47
-        : k == 5 || k == 8 ? #00a300 : k == 6 ? #da532c : k == 7 ? #1e7145 : k == 9 || k == 13 ? #2b5797
-        : k == 10 ? #e3a21a : k == 11 ? #1e7145 : k == 14 ? #9f00a7 : k == 15 ? #0072c6 : k == 16 ? #7e3878 : #2b5797
+        : k == 5 || k == 8 ? #00a300 : k == 6 ? #da532c : k == 7 || k == 20 ? #1e7145 : k == 9 || k == 13 || k == 22 ? #2b5797
+        : k == 10 || k == 21 ? #e3a21a : k == 11 ? #1e7145 : k == 14 || k == 19 ? #9f00a7 : k == 15 ? #0072c6 : k == 16 ? #7e3878 : #2b5797
     }
 
-    // ---- 3D bevel (Classic) and glossy highlight (Aero)
-    out property <bool> bevel: self.classic;
-    out property <bool> gloss: self.aero;
-    out property <color> hi: #ffffff;
-    out property <color> light: #dfdfdf;
-    out property <color> lo: #808080;
-    out property <color> dark: #000000;
+    // ---- 3D bevel (Classic, Y2K Chrome) and glossy highlight (Aero, Aqua, Y2K Chrome, iOS 6, Frutiger Metro)
+    out property <bool> bevel: self.classic || self.y2k;
+    out property <bool> gloss: self.aero || self.aero7 || self.aqua || self.y2k || self.ios6 || self.frutiger;
+    out property <color> hi: self.y2k ? #ffffff : #ffffff;
+    out property <color> light: self.y2k ? #d6e4f2 : #dfdfdf;
+    out property <color> lo: self.y2k ? #6e8199 : #808080;
+    out property <color> dark: self.y2k ? #2d3e52 : #000000;
 }
 
 // Windows 95/98 3D edge drawn over its parent: raised (buttons, panels, windows) or sunken (pressed, fields, tracks).

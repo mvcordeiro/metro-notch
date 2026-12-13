@@ -153,8 +153,9 @@ fn battery() -> Option<(i32, bool)> {
     Some((s.BatteryLifePercent as i32, s.ACLineStatus == 1 || s.BatteryFlag & 8 != 0))
 }
 
-fn launch(target: PCWSTR) {
-    unsafe { ShellExecuteW(None, w!("open"), target, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL); }
+fn launch(target: PCWSTR) -> bool {
+    let h = unsafe { ShellExecuteW(None, w!("open"), target, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+    (h.0 as isize) > 32
 }
 
 fn key(vks: &[VIRTUAL_KEY]) {
@@ -165,6 +166,155 @@ fn key(vks: &[VIRTUAL_KEY]) {
     let mut v: Vec<INPUT> = vks.iter().map(|k| mk(*k, false)).collect();
     v.extend(vks.iter().rev().map(|k| mk(*k, true)));
     unsafe { SendInput(&v, std::mem::size_of::<INPUT>() as i32); }
+}
+
+const NIGHT_LIGHT_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current\default$windows.data.bluelightreduction.bluelightreductionstate\windows.data.bluelightreduction.bluelightreductionstate");
+
+fn night_light(enable: Option<bool>) -> Option<bool> {
+    unsafe {
+        let mut key = HKEY::default();
+        let access = if enable.is_some() { KEY_QUERY_VALUE | KEY_SET_VALUE } else { KEY_QUERY_VALUE };
+        if RegOpenKeyExW(HKEY_CURRENT_USER, NIGHT_LIGHT_KEY, None, access, &mut key) != ERROR_SUCCESS {
+            return None;
+        }
+        let result = (|| {
+            let mut raw = [0u8; 43];
+            let mut len = raw.len() as u32;
+            let mut kind = REG_VALUE_TYPE::default();
+            if RegQueryValueExW(key, w!("Data"), None, Some(&mut kind), Some(raw.as_mut_ptr()), Some(&mut len)) != ERROR_SUCCESS || kind != REG_BINARY {
+                return None;
+            }
+            let enabled = match (len, raw[18]) {
+                (41, 0x13) => false,
+                (43, 0x15) if raw[23..25] == [0x10, 0] => true,
+                _ => return None,
+            };
+            let Some(enable) = enable.filter(|wanted| *wanted != enabled) else {
+                return Some(enabled);
+            };
+            let mut data = raw[..len as usize].to_vec();
+            for byte in &mut data[10..15] {
+                let (next, carry) = byte.overflowing_add(1);
+                *byte = next;
+                if !carry {
+                    break;
+                }
+            }
+            if enable {
+                data[18] = 0x15;
+                data.splice(23..23, [0x10, 0]);
+            } else {
+                data[18] = 0x13;
+                data.drain(23..25);
+            }
+            (RegSetValueExW(key, w!("Data"), None, REG_BINARY, Some(&data)) == ERROR_SUCCESS)
+                .then_some(enable)
+        })();
+        let _ = RegCloseKey(key);
+        result
+    }
+}
+
+fn captions_window() -> Option<HWND> {
+    unsafe { FindWindowW(w!("LiveCaptionsDesktopWindow"), PCWSTR::null()).ok() }
+}
+
+thread_local! {
+    static SYSTEM_TOGGLE_BUSY: [Cell<bool>; 3] = [const { Cell::new(false) }; 3];
+}
+
+#[derive(Clone, Copy)]
+enum SystemToggle {
+    NightLight,
+    EnergySaver,
+    Captions,
+}
+
+impl SystemToggle {
+    fn read(self) -> i32 {
+        match self {
+            Self::NightLight => night_light(None).map(i32::from).unwrap_or(-1),
+            Self::EnergySaver => crate::sysinfo::energy_saver(),
+            Self::Captions => i32::from(captions_window().is_some()),
+        }
+    }
+
+    fn apply(self, enable: bool) {
+        match self {
+            Self::NightLight => {
+                if night_light(Some(enable)).is_none() {
+                    let _ = launch(w!("ms-settings:nightlight"));
+                }
+            }
+            Self::EnergySaver => {
+                if !crate::sysinfo::set_energy_saver(enable) {
+                    let _ = launch(w!("ms-settings:batterysaver"));
+                }
+            }
+            Self::Captions => {
+                if enable {
+                    if captions_window().is_none() && !launch(w!("LiveCaptions.exe")) {
+                        key(&[VK_LWIN, VK_CONTROL, VIRTUAL_KEY(u16::from(b'L'))]);
+                    }
+                } else if let Some(window) = captions_window() {
+                    let _ = unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+                }
+            }
+        }
+    }
+
+    fn state(self, controls: &ControlsState) -> i32 {
+        match self {
+            Self::NightLight => controls.get_night_light(),
+            Self::EnergySaver => controls.get_energy_saver(),
+            Self::Captions => controls.get_live_captions(),
+        }
+    }
+
+    fn update(self, controls: &ControlsState, state: i32) {
+        match self {
+            Self::NightLight => controls.set_night_light(state),
+            Self::EnergySaver => controls.set_energy_saver(state),
+            Self::Captions => controls.set_live_captions(state),
+        }
+    }
+}
+
+fn init_system_toggles(ui: &MainWindow) {
+    let toggle = |kind: SystemToggle| {
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if SYSTEM_TOGGLE_BUSY.with(|busy| busy[kind as usize].replace(true)) {
+                return;
+            }
+            let controls = ui.global::<ControlsState>();
+            let state = kind.state(&controls);
+            let enable = state != 1;
+            kind.update(&controls, i32::from(enable));
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                kind.apply(enable);
+                let mut state = kind.read();
+                for _ in 0..12 {
+                    if state == i32::from(enable) {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(125));
+                    state = kind.read();
+                }
+                let _ = weak.upgrade_in_event_loop(move |ui| {
+                    let controls = ui.global::<ControlsState>();
+                    SYSTEM_TOGGLE_BUSY.with(|busy| busy[kind as usize].set(false));
+                    kind.update(&controls, state);
+                });
+            });
+        }
+    };
+    let controls = ui.global::<ControlsState>();
+    controls.on_toggle_night_light(toggle(SystemToggle::NightLight));
+    controls.on_toggle_energy_saver(toggle(SystemToggle::EnergySaver));
+    controls.on_toggle_live_captions(toggle(SystemToggle::Captions));
 }
 
 fn refresh(ui: &MainWindow, audio: &RefCell<Option<Audio>>) {
@@ -195,6 +345,21 @@ fn refresh(ui: &MainWindow, audio: &RefCell<Option<Audio>>) {
     }
     g.set_dark(is_dark());
     refresh_radios(ui.as_weak(), None);
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let states = [SystemToggle::NightLight, SystemToggle::EnergySaver, SystemToggle::Captions]
+            .map(|kind| (kind, kind.read()));
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            let controls = ui.global::<ControlsState>();
+            SYSTEM_TOGGLE_BUSY.with(|busy| {
+                for (kind, state) in states {
+                    if !busy[kind as usize].get() {
+                        kind.update(&controls, state);
+                    }
+                }
+            });
+        });
+    });
 }
 
 
@@ -299,6 +464,11 @@ fn sync_stats(ui: &MainWindow) {
 
 pub fn init(ui: &MainWindow, shell: &Shell) {
     init_actions(ui, shell);
+    init_system_toggles(ui);
+    init_wifi(ui, shell);
+    init_bluetooth(ui, shell);
+    crate::camera_mirror::init(ui, shell);
+    crate::ocr::init(ui, shell);
     shell.on_view_change(sync_stats);
     { let w = ui.as_weak();
       ui.global::<ControlsState>().on_toggle_radio(move |bt| {
@@ -311,7 +481,14 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
       }); }
     let g = ui.global::<ControlsState>();
     let audio: Rc<RefCell<Option<Audio>>> = Rc::new(RefCell::new(None));
-    let awake = Rc::new(Cell::new(false));
+    let (w, sh) = (ui.as_weak(), shell.clone());
+    g.on_resize(move || {
+        let Some(ui) = w.upgrade() else { return };
+        let nav = ui.global::<crate::Nav>();
+        if nav.get_open() && nav.get_page() == 7 {
+            sh.relayout_current(nav.get_page_h());
+        }
+    });
 
     { let (w, a) = (ui.as_weak(), audio.clone());
       g.on_refresh(move || if let Some(ui) = w.upgrade() { refresh(&ui, &a); }); }
@@ -333,29 +510,134 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
           if let Some(ui) = w.upgrade() { ui.global::<ControlsState>().set_dark(want); }
           set_dark(want);
       }); }
-    { let (w, aw) = (ui.as_weak(), awake.clone());
-      g.on_toggle_awake(move || {
-          aw.set(!aw.get());
-          unsafe {
-              SetThreadExecutionState(if aw.get() { ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED } else { ES_CONTINUOUS });
+    { let w = ui.as_weak();
+      g.on_toggle_awake(move || if let Some(ui) = w.upgrade() {
+          let g = ui.global::<ControlsState>();
+          let want = !g.get_awake();
+          if crate::win_controls::set_awake(want) { g.set_awake(want); }
+      }); }
+    { let w = ui.as_weak();
+      g.on_toggle_pin(move || if let Some(ui) = w.upgrade() {
+          let g = ui.global::<ControlsState>();
+          match crate::win_controls::toggle_pin() {
+              Ok(title) => { g.set_pinned_title(title.into()); g.set_pin_error(false); }
+              Err(()) => g.set_pin_error(true),
           }
-          if let Some(ui) = w.upgrade() { ui.global::<ControlsState>().set_awake(aw.get()); }
       }); }
     { let sh = shell.clone();
       g.on_tool(move |i| {
           // Capture tools need the island out of the way first.
-          if matches!(i, 0 | 1 | 2) { sh.close(); }
+          if matches!(i, 0 | 1) { sh.close(); }
           match i {
-              0 => launch(w!("ms-screenclip:")),
+              0 => { let _ = launch(w!("ms-screenclip:")); }
               1 => key(&[VK_LWIN, VK_SHIFT, VK_R]),
-              2 => key(&[VK_SNAPSHOT]),
               3 => unsafe { let _ = windows::Win32::System::Shutdown::LockWorkStation(); },
-              4 => launch(w!("ms-settings:")),
-              5 => launch(w!("taskmgr.exe")),
-              6 => launch(w!("calc.exe")),
-              7 => unsafe { let _ = SHEmptyRecycleBinW(Some(sh.hwnd()), PCWSTR::null(), 0); },
+              4 => { let _ = launch(w!("ms-settings:")); }
+              6 => { let _ = launch(w!("calc.exe")); }
               8 => unsafe { let _ = PostMessageW(Some(sh.hwnd()), WM_SYSCOMMAND, WPARAM(0xF170), LPARAM(2)); },
+              9 => { let _ = launch(w!("ms-settings:network-airplanemode")); }
+              13 => { let _ = launch(w!("ms-settings:notifications")); }
+              14 => { let _ = launch(w!("ms-settings:bluetooth")); }
               _ => {}
           }
       }); }
+}
+
+fn init_wifi(ui: &MainWindow, shell: &Shell) {
+    use slint::{ModelRc, VecModel};
+    let rows = std::sync::Arc::new(std::sync::Mutex::new(Vec::<crate::wifi::Network>::new()));
+    let g = ui.global::<ControlsState>();
+    let (w, data) = (ui.as_weak(), rows.clone());
+    g.on_load_wifi(move || {
+        let Some(ui) = w.upgrade() else { return };
+        let g = ui.global::<ControlsState>();
+        if g.get_wifi_busy() { return; }
+        g.set_wifi_busy(true);
+        g.set_wifi_error(false);
+        let (w, data) = (w.clone(), data.clone());
+        std::thread::spawn(move || {
+            let result = crate::wifi::networks();
+            let _ = w.upgrade_in_event_loop(move |ui| {
+                let g = ui.global::<ControlsState>();
+                g.set_wifi_busy(false);
+                g.set_wifi_error(result.is_err());
+                let mut data = data.lock().unwrap();
+                *data = result.unwrap_or_default();
+                let model = data.iter().map(|network| crate::WifiRow {
+                    name: network.name().into(),
+                    connected: network.connected(),
+                    signal: network.signal(),
+                    needs_password: network.needs_password(),
+                    supported: network.supported(),
+                }).collect::<Vec<_>>();
+                g.set_networks(ModelRc::new(VecModel::from(model)));
+            });
+        });
+    });
+    let w = ui.as_weak();
+    g.on_change_wifi(move |index, password| {
+        let Some(ui) = w.upgrade() else { return };
+        let g = ui.global::<ControlsState>();
+        if g.get_wifi_busy() { return; }
+        let Some(network) = rows.lock().unwrap().get(index as usize).cloned() else { return };
+        g.set_wifi_busy(true);
+        g.set_wifi_error(false);
+        let w = w.clone();
+        let password = password.to_string();
+        std::thread::spawn(move || {
+            let result = network.change(&password);
+            let _ = w.upgrade_in_event_loop(move |ui| {
+                let g = ui.global::<ControlsState>();
+                g.set_wifi_busy(false);
+                g.set_wifi_error(result.is_err());
+                if result.is_ok() {
+                    g.set_wifi_requested(true);
+                    g.invoke_load_wifi();
+                }
+            });
+        });
+    });
+    shell.on_view_change(|ui| {
+        let nav = ui.global::<crate::Nav>();
+        if !nav.get_open() || nav.get_page() != 7 {
+            let g = ui.global::<ControlsState>();
+            g.set_wifi_panel(false);
+            g.set_wifi_requested(false);
+        }
+    });
+}
+
+fn init_bluetooth(ui: &MainWindow, shell: &Shell) {
+    use slint::{ModelRc, VecModel};
+
+    let w = ui.as_weak();
+    ui.global::<ControlsState>().on_load_bluetooth(move || {
+        let Some(ui) = w.upgrade() else { return };
+        let g = ui.global::<ControlsState>();
+        if g.get_bluetooth_busy() { return; }
+        g.set_bluetooth_busy(true);
+        let w = w.clone();
+        std::thread::spawn(move || {
+            let result = crate::bt_battery::paired();
+            let _ = w.upgrade_in_event_loop(move |ui| {
+                let g = ui.global::<ControlsState>();
+                g.set_bluetooth_busy(false);
+                g.set_bluetooth_error(result.is_err());
+                let rows = result.unwrap_or_default().into_iter().map(|device| crate::BluetoothRow {
+                    name: device.name.into(),
+                    connected: device.connected,
+                    battery: device.battery.map(i32::from).unwrap_or(-1),
+                }).collect::<Vec<_>>();
+                let batteries = rows.iter().filter(|row| row.connected && row.battery >= 0).cloned().collect::<Vec<_>>();
+                g.set_peripherals(ModelRc::new(VecModel::from(rows)));
+                g.set_peripheral_batteries(ModelRc::new(VecModel::from(batteries)));
+            });
+        });
+    });
+    shell.on_view_change(|ui| {
+        let nav = ui.global::<crate::Nav>();
+        if !nav.get_open() || nav.get_page() != 7 {
+            ui.global::<ControlsState>().set_bluetooth_panel(false);
+        }
+    });
 }

@@ -1,3 +1,4 @@
+import { NavIcon } from "nav_icon.slint";
 import { Tokens } from "globals.slint";
 import { Motion, Button, Skin } from "widgets.slint";
 import { Theme, Settings, Nav } from "globals.slint";
@@ -12,7 +13,7 @@ import { AgendaState } from "agenda.slint";
 component Row inherits Rectangle {
     in property <string> label;
     height: 34px;
-    Text { x: 0; text: root.label; color: Theme.text; font-size: Tokens.fs-body; vertical-alignment: center; }
+    Text { x: 0; width: parent.width - 52px; text: root.label; color: Theme.text; font-size: Tokens.fs-body; vertical-alignment: center; overflow: elide; }
     @children
 }
 
@@ -71,19 +72,37 @@ export component SettingsPage inherits Rectangle {
 
     // Tab strip: the same tab style as the main strip for the current era (Metro pivot underline,
     // Windows 11 accent pill, Liquid Glass selection capsule)
-    HorizontalLayout {
-        padding-left: Skin.page-pad - Skin.tab-pad; y: 0; height: 28px; spacing: Skin.tab-indicator > 0 ? 2px : 20px; alignment: start;
+    settings-tabs := HorizontalLayout {
+        property <length> tab-inset: max(6px, Skin.tab-pad);
+        padding-left: max(0px, Skin.page-pad - self.tab-inset); padding-right: Skin.page-pad; y: 0; height: 28px; spacing: 8px; alignment: start;
         for name[i] in [@tr("General"), @tr("Appearance"), @tr("Actions"), @tr("Extras"), @tr("Calendar")] : Rectangle {
-            width: st.preferred-width + 2 * Skin.tab-pad; height: 28px;
+            property <color> ink: Settings.sub-tab == i ? Theme.text : (sta.has-hover ? Theme.text.with-alpha(0.7) : Theme.text.with-alpha(0.55));
+            min-width: 28px;
+            preferred-width: max(28px, (Appearance.nav-title-mode == 1 ? 24px : st.preferred-width) + 2 * settings-tabs.tab-inset);
+            max-width: self.preferred-width;
+            height: 28px;
             accessible-role: tab; accessible-label: name; accessible-checked: Settings.sub-tab == i;
-            st := Text { x: Skin.tab-pad; text: name; font-size: Skin.flat ? 17px : Skin.tab-size; vertical-alignment: center;
+            if Appearance.nav-title-mode == 1 : NavIcon { x: (parent.width - 16px) / 2; y: (parent.height - 16px) / 2;
+                symbol: i + 10; ink: parent.ink;
+                solid: [
+                    "M3 4h18v16H3zM6 8v2h12V8zM6 14v2h12v-2z",
+                    "M12 2l11 6-11 6L1 8zM1 11l11 6 11-6v3l-11 6-11-6z",
+                    "M3 4h18v16H3zM6 8l4 4-4 4h3l4-4-4-4zM14 14v2h4v-2z",
+                    "M3 6h18v12H3zM5 11v2h3l2-3 3 6 2-3h4v-2h-5l-1 2-3-6-3 4z",
+                    "M3 5h18v16H3zM5 9v2h14V9zM6 14v3h3v-3zM11 14v3h3v-3z"
+                ][i];
+            }
+            st := Text {
+                visible: Appearance.nav-title-mode == 0;
+                x: settings-tabs.tab-inset; width: parent.width - 2 * settings-tabs.tab-inset; overflow: elide;
+                text: name; font-family: Skin.nothing ? Theme.font-light : Theme.font-family; font-size: Skin.flat ? 17px : Skin.tab-size; vertical-alignment: center;
                 font-weight: Skin.flat ? Theme.display-weight : (Skin.glass && Settings.sub-tab == i ? 600 : Skin.tab-weight);
-                color: Settings.sub-tab == i ? Theme.text : (sta.has-hover ? Theme.text.with-alpha(0.7) : Theme.text.with-alpha(0.45));
+                color: parent.ink;
                 animate color { duration: Motion.base; } }
             if Skin.tab-indicator == 0 : Rectangle { y: parent.height - 2px; height: 2px; background: Theme.accent; opacity: Settings.sub-tab == i ? 1 : 0;
                 animate opacity { duration: Motion.base; } }
             if Skin.tab-indicator == 1 : Rectangle { y: parent.height - 3px; height: 3px; border-radius: 1.5px; background: Theme.accent;
-                width: Settings.sub-tab == i ? 16px : 0px; x: (parent.width - self.width) / 2;
+                width: Settings.sub-tab == i ? (Skin.nothing ? 5px : 16px) : 0px; x: (parent.width - self.width) / 2;
                 animate width { duration: Motion.base; easing: Tokens.ease; } }
             sta := TouchArea { mouse-cursor: pointer; clicked => { Settings.sub-tab = i; Settings.sub-changed(); } }
         }
@@ -127,7 +146,7 @@ export component SettingsPage inherits Rectangle {
             VerticalLayout {
                 y: 40px; spacing: Tokens.s1; alignment: start;
                 FieldLabel { text: @tr("Language"); }
-                Segmented { options: ["English", "PortuguÃªs"]; current: Settings.language;
+                Segmented { options: ["English", "Português"]; current: Settings.language;
                     picked(i) => { Settings.language = i; Settings.changed(); } }
                 FieldLabel { text: @tr("Motion"); }
                 Segmented { options: [@tr("Full"), @tr("Reduced")]; current: Settings.motion;

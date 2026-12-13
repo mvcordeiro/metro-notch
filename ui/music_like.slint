@@ -1,0 +1,13 @@
+import { MusicState, Theme, Tokens } from "globals.slint";
+import { IconButton } from "widgets.slint";
+
+export component LikeButton inherits IconButton {
+    circle: true;
+    label: MusicState.liked ? @tr("Unlike") : @tr("Like");
+    fill: transparent;
+    hover-fill: Theme.text.with-alpha(Tokens.a-fill);
+    ink: MusicState.liked ? Theme.pink : Theme.text.with-alpha(0.75);
+    path: "M12 20l-8-7.3C-1 8 6 2 12 7c6-5 13 1 8 5.7z";
+    stroke-icon: !MusicState.liked;
+    clicked => { MusicState.toggle-like(); }
+}

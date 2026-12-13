@@ -30,6 +30,11 @@ Memory:
 
 ## Privacy
 
+- **Camera mirror** starts only from the Camera button and stops when you leave the panel. Preview frames are processed in memory and never saved or sent.
+- **Screen OCR** captures the chosen monitor in memory after an explicit action. Windows OCR processes the selected region locally. Notch copies the extracted text to the clipboard and marks it excluded from the Notch shelf, Windows clipboard history and cloud clipboard.
+- **Wi-Fi** passes passwords for new networks to Windows WLAN in a temporary profile. Notch creates no profile file or password log.
+- **Meetings** use foreground window titles and already-cached Agenda data. The active-call clock runs only while a meeting window is detected. The microphone action changes the default communications input mute state without recording audio.
+
 - **Clipboard shelf at rest**: `shelf.json` is now a DPAPI blob (`CryptProtectData`, current Windows user only, no key stored by the app). A legacy plaintext file is read once and rewritten encrypted. If encryption fails nothing is written.
 - **Secrets are not stored**: text that looks like a credential (private key blocks, `sk-`, `ghp_`, `AKIA`, JWT `eyJ`, `xox`, long single-token strings mixing digits and letters) is ignored on capture and dropped on load. Content flagged by password managers (`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory=0`) was already ignored.
 - **Pause** stops capture entirely (checked before the clipboard is opened). **Clear** removes all unpinned items; whenever the list becomes empty the file is deleted. Images are never persisted.

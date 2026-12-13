@@ -1,0 +1,53 @@
+name: Feature request
+description: Suggest a feature, widget, or theme for Notch
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Keep requests focused on a specific user need. Search existing issues before opening a new one.
+  - type: dropdown
+    id: request-type
+    attributes:
+      label: Request type
+      options:
+        - Feature
+        - Widget
+        - Theme or appearance
+        - Integration
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or user need
+      description: Explain what you are trying to accomplish and why the current behavior is insufficient.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the feature or widget you would like and how it should behave.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Describe any workarounds or alternative designs you considered.
+  - type: textarea
+    id: mockups
+    attributes:
+      label: Mockups or examples
+      description: Add screenshots, sketches, or links that illustrate the idea.
+  - type: checkboxes
+    id: privacy-check
+    attributes:
+      label: Privacy and scope
+      options:
+        - label: This proposal does not require sending private user data to a third-party service unless clearly explained.
+          required: true

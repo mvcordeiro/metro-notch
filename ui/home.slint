@@ -4,56 +4,83 @@ import { ControlsState } from "controls.slint";
 import { AgendaState } from "agenda.slint";
 import { Motion, IconButton, IconGlyph, Button, Skin, Bevel, Gloss } from "widgets.slint";
 import { HomeLayout, HomeMeta, Tint } from "home_edit.slint";
-import { ClockW, WeatherW, NextW, MusicW, AgendaW, TimerW, RemindersW, ClipW, BatteryW, VolumeW, BrightnessW, StatsW, CalendarW, ZoneW, QuickW, MailW, NoteW, AgendaListW } from "home_widgets.slint";
+import { ClockW, WeatherW, NextW, MusicW, AgendaW, TimerW, RemindersW, ClipW, BatteryW, VolumeW, BrightnessW, StatsW, CalendarW, ZoneW, QuickW, MailW, NoteW, AgendaListW, AgentsWidget, BluetoothBatteryWidget } from "home_widgets.slint";
+import { FoldersW, FolderPopover, ColorSnippetsW, CalcW, GhPulseW } from "productivity_widgets.slint";
 
 // L-shaped corner mark that doubles as the resize handle (only the corners are drawn, not a full outline).
 component Corner inherits Rectangle {
     in property <int> sx;   // -1 left edge, 1 right edge
     in property <int> sy;   // -1 top edge, 1 bottom edge
     in property <color> ink: Theme.text;
-    callback start();
-    callback drag(length, length);
-    callback end();
-    property <length> ox;
-    property <length> oy;
+    callback started(length, length);
+    callback moved-to(length, length);
+    callback ended();
     property <bool> on: false;
-    width: 24px; height: 24px;
+    width: 26px; height: 26px;
     accessible-role: button; accessible-label: @tr("Resize widget");
     Path {
-        x: root.sx < 0 ? 4px : parent.width - 4px - self.width; y: root.sy < 0 ? 4px : parent.height - 4px - self.height;
-        width: 12px; height: 12px; viewbox-width: 12; viewbox-height: 12;
+        x: root.sx < 0 ? 5px : parent.width - 5px - self.width;
+        y: root.sy < 0 ? 5px : parent.height - 5px - self.height;
+        width: 11px; height: 11px; viewbox-width: 12; viewbox-height: 12;
         commands: root.sx < 0 ? (root.sy < 0 ? "M1 11 V1 H11" : "M1 1 V11 H11") : (root.sy < 0 ? "M1 1 H11 V11" : "M11 1 V11 H1");
-        stroke: root.on || ta.has-hover ? Theme.accent : root.ink; stroke-width: 2.5px; fill: transparent; stroke-line-cap: round; stroke-line-join: round;
+        stroke: root.on || ta.has-hover ? Theme.accent : root.ink.with-alpha(0.75);
+        stroke-width: 2.5px; fill: transparent; stroke-line-cap: round; stroke-line-join: round;
         animate stroke { duration: Motion.fast; }
     }
     ta := TouchArea {
         mouse-cursor: root.sx * root.sy > 0 ? MouseCursor.nwse-resize : MouseCursor.nesw-resize;
         pointer-event(e) => {
-            if (e.kind == PointerEventKind.down) {
-                root.ox = self.absolute-position.x + self.mouse-x;
-                root.oy = self.absolute-position.y + self.mouse-y;
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
                 root.on = true;
-                root.start();
+                root.started(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
-                if (root.on) { root.on = false; root.end(); }
+                if (root.on) { root.on = false; root.ended(); }
             }
         }
-        moved => { if (root.on) { root.drag(self.absolute-position.x + self.mouse-x - root.ox, self.absolute-position.y + self.mouse-y - root.oy); } }
+        moved => {
+            if (root.on) {
+                root.moved-to(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
     }
 }
 
 export component HomePage inherits Rectangle {
     property <length> gap: 8px;
-    property <length> pad: Skin.page-pad;   // 24px flat; era skins keep an even 8px margin inside the window frame
-    property <int> nrows: HomeLayout.rows;
-    property <length> cw: (self.width - 2 * pad - 3 * gap) / 4;
-    property <length> rh: (self.height - root.pad - (root.nrows - 1) * gap) / root.nrows;
+    property <length> pad: Skin.page-pad;   // 24px flat; era skins keep an even margin inside the window frame
+    property <int> nrows: HomeLayout.grid-rows;
+    property <length> cw: max(40px, (self.width - 2 * root.pad - 3 * root.gap) / 4);
+    property <length> rh: clamp(self.cw, 72px, 112px);
+    property <length> step-x: root.cw + root.gap;
+    property <length> step-y: root.rh + root.gap;
     property <int> drag-idx: -1;
+    property <int> resize-idx: -1;
+    property <int> active-idx: root.drag-idx >= 0 ? root.drag-idx : root.resize-idx;
+    property <length> ptr-x: 0px;
+    property <length> ptr-y: 0px;
+    property <length> drag-grab-dx: 0px;
+    property <length> drag-grab-dy: 0px;
+    property <length> drag-mx: 0px;
+    property <length> drag-my: 0px;
+    property <int> resize-sx: 1;
+    property <int> resize-sy: 1;
+    property <length> resize-start-cx: 0px;
+    property <length> resize-start-cy: 0px;
+    property <int> resize-oc: 0;
+    property <int> resize-orow: 0;
+    property <int> resize-ow: 1;
+    property <int> resize-oh: 1;
+    property <length> resize-dx: 0px;
+    property <length> resize-dy: 0px;
+    property <int> reveal-seq: HomeLayout.reveal-seq;
     property <bool> picker: false;
+    property <int> picker-col: -1;
+    property <int> picker-row: -1;
     property <int> demo-step: 0;
     property <bool> demo-flag: HomeLayout.demo;
     property <bool> editing: HomeLayout.editing;
-    property <duration> reflow: Motion.off ? 0ms : 260ms;
+    property <duration> reflow: Motion.off ? 0ms : 220ms;
+    property <length> corner-r: max(6px * Theme.radius-k, Skin.outer-r - root.pad);
 
     function refresh() {
         HomeState.refresh();
@@ -72,75 +99,210 @@ export component HomePage inherits Rectangle {
     property <bool> needs-ctl: HomeLayout.needs-controls;
     changed needs-ctl => { if (self.needs-ctl) { ControlsState.refresh(); } }
     changed demo-flag => { if (root.demo-flag) { root.demo-step = 1; } }
-    changed editing => { if (!root.editing) { root.picker = false; root.demo-step = 0; } }
+    changed editing => {
+        if (!root.editing) {
+            root.picker = false; root.demo-step = 0;
+            root.drag-idx = -1; root.resize-idx = -1;
+            root.resize-dx = 0px; root.resize-dy = 0px;
+        }
+    }
+    changed reveal-seq => { reveal-timer.restart(); }
+
+    function apply-drag-at-pointer() {
+        if (root.drag-idx >= 0 && root.drag-idx < HomeLayout.items.length) {
+            let it = HomeLayout.items[root.drag-idx];
+            let tw = it.w * root.cw + (it.w - 1) * root.gap;
+            let th = it.h * root.rh + (it.h - 1) * root.gap;
+            root.drag-mx = clamp(root.ptr-x - root.drag-grab-dx, 0px, max(0px, canvas.width - tw));
+            root.drag-my = clamp(root.ptr-y - hf.content-y - root.drag-grab-dy, 0px, max(0px, canvas.height - th));
+            let c = clamp(Math.round((root.drag-mx - root.pad) / root.step-x), 0, 4 - it.w);
+            let r = max(0, Math.round(root.drag-my / root.step-y));
+            if (c != it.col || r != it.row) { HomeLayout.arrange(root.drag-idx, c, r, it.w, it.h); }
+        }
+    }
+
+    function begin-resize(idx: int, sx: int, sy: int, wx: length, wy: length) {
+        if (idx >= 0 && idx < HomeLayout.items.length) {
+            let it = HomeLayout.items[idx];
+            let px = wx - hf.absolute-position.x;
+            let py = wy - hf.absolute-position.y;
+            root.ptr-x = px;
+            root.ptr-y = py;
+            root.resize-start-cx = px;
+            root.resize-start-cy = py - hf.content-y;
+            root.resize-sx = sx;
+            root.resize-sy = sy;
+            root.resize-oc = it.col;
+            root.resize-orow = it.row;
+            root.resize-ow = it.w;
+            root.resize-oh = it.h;
+            root.resize-dx = 0px;
+            root.resize-dy = 0px;
+            root.resize-idx = idx;
+            HomeLayout.set-dragging(true);
+        }
+    }
+
+    function apply-resize-at-pointer() {
+        if (root.resize-idx >= 0 && root.resize-idx < HomeLayout.items.length) {
+            let it = HomeLayout.items[root.resize-idx];
+            let dx = root.ptr-x - root.resize-start-cx;
+            let dy = (root.ptr-y - hf.content-y) - root.resize-start-cy;
+            root.resize-dx = dx;
+            root.resize-dy = dy;
+            let dc = Math.round(dx / root.step-x);
+            let dr = Math.round(dy / root.step-y);
+            let cat = HomeLayout.catalog[it.kind];
+            let nw = root.resize-sx > 0
+                ? clamp(root.resize-ow + dc, cat.min-w, min(cat.max-w, 4 - root.resize-oc))
+                : clamp(root.resize-ow - dc, cat.min-w, min(cat.max-w, root.resize-oc + root.resize-ow));
+            let nh = root.resize-sy > 0
+                ? clamp(root.resize-oh + dr, cat.min-h, min(cat.max-h, 64 - root.resize-orow))
+                : clamp(root.resize-oh - dr, cat.min-h, min(cat.max-h, root.resize-orow + root.resize-oh));
+            let nc = root.resize-sx > 0 ? root.resize-oc : root.resize-oc + root.resize-ow - nw;
+            let nr = root.resize-sy > 0 ? root.resize-orow : root.resize-orow + root.resize-oh - nh;
+            if (nw != it.w || nh != it.h || nc != it.col || nr != it.row) {
+                HomeLayout.arrange(root.resize-idx, nc, nr, nw, nh);
+            }
+        }
+    }
+
+    function end-resize() {
+        if (root.resize-idx >= 0) {
+            root.resize-idx = -1;
+            root.resize-dx = 0px;
+            root.resize-dy = 0px;
+            HomeLayout.set-dragging(false);
+            HomeLayout.commit();
+        }
+    }
+
+    reveal-timer := Timer {
+        interval: 20ms; running: false;
+        triggered => {
+            self.running = false;
+            if (HomeLayout.reveal-row >= 0) {
+                let row-top = HomeLayout.reveal-row * root.step-y;
+                let row-bot = row-top + root.rh + root.pad;
+                let max-scroll = max(0px, canvas.height - hf.height);
+                if (row-bot > -hf.content-y + hf.height) {
+                    hf.content-y = -clamp(row-bot - hf.height, 0px, max-scroll);
+                } else if (row-top < -hf.content-y) {
+                    hf.content-y = -clamp(row-top, 0px, max-scroll);
+                }
+            }
+        }
+    }
+
+    Timer {
+        interval: 16ms;
+        running: root.drag-idx >= 0 || root.resize-idx >= 0;
+        triggered => {
+            let zone = 36px;
+            let max-scroll = max(0px, canvas.height - hf.height);
+            if (max-scroll > 0px) {
+                if (root.ptr-y < zone && hf.content-y < 0px) {
+                    let spd = 3px + 10px * clamp((zone - root.ptr-y) / zone, 0, 1);
+                    hf.content-y = min(0px, hf.content-y + spd);
+                    if (root.drag-idx >= 0) { root.apply-drag-at-pointer(); }
+                    if (root.resize-idx >= 0) { root.apply-resize-at-pointer(); }
+                } else if (root.ptr-y > hf.height - zone && hf.content-y > -max-scroll) {
+                    let spd = 3px + 10px * clamp((root.ptr-y - (hf.height - zone)) / zone, 0, 1);
+                    hf.content-y = max(-max-scroll, hf.content-y - spd);
+                    if (root.drag-idx >= 0) { root.apply-drag-at-pointer(); }
+                    if (root.resize-idx >= 0) { root.apply-resize-at-pointer(); }
+                }
+            }
+        }
+    }
 
     Timer {
         interval: 800ms; running: root.demo-step >= 1 && root.demo-step <= 4 && HomeLayout.editing;
         triggered => { root.demo-step = root.demo-step >= 4 ? 0 : root.demo-step + 1; }
     }
 
-    // Empty-cell guides, only while editing
-    for k in 12 : Rectangle {
-        x: root.pad + Math.mod(k, 4) * (root.cw + root.gap); y: Math.floor(k / 4) * (root.rh + root.gap);
-        width: root.cw; height: root.rh; border-radius: Tokens.r-md;
-        visible: HomeLayout.editing && (Math.floor(k / 4) < root.nrows);
-        background: Theme.text.with-alpha(Tokens.a-wash); border-width: 1px; border-color: Theme.text.with-alpha(Tokens.a-wash);
+    hf := Flickable {
+        x: 0; y: 0; width: parent.width; height: parent.height;
+        interactive: false;
+        content-width: self.width;
+        content-height: canvas.height;
+
+    canvas := Rectangle {
+        x: 0; y: 0;
+        width: hf.width;
+        height: max(hf.height, HomeLayout.grid-rows * root.rh + max(0, HomeLayout.grid-rows - 1) * root.gap + root.pad);
+        background: transparent;
+
+    // Empty-cell guides, only while editing: pixel-aligned with widget slots and concentric on the bottom corners.
+    for row in HomeLayout.grid-rows : Rectangle {
+        x: 0; y: row * root.step-y; width: parent.width; height: root.rh;
+        visible: HomeLayout.editing;
+        for col in 4 : Rectangle {
+            x: root.pad + col * root.step-x; y: 0;
+            width: root.cw; height: root.rh;
+            border-radius: Tokens.r-md;
+            border-bottom-left-radius: col == 0 && row == HomeLayout.grid-rows - 1 ? root.corner-r : Tokens.r-md;
+            border-bottom-right-radius: col == 3 && row == HomeLayout.grid-rows - 1 ? root.corner-r : Tokens.r-md;
+            background: cell-ta.has-hover && HomeLayout.can-add ? Theme.text.with-alpha(0.07) : Theme.text.with-alpha(0.025);
+            border-width: 1px;
+            border-color: cell-ta.has-hover && HomeLayout.can-add ? Theme.accent.with-alpha(0.45) : Theme.text.with-alpha(0.11);
+            animate background, border-color { duration: Motion.fast; }
+            // Delicate centered '+' guide mark visible inside empty cells
+            Rectangle {
+                x: (parent.width - 8px) / 2; y: (parent.height - 1px) / 2;
+                width: 8px; height: 1px;
+                background: cell-ta.has-hover && HomeLayout.can-add ? Theme.accent : Theme.text.with-alpha(0.14);
+                animate background { duration: Motion.fast; }
+            }
+            Rectangle {
+                x: (parent.width - 1px) / 2; y: (parent.height - 8px) / 2;
+                width: 1px; height: 8px;
+                background: cell-ta.has-hover && HomeLayout.can-add ? Theme.accent : Theme.text.with-alpha(0.14);
+                animate background { duration: Motion.fast; }
+            }
+            cell-ta := TouchArea {
+                enabled: HomeLayout.editing && HomeLayout.can-add;
+                mouse-cursor: pointer;
+                clicked => {
+                    root.picker-col = col;
+                    root.picker-row = row;
+                    root.picker = true;
+                }
+            }
+        }
     }
 
-    // Drop-target highlight for the tile being dragged
-    if root.drag-idx >= 0 && root.drag-idx < HomeLayout.items.length : Rectangle {
-        x: root.pad + HomeLayout.items[root.drag-idx].col * (root.cw + root.gap); y: HomeLayout.items[root.drag-idx].row * (root.rh + root.gap);
-        width: HomeLayout.items[root.drag-idx].w * root.cw + (HomeLayout.items[root.drag-idx].w - 1) * root.gap;
-        height: HomeLayout.items[root.drag-idx].h * root.rh + (HomeLayout.items[root.drag-idx].h - 1) * root.gap;
-        border-radius: Tokens.r-md; background: Theme.accent.with-alpha(0.14); border-width: 2px; border-color: Theme.accent;
-        animate x, y, width, height { duration: root.reflow; easing: Tokens.ease; }
+    // Drop / resize snap-target highlight
+    if root.active-idx >= 0 && root.active-idx < HomeLayout.items.length : Rectangle {
+        x: root.pad + HomeLayout.items[root.active-idx].col * root.step-x;
+        y: HomeLayout.items[root.active-idx].row * root.step-y;
+        width: HomeLayout.items[root.active-idx].w * root.cw + (HomeLayout.items[root.active-idx].w - 1) * root.gap;
+        height: HomeLayout.items[root.active-idx].h * root.rh + (HomeLayout.items[root.active-idx].h - 1) * root.gap;
+        z: 2;
+        border-radius: Tokens.r-md;
+        background: Theme.accent.with-alpha(0.14);
+        border-width: 2px; border-color: Theme.accent;
+        animate x, y, width, height { duration: Motion.off ? 0ms : 110ms; easing: Tokens.ease; }
     }
 
     for it[i] in HomeLayout.items : cell := Rectangle {
-        property <bool> moving: false;
-        property <bool> sizing: false;
+        property <bool> moving: root.drag-idx == i;
+        property <bool> sizing: root.resize-idx == i;
         property <bool> pal: false;
         property <bool> shown: Motion.enter == 0ms;
-        property <length> mx;
-        property <length> my;
-        property <length> sx0;
-        property <length> sy0;
-        property <length> ox;
-        property <length> oy;
-        property <int> oc;
-        property <int> orow;
-        property <int> ow;
-        property <int> oh;
-        property <bool> clickable: it.kind == 0 || it.kind == 2 || it.kind == 3 || it.kind == 4 || it.kind == 6 || it.kind == 7 || it.kind == 12 || it.kind == 13 || it.kind == 15 || it.kind == 17;
+        property <bool> clickable: it.kind == 0 || it.kind == 2 || it.kind == 3 || it.kind == 4 || it.kind == 6 || it.kind == 7 || it.kind == 12 || it.kind == 13 || it.kind == 15 || it.kind == 17 || it.kind == 18;
 
-        x: cell.moving ? cell.mx : root.pad + it.col * (root.cw + root.gap);
-        y: cell.moving ? cell.my : it.row * (root.rh + root.gap);
+        x: cell.moving ? root.drag-mx : root.pad + it.col * root.step-x;
+        y: cell.moving ? root.drag-my : it.row * root.step-y;
         width: it.w * root.cw + (it.w - 1) * root.gap;
         height: it.h * root.rh + (it.h - 1) * root.gap;
-        z: cell.moving || cell.sizing ? 10 : 0;
+        z: cell.moving || cell.sizing ? 10 : 1;
         opacity: cell.shown ? 1 : 0;
         animate opacity { duration: Motion.enter; easing: Tokens.ease; }
-        animate x, y { duration: cell.moving ? 0ms : root.reflow; easing: Tokens.ease; }
-        animate width, height { duration: root.reflow; easing: Tokens.ease; }
+        animate x, y { duration: cell.moving ? 0ms : (cell.sizing ? (Motion.off ? 0ms : 90ms) : root.reflow); easing: Tokens.ease; }
+        animate width, height { duration: cell.sizing ? (Motion.off ? 0ms : 90ms) : root.reflow; easing: Tokens.ease; }
         accessible-role: groupbox;
         accessible-label: HomeMeta.name(it.kind);
-
-        function apply-resize(sx: int, sy: int, dx: length, dy: length) {
-            if (cell.sizing) {
-                let dc = Math.round(dx / (root.cw + root.gap));
-                let dr = Math.round(dy / (root.rh + root.gap));
-                let cat = HomeLayout.catalog[it.kind];
-                let nw = sx > 0 ? clamp(cell.ow + dc, cat.min-w, min(cat.max-w, 4 - cell.oc)) : clamp(cell.ow - dc, cat.min-w, min(cat.max-w, cell.oc + cell.ow));
-                let nh = sy > 0 ? clamp(cell.oh + dr, cat.min-h, min(cat.max-h, 3 - cell.orow)) : clamp(cell.oh - dr, cat.min-h, min(cat.max-h, cell.orow + cell.oh));
-                let nc = sx > 0 ? cell.oc : cell.oc + cell.ow - nw;
-                let nr = sy > 0 ? cell.orow : cell.orow + cell.oh - nh;
-                if (nw != it.w || nh != it.h || nc != it.col || nr != it.row) { HomeLayout.arrange(i, nc, nr, nw, nh); }
-            }
-        }
-        function begin-resize() {
-            cell.sizing = true; cell.pal = false;
-            cell.oc = it.col; cell.orow = it.row; cell.ow = it.w; cell.oh = it.h;
-        }
 
         Timer {
             interval: 16ms + i * 70ms; running: !cell.shown;
@@ -150,13 +312,15 @@ export component HomePage inherits Rectangle {
         body := Rectangle {
             width: parent.width; height: parent.height; clip: true;
             // concentric corners: outer island radius minus the uniform inset (pad), never below the 6px tile radius
-            property <length> cr: max(6px * Theme.radius-k, Skin.outer-r - root.pad);   // concentric with the island (Ilha: at least 28px)
+            property <length> cr: root.corner-r;
+            property <bool> on-bottom: !HomeLayout.editing && it.row + it.h == HomeLayout.rows;
             border-radius: Tokens.r-md;
-            border-bottom-left-radius: it.col == 0 && it.row + it.h == HomeLayout.rows ? self.cr : 6px * Theme.radius-k;
-            border-bottom-right-radius: it.col + it.w == 4 && it.row + it.h == HomeLayout.rows ? self.cr : 6px * Theme.radius-k;
+            border-bottom-left-radius: it.col == 0 && self.on-bottom ? self.cr : Tokens.r-md;
+            border-bottom-right-radius: it.col + it.w == 4 && self.on-bottom ? self.cr : Tokens.r-md;
             // era skins draw neutral tiles in the skin's panel style; the clock and user-tinted tiles keep their colour
             background: Skin.flat || it.tint > 0 || it.kind == 0 ? HomeMeta.fill(it.kind, it.tint) : Skin.tile-of(it.kind);
-            border-width: Skin.tile-border-w; border-color: Skin.tile-border;
+            border-width: HomeLayout.editing ? (cell.moving || cell.sizing ? 2px : 1px) : Skin.tile-border-w;
+            border-color: HomeLayout.editing ? (cell.moving || cell.sizing ? Theme.accent : Theme.text.with-alpha(0.18)) : Skin.tile-border;
             drop-shadow-blur: Skin.tile-shadow; drop-shadow-color: Skin.tile-shadow-color; drop-shadow-offset-y: Skin.tile-shadow / 3;
             x: cell.shown || Theme.reduced-motion ? 0px : 20px;
             transform-scale: cell.clickable && cta.pressed && !HomeLayout.editing ? Tokens.press-scale : 1.0;
@@ -174,13 +338,14 @@ export component HomePage inherits Rectangle {
                     else if (it.kind == 15) { AgendaState.open-mail(); }
                     else if (it.kind == 6) { Nav.navigate(3); }
                     else if (it.kind == 7) { if (ShelfState.clips.length > 0) { ShelfState.copy-again(ShelfState.clips[0].id); } }
+                    else if (it.kind == 18) { Nav.navigate(9); }
                 }
             }
             // while editing, narrow tiles give the control bar its own strip so it never covers a title
             content := Rectangle {
                 property <length> shift: HomeLayout.editing && (it.w == 1 || it.h == 1) ? 30px : 0px;
                 y: self.shift; width: parent.width; height: parent.height - self.shift;
-                opacity: HomeLayout.editing ? 0.45 : 1;
+                opacity: HomeLayout.editing ? 0.72 : 1;
                 animate opacity { duration: Motion.base; }
                 if it.kind == 0 : ClockW { width: parent.width; height: parent.height; tint: it.tint; }
                 if it.kind == 1 : WeatherW { width: parent.width; height: parent.height; tint: it.tint; }
@@ -199,6 +364,12 @@ export component HomePage inherits Rectangle {
                 if it.kind == 14 : QuickW { width: parent.width; height: parent.height; tint: it.tint; }
                 if it.kind == 15 : MailW { width: parent.width; height: parent.height; tint: it.tint; }
                 if it.kind == 17 : AgendaListW { width: parent.width; height: parent.height; tint: it.tint; }
+                if it.kind == 18 : AgentsWidget { width: parent.width; height: parent.height; tint: it.tint; }
+                if it.kind == 19 : FoldersW { width: parent.width; height: parent.height; tint: it.tint; }
+                if it.kind == 20 : ColorSnippetsW { width: parent.width; height: parent.height; tint: it.tint; }
+                if it.kind == 21 : CalcW { width: parent.width; height: parent.height; tint: it.tint; }
+                if it.kind == 22 : GhPulseW { width: parent.width; height: parent.height; tint: it.tint; }
+                if it.kind == 23 : BluetoothBatteryWidget { width: parent.width; height: parent.height; tint: it.tint; }
                 if it.kind == 16 : NoteW {
                     width: parent.width; height: parent.height; tint: it.tint; value: it.text;
                     edited(t) => { HomeLayout.set-text(i, t); }
@@ -221,40 +392,50 @@ export component HomePage inherits Rectangle {
                 mouse-cursor: cell.moving ? MouseCursor.grabbing : MouseCursor.grab;
                 pointer-event(e) => {
                     if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
-                        cell.ox = self.absolute-position.x + self.mouse-x;
-                        cell.oy = self.absolute-position.y + self.mouse-y;
-                        cell.sx0 = cell.x; cell.sy0 = cell.y;
-                        cell.mx = cell.x; cell.my = cell.y;
+                        let px = self.absolute-position.x + self.mouse-x - hf.absolute-position.x;
+                        let py = self.absolute-position.y + self.mouse-y - hf.absolute-position.y;
+                        root.ptr-x = px;
+                        root.ptr-y = py;
+                        root.drag-grab-dx = px - cell.x;
+                        root.drag-grab-dy = (py - hf.content-y) - cell.y;
+                        root.drag-mx = cell.x;
+                        root.drag-my = cell.y;
                         cell.pal = false;
-                        cell.moving = true;
                         root.drag-idx = i;
+                        HomeLayout.set-dragging(true);
                     } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
-                        if (cell.moving) {
-                            cell.moving = false;
+                        if (root.drag-idx == i) {
                             root.drag-idx = -1;
+                            HomeLayout.set-dragging(false);
                             HomeLayout.commit();
                         }
                     }
                 }
                 moved => {
-                    if (cell.moving) {
-                        cell.mx = clamp(cell.sx0 + (self.absolute-position.x + self.mouse-x - cell.ox), 0px, root.width - cell.width);
-                        cell.my = clamp(cell.sy0 + (self.absolute-position.y + self.mouse-y - cell.oy), 0px, root.height - cell.height);
-                        let c = Math.round((cell.mx - root.pad) / (root.cw + root.gap));
-                        let r = Math.round(cell.my / (root.rh + root.gap));
-                        if (c != it.col || r != it.row) { HomeLayout.arrange(i, c, r, it.w, it.h); }
+                    if (root.drag-idx == i) {
+                        root.ptr-x = self.absolute-position.x + self.mouse-x - hf.absolute-position.x;
+                        root.ptr-y = self.absolute-position.y + self.mouse-y - hf.absolute-position.y;
+                        root.apply-drag-at-pointer();
                     }
                 }
             }
-            // controls: move handle, colour, remove (icons only)
+            // controls: passive move grip (lets clicks pass through to mta), colour, remove
             ctl := Rectangle {
-                x: (parent.width - self.width) / 2; y: 8px; height: 28px; border-radius: Tokens.r-md;
+                x: (parent.width - self.width) / 2; y: 6px; height: 28px; border-radius: Tokens.r-md;
                 width: cell.pal ? 8 * 18px + 12px : 3 * 24px + 2 * 4px + 8px;
-                background: Theme.island-bg.with-alpha(0.82);
+                background: Theme.island-bg.with-alpha(0.84);
+                border-width: 1px; border-color: Theme.text.with-alpha(0.12);
                 animate width { duration: Motion.base; easing: Tokens.ease; }
                 if !cell.pal : HorizontalLayout {
                     padding: 2px; padding-left: Tokens.s1; spacing: Tokens.s1; alignment: center;
-                    IconButton { size: 24px; fill: transparent; hover-fill: Theme.text.with-alpha(Tokens.a-strong); path: "M7.4 5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0zM13.4 5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0zM7.4 12a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0zM13.4 12a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0zM7.4 19a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0zM13.4 19a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0z"; label: @tr("Move widget"); }
+                    Rectangle {
+                        width: 24px; height: 24px;
+                        Path {
+                            x: 6px; y: 6px; width: 12px; height: 12px; viewbox-width: 24; viewbox-height: 24;
+                            commands: "M7.4 5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0zM13.4 5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0zM7.4 12a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0zM13.4 12a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0zM7.4 19a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0zM13.4 19a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0z";
+                            fill: Theme.text.with-alpha(0.7);
+                        }
+                    }
                     IconButton { size: 24px; fill: transparent; hover-fill: Theme.text.with-alpha(Tokens.a-strong); stroke-icon: true; path: "M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.4-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-3.9-4-7.3-9-7.3zM7.5 11.5h.01M10 7.5h.01M15 7.5h.01"; label: @tr("Widget colour"); clicked => { cell.pal = true; } }
                     IconButton { size: 24px; fill: transparent; hover-fill: Theme.text.with-alpha(Tokens.a-strong); stroke-icon: true; path: "M6 6l12 12M18 6L6 18"; label: @tr("Remove widget"); clicked => { HomeLayout.remove(i); } }
                 }
@@ -275,11 +456,55 @@ export component HomePage inherits Rectangle {
                     }
                 }
             }
-            Corner { x: 0; y: 0; sx: -1; sy: -1; start => { cell.begin-resize(); } drag(dx, dy) => { cell.apply-resize(-1, -1, dx, dy); } end => { cell.sizing = false; HomeLayout.commit(); } }
-            Corner { x: parent.width - self.width; y: 0; sx: 1; sy: -1; start => { cell.begin-resize(); } drag(dx, dy) => { cell.apply-resize(1, -1, dx, dy); } end => { cell.sizing = false; HomeLayout.commit(); } }
-            Corner { x: 0; y: parent.height - self.height; sx: -1; sy: 1; start => { cell.begin-resize(); } drag(dx, dy) => { cell.apply-resize(-1, 1, dx, dy); } end => { cell.sizing = false; HomeLayout.commit(); } }
-            Corner { x: parent.width - self.width; y: parent.height - self.height; sx: 1; sy: 1; start => { cell.begin-resize(); } drag(dx, dy) => { cell.apply-resize(1, 1, dx, dy); } end => { cell.sizing = false; HomeLayout.commit(); } }
+            Corner {
+                x: 0; y: 0; sx: -1; sy: -1;
+                started(wx, wy) => { cell.pal = false; root.begin-resize(i, -1, -1, wx, wy); }
+                moved-to(wx, wy) => { root.ptr-x = wx - hf.absolute-position.x; root.ptr-y = wy - hf.absolute-position.y; root.apply-resize-at-pointer(); }
+                ended => { root.end-resize(); }
+            }
+            Corner {
+                x: parent.width - self.width; y: 0; sx: 1; sy: -1;
+                started(wx, wy) => { cell.pal = false; root.begin-resize(i, 1, -1, wx, wy); }
+                moved-to(wx, wy) => { root.ptr-x = wx - hf.absolute-position.x; root.ptr-y = wy - hf.absolute-position.y; root.apply-resize-at-pointer(); }
+                ended => { root.end-resize(); }
+            }
+            Corner {
+                x: 0; y: parent.height - self.height; sx: -1; sy: 1;
+                started(wx, wy) => { cell.pal = false; root.begin-resize(i, -1, 1, wx, wy); }
+                moved-to(wx, wy) => { root.ptr-x = wx - hf.absolute-position.x; root.ptr-y = wy - hf.absolute-position.y; root.apply-resize-at-pointer(); }
+                ended => { root.end-resize(); }
+            }
+            Corner {
+                x: parent.width - self.width; y: parent.height - self.height; sx: 1; sy: 1;
+                started(wx, wy) => { cell.pal = false; root.begin-resize(i, 1, 1, wx, wy); }
+                moved-to(wx, wy) => { root.ptr-x = wx - hf.absolute-position.x; root.ptr-y = wy - hf.absolute-position.y; root.apply-resize-at-pointer(); }
+                ended => { root.end-resize(); }
+            }
         }
+    }
+
+    // Live pixel-tracking resize outline: shows exact corner tracking even before crossing a cell snap threshold.
+    if root.resize-idx >= 0 && root.resize-idx < HomeLayout.items.length : Rectangle {
+        property <int> k: HomeLayout.items[root.resize-idx].kind;
+        property <length> orig-x: root.pad + root.resize-oc * root.step-x;
+        property <length> orig-y: root.resize-orow * root.step-y;
+        property <length> orig-w: root.resize-ow * root.cw + (root.resize-ow - 1) * root.gap;
+        property <length> orig-h: root.resize-oh * root.rh + (root.resize-oh - 1) * root.gap;
+        property <int> max-wc: root.resize-sx > 0 ? min(HomeLayout.catalog[self.k].max-w, 4 - root.resize-oc) : min(HomeLayout.catalog[self.k].max-w, root.resize-oc + root.resize-ow);
+        property <int> max-hc: root.resize-sy > 0 ? min(HomeLayout.catalog[self.k].max-h, 64 - root.resize-orow) : min(HomeLayout.catalog[self.k].max-h, root.resize-orow + root.resize-oh);
+        property <length> min-pw: HomeLayout.catalog[self.k].min-w * root.cw + (HomeLayout.catalog[self.k].min-w - 1) * root.gap;
+        property <length> max-pw: self.max-wc * root.cw + (self.max-wc - 1) * root.gap;
+        property <length> min-ph: HomeLayout.catalog[self.k].min-h * root.rh + (HomeLayout.catalog[self.k].min-h - 1) * root.gap;
+        property <length> max-ph: self.max-hc * root.rh + (self.max-hc - 1) * root.gap;
+        width: clamp(root.resize-sx > 0 ? self.orig-w + root.resize-dx : self.orig-w - root.resize-dx, self.min-pw, self.max-pw);
+        height: clamp(root.resize-sy > 0 ? self.orig-h + root.resize-dy : self.orig-h - root.resize-dy, self.min-ph, self.max-ph);
+        x: root.resize-sx > 0 ? self.orig-x : self.orig-x + self.orig-w - self.width;
+        y: root.resize-sy > 0 ? self.orig-y : self.orig-y + self.orig-h - self.height;
+        z: 15;
+        border-radius: Tokens.r-md;
+        border-width: 1.5px;
+        border-color: Theme.accent.with-alpha(0.75);
+        background: transparent;
     }
 
     // First-run demo: an outline grows from the first widget and shrinks back, showing that tiles can be resized.
@@ -301,6 +526,13 @@ export component HomePage inherits Rectangle {
         }
     }
 
+    } // end canvas
+
+    } // end hf
+
+    // ---- App Folder compact popover (opens inside HomePage when a folder tile is clicked) ----
+    FolderPopover { x: 0px; y: 0px; width: parent.width; height: parent.height; }
+
     // ---- Add-widget picker ----
     if root.picker && HomeLayout.editing : TouchArea { z: 30; clicked => { root.picker = false; } }
     pk := Rectangle {
@@ -317,7 +549,7 @@ export component HomePage inherits Rectangle {
         }
         pf := Flickable {
             x: 0; y: 38px; width: parent.width; height: parent.height - 44px;
-            content-height: 18 * 58px + 8px; content-width: self.width;
+            content-height: HomeLayout.order.length * 58px + 8px; content-width: self.width;
             for k[i] in HomeLayout.order : Rectangle {
                 x: 6px; y: i * 58px; width: pf.width - 12px; height: 56px; border-radius: Tokens.r-md;
                 opacity: HomeLayout.can-add ? 1 : 0.4;
@@ -345,7 +577,16 @@ export component HomePage inherits Rectangle {
                 }
                 pta := TouchArea {
                     enabled: HomeLayout.can-add; mouse-cursor: pointer;
-                    clicked => { HomeLayout.add(k); root.picker = false; }
+                    clicked => {
+                        if (root.picker-col >= 0 && root.picker-row >= 0) {
+                            HomeLayout.add-at(k, root.picker-col, root.picker-row);
+                        } else {
+                            HomeLayout.add(k);
+                        }
+                        root.picker = false;
+                        root.picker-col = -1;
+                        root.picker-row = -1;
+                    }
                 }
             }
         }
@@ -359,12 +600,13 @@ export component HomePage inherits Rectangle {
         animate opacity { duration: Motion.base; easing: Tokens.ease; }
         TouchArea { }
         HorizontalLayout {
-            x: 22px; y: 7px; height: 30px; spacing: Tokens.s2; alignment: start;
-            Button { glyph: "\u{E710}"; label: @tr("Add widget"); enabled: HomeLayout.can-add; clicked => { root.picker = !root.picker; } }
+            x: max(Skin.header-pad, 22px); y: 7px; width: parent.width - 2 * self.x - 38px;
+            height: 30px; spacing: Tokens.s2; alignment: start;
+            Button { glyph: "\u{E710}"; label: @tr("Add widget"); enabled: HomeLayout.can-add; clicked => { root.picker-col = -1; root.picker-row = -1; root.picker = !root.picker; } }
             Button { glyph: "\u{E7A7}"; label: @tr("Reset to default"); clicked => { root.picker = false; HomeLayout.reset(); } }
             Text {
                 text: !HomeLayout.can-add ? @tr("No more room - resize or remove a widget") : (root.demo-step > 0 ? @tr("Drag a corner to resize") : @tr("Drag to move, corners to resize"));
-                color: Theme.faint; font-size: Tokens.fs-caption; vertical-alignment: center;
+                color: Theme.faint; font-size: Tokens.fs-caption; vertical-alignment: center; overflow: elide;
             }
         }
     }
@@ -374,7 +616,7 @@ export component HomePage inherits Rectangle {
         z: 50; y: Skin.title ? -40px : -38px; height: 30px;
         // top-right corner of the island: concentric with a rounded (Ilha) top, else the theme's small radius
         border-radius: Skin.rounded-top ? min(self.height / 2, Skin.inner-r(root.pad, Tokens.r-sm)) : Tokens.r-sm;
-        width: 30px; x: parent.width - self.width - root.pad;
+        width: 30px; x: parent.width - self.width - Skin.header-pad;
         background: HomeLayout.editing ? (eta.has-hover ? Theme.accent.brighter(0.15) : Theme.accent) : (eta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-wash));
         transform-scale: eta.pressed ? Tokens.press-scale : 1.0;
         accessible-role: button; accessible-label: HomeLayout.editing ? @tr("Done") : @tr("Customize Home");

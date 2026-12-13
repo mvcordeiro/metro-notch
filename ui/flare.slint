@@ -1,5 +1,6 @@
 import { Theme } from "globals.slint";
 import { Appearance } from "theme.slint";
+import { Skin } from "skin.slint";
 
 // One concave quarter-circle flare (Notch mode): fills the corner between the screen edge and the island's
 // side wall. Cubic-Bezier quarter circle (kappa 0.5523) so it renders smoothly in the software renderer too.
@@ -12,14 +13,64 @@ export component Flare inherits Path {
 }
 
 // Both flares for a body spanning [bx, bx + bw) with its top at `by`. Draws only in Notch mode.
+// When `bh > 0px` and `Skin.frame-w > 0px`, also strokes a continuous outer border around the flares + body
+// so there is no straight vertical seam cutting through the concave flare transition.
 export component FlarePair inherits Rectangle {
     in property <length> bx;
     in property <length> bw;
     in property <length> by: 0px;
+    in property <length> bh: 0px;
+    in property <length> br: 0px;
     in property <float> alpha: 1;
     in property <length> r: 12px;
     x: 0px; y: 0px; width: 0px; height: 0px;
     visible: Appearance.mode == 1 && root.alpha > 0.01;
     Flare { x: root.bx - root.r; y: root.by; left: true; r: root.r; opacity: root.alpha; }
     Flare { x: root.bx + root.bw; y: root.by; left: false; r: root.r; opacity: root.alpha; }
+    if root.bh > 0px && Skin.frame-w > 0px : Path {
+        property <float> k: 0.5523;
+        property <float> r-px: root.r / 1px;
+        property <float> br-px: min(root.br, min(root.bw / 2, root.bh - root.r)) / 1px;
+        property <float> x0: (root.bx - root.r) / 1px;
+        property <float> x1: root.bx / 1px;
+        property <float> x2: (root.bx + root.bw) / 1px;
+        property <float> x3: (root.bx + root.bw + root.r) / 1px;
+        property <float> y0: root.by / 1px;
+        property <float> y1: (root.by + root.r) / 1px;
+        property <float> y2: (root.by + root.bh) / 1px;
+        x: 0px; y: 0px;
+        width: root.bx + root.bw + root.r + 2px;
+        height: root.by + root.bh + 2px;
+        viewbox-x: 0; viewbox-y: 0;
+        viewbox-width: self.width / 1px;
+        viewbox-height: self.height / 1px;
+        stroke: Skin.frame;
+        stroke-width: Skin.frame-w;
+        fill: transparent;
+        opacity: root.alpha;
+        MoveTo { x: x0; y: y0; }
+        CubicTo {
+            control-1-x: x0 + r-px * k; control-1-y: y0;
+            control-2-x: x1; control-2-y: y1 - r-px * k;
+            x: x1; y: y1;
+        }
+        LineTo { x: x1; y: y2 - br-px; }
+        CubicTo {
+            control-1-x: x1; control-1-y: y2 - br-px * (1 - k);
+            control-2-x: x1 + br-px * (1 - k); control-2-y: y2;
+            x: x1 + br-px; y: y2;
+        }
+        LineTo { x: x2 - br-px; y: y2; }
+        CubicTo {
+            control-1-x: x2 - br-px * (1 - k); control-1-y: y2;
+            control-2-x: x2; control-2-y: y2 - br-px * (1 - k);
+            x: x2; y: y2 - br-px;
+        }
+        LineTo { x: x2; y: y1; }
+        CubicTo {
+            control-1-x: x2; control-1-y: y1 - r-px * k;
+            control-2-x: x3 - r-px * k; control-2-y: y0;
+            x: x3; y: y0;
+        }
+    }
 }

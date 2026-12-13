@@ -1,5 +1,7 @@
 import { Tokens } from "globals.slint";
 import { Theme, Nav, HomeState, WeatherState, TimerState, RemindersState, MusicState, ShelfState } from "globals.slint";
+import { LikeButton } from "music_like.slint";
+import { AgentsState, AgentLogo } from "agents.slint";
 import { ControlsState } from "controls.slint";
 import { AgendaState, DayNav } from "agenda.slint";
 import { ZonesState } from "timer.slint";
@@ -54,33 +56,158 @@ component Head inherits Rectangle {
 export component ClockW inherits Rectangle {
     in property <int> tint;
     property <color> fg: HomeMeta.fg(0, root.tint);
-    property <length> ts: root.height < 200px ? clamp(min(root.width * 0.27, (root.height - 62px) / 1.4), 28px, 88px) : clamp(min(root.width * 0.27, root.height * 0.45), 28px, 88px);
-    property <length> room: root.height - 40px - root.ts * 1.4;
-    property <bool> side: root.width >= 450px && root.height < 200px;
+    property <bool> side: root.width >= 420px && root.height < 150px;
+    property <bool> compact: root.height < 145px;
+    property <bool> show-greeting: !root.side && root.height >= 175px;
+    property <length> pad-v: root.compact ? 10px : 16px;
+    property <length> pad-h: root.compact ? 14px : 20px;
+    property <length> ts: root.side
+        ? clamp(min(root.width * 0.16, (root.height - 20px) * 0.72), 28px, 68px)
+        : (root.compact
+            ? clamp(min(root.width * 0.27, (root.height - 44px) * 0.68), 24px, 44px)
+            : clamp(min(root.width * 0.25, (root.height - (root.show-greeting ? 84px : 60px)) * 0.66), 30px, 76px));
     clip: true;
     VerticalLayout {
-        padding-left: 22px; padding-right: 18px; padding-top: 20px; padding-bottom: 18px; spacing: 0px;
-        if root.room >= 50px && !root.side : Text { text: HomeState.greeting; color: root.fg.with-alpha(0.75); font-size: Tokens.fs-lead; overflow: elide; }
+        padding-left: root.pad-h; padding-right: root.pad-h;
+        padding-top: root.pad-v; padding-bottom: root.pad-v;
+        spacing: root.compact ? 2px : 4px;
+        if root.show-greeting : Text {
+            text: HomeState.greeting;
+            color: root.fg.with-alpha(0.75);
+            font-size: root.width >= 260px ? Tokens.fs-lead : Tokens.fs-label;
+            overflow: elide;
+        }
         Text {
-            text: HomeState.clock-text; color: root.fg; font-size: root.ts; font-weight: Theme.display-weight; font-family: Theme.font-light; overflow: elide;
+            text: HomeState.clock-text; color: root.fg;
+            font-size: root.ts; font-weight: Theme.display-weight; font-family: Theme.font-light;
+            overflow: elide;
         }
         Rectangle { vertical-stretch: 1; }
-        if root.room >= 22px && !root.side : Text {
-            text: root.width >= 300px ? HomeState.date-text : HomeData.date-short;
-            color: root.fg.with-alpha(0.75); font-size: Tokens.fs-lead; overflow: elide;
+        if !root.side : Text {
+            text: root.width >= 260px ? HomeState.date-text : HomeData.date-short;
+            color: root.fg.with-alpha(0.82);
+            font-size: root.compact ? (root.width >= 260px ? Tokens.fs-label : Tokens.fs-caption) : (root.width >= 260px ? Tokens.fs-lead : Tokens.fs-label);
+            overflow: elide;
         }
     }
-    if root.side : Text {
-        x: parent.width * 0.5; width: parent.width * 0.5 - 22px; y: parent.height / 2 - 24px; height: 22px;
-        text: HomeState.greeting; color: root.fg.with-alpha(0.75); font-size: Tokens.fs-lead; horizontal-alignment: right; overflow: elide;
-    }
-    if root.side : Text {
-        x: parent.width * 0.5; width: parent.width * 0.5 - 22px; y: parent.height / 2 + 2px; height: 22px;
-        text: HomeState.date-text; color: root.fg.with-alpha(0.75); font-size: Tokens.fs-lead; horizontal-alignment: right; overflow: elide;
+    if root.side : VerticalLayout {
+        x: parent.width * 0.48; width: parent.width * 0.52 - root.pad-h; height: parent.height;
+        alignment: center; spacing: 2px;
+        Text {
+            text: HomeState.greeting; color: root.fg.with-alpha(0.75);
+            font-size: Tokens.fs-label; horizontal-alignment: right; overflow: elide;
+        }
+        Text {
+            text: HomeState.date-text; color: root.fg.with-alpha(0.85);
+            font-size: Tokens.fs-lead; horizontal-alignment: right; overflow: elide;
+        }
     }
 }
 
 // ---- 1 Weather -------------------------------------------------------------------------------
+// Crisp vector WMO weather icon (avoids FemtoVG dropping color emoji glyphs like 🌦🌧⛈⛅).
+component WeatherIcon inherits Rectangle {
+    in property <int> code: 3;
+    in property <bool> is-day: true;
+    in property <color> ink: Theme.accent;
+    in property <length> size: 16px;
+    property <color> sun-col: Skin.vivid ? root.ink : #FBBF24;
+    property <color> cloud-col: Skin.vivid ? root.ink : Theme.text.with-alpha(0.88);
+    property <color> rain-col: Skin.vivid ? root.ink : #60A5FA;
+    property <color> snow-col: Skin.vivid ? root.ink : #BAE6FD;
+    property <color> bolt-col: Skin.vivid ? root.ink : #FACC15;
+    property <bool> is-clear: root.code == 0 || root.code == 1;
+    property <bool> is-partly: root.code == 2;
+    property <bool> is-fog: root.code == 45 || root.code == 48;
+    property <bool> is-drizzle: root.code >= 51 && root.code <= 57;
+    property <bool> is-rain: (root.code >= 61 && root.code <= 67) || (root.code >= 80 && root.code <= 82);
+    property <bool> is-snow: (root.code >= 71 && root.code <= 77) || root.code == 85 || root.code == 86;
+    property <bool> is-storm: root.code >= 95 && root.code <= 99;
+    width: root.size;
+    height: root.size;
+
+    // Clear sky (day: sun)
+    if root.is-clear && root.is-day : Path {
+        width: 100%; height: 100%; viewbox-width: 24; viewbox-height: 24;
+        commands: "M12 7.5A4.5 4.5 0 1 0 12 16.5A4.5 4.5 0 1 0 12 7.5Z";
+        fill: root.sun-col;
+    }
+    if root.is-clear && root.is-day : Path {
+        width: 100%; height: 100%; viewbox-width: 24; viewbox-height: 24;
+        commands: "M12 2v2.4M12 19.6V22M4.93 4.93l1.7 1.7M17.37 17.37l1.7 1.7M2 12h2.4M19.6 12H22M4.93 19.07l1.7-1.7M17.37 6.63l1.7-1.7";
+        stroke: root.sun-col; stroke-width: 2px; stroke-line-cap: round; fill: transparent;
+    }
+    // Clear sky (night: crescent moon)
+    if root.is-clear && !root.is-day : Path {
+        width: 100%; height: 100%; viewbox-width: 24; viewbox-height: 24;
+        commands: "M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z";
+        fill: root.sun-col;
+    }
+    // Partly cloudy: sun peeking behind cloud
+    if root.is-partly && root.is-day : Path {
+        width: 100%; height: 100%; viewbox-width: 24; viewbox-height: 24;
+        commands: "M15 6.5A3.5 3.5 0 1 0 15 13.5A3.5 3.5 0 1 0 15 6.5Z";
+        fill: root.sun-col;
+    }
+    if root.is-partly && root.is-day : Path {
+        width: 100%; height: 100%; viewbox-width: 24; viewbox-height: 24;
+        commands: "M15 2.5v1.6M20.5 10h1.6M18.9 6.1l1.1-1.1M11.1 6.1L10 5";
+        stroke: root.sun-col; stroke-width: 1.7px; stroke-line-cap: round; fill: transparent;
+    }
+    if root.is-partly : Path {
+        width: 100%; height: 100%; viewbox-width: 24; viewbox-height: 24;
+        commands: "M6.5 19h10.2a3.3 3.3 0 0 0 .5-6.56A4.8 4.8 0 0 0 8 11.4a3.6 3.6 0 0 0-1.5 7.6z";
+        fill: root.cloud-col;
+    }
+    // Overcast / default cloud
+    if !root.is-clear && !root.is-partly && !root.is-fog && !root.is-drizzle && !root.is-rain && !root.is-snow && !root.is-storm : Path {
+        width: 100%; height: 100%; viewbox-width: 24; viewbox-height: 24;
+        commands: "M6.5 18h11a3.8 3.8 0 0 0 .6-7.55A5.5 5.5 0 0 0 7.4 9.2 4.2 4.2 0 0 0 6.5 18z";
+        fill: root.cloud-col;
+    }
+    // Fog: cloud + mist lines
+    if root.is-fog : Path {
+        width: 100%; height: 100%; viewbox-width: 24; viewbox-height: 24;
+        commands: "M6.5 14.5h11a3.2 3.2 0 0 0 .5-6.36A4.7 4.7 0 0 0 8.8 7a3.5 3.5 0 0 0-2.3 7.5z";
+        fill: root.cloud-col;
+    }
+    if root.is-fog : Path {
+        width: 100%; height: 100%; viewbox-width: 24; viewbox-height: 24;
+        commands: "M4.5 17.5h15M6.5 20.5h11";
+        stroke: root.cloud-col; stroke-width: 1.8px; stroke-line-cap: round; fill: transparent;
+    }
+    // Drizzle / Rain / Snow / Storm shared upper cloud
+    if root.is-drizzle || root.is-rain || root.is-snow || root.is-storm : Path {
+        width: 100%; height: 100%; viewbox-width: 24; viewbox-height: 24;
+        commands: "M6.5 14.5h11a3.3 3.3 0 0 0 .5-6.55A4.9 4.9 0 0 0 8.5 6.8a3.6 3.6 0 0 0-2 7.7z";
+        fill: root.cloud-col;
+    }
+    // Drizzle drops
+    if root.is-drizzle : Path {
+        width: 100%; height: 100%; viewbox-width: 24; viewbox-height: 24;
+        commands: "M9 17.2l-.7 2M15 17.2l-.7 2";
+        stroke: root.rain-col; stroke-width: 2px; stroke-line-cap: round; fill: transparent;
+    }
+    // Rain streaks
+    if root.is-rain : Path {
+        width: 100%; height: 100%; viewbox-width: 24; viewbox-height: 24;
+        commands: "M8 16.8l-1.2 3.6M12.5 16.8l-1.2 3.6M17 16.8l-1.2 3.6";
+        stroke: root.rain-col; stroke-width: 1.9px; stroke-line-cap: round; fill: transparent;
+    }
+    // Snow dots
+    if root.is-snow : Path {
+        width: 100%; height: 100%; viewbox-width: 24; viewbox-height: 24;
+        commands: "M8 17.5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 1 0 0-2.4zM12 18.5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 1 0 0-2.4zM16 17.5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 1 0 0-2.4z";
+        fill: root.snow-col;
+    }
+    // Thunderstorm lightning bolt
+    if root.is-storm : Path {
+        width: 100%; height: 100%; viewbox-width: 24; viewbox-height: 24;
+        commands: "M13 13.5l-3.2 4.5h2.5l-1.3 4 4.2-5.2h-2.5z";
+        fill: root.bolt-col;
+    }
+}
+
 export component WeatherW inherits Rectangle {
     in property <int> tint;
     property <color> ink: HomeMeta.ink(1, root.tint);
@@ -91,9 +218,13 @@ export component WeatherW inherits Rectangle {
     property <length> ly: 36px + root.ts * 1.3;
     property <bool> show-label: !root.wide && root.ly + 18px + 6px <= root.height;
     property <bool> show-hilo: !root.wide && root.ly + 18px + 15px + 6px <= root.height;
-    // tall tile: next 3 days under the high/low line, when they all fit
-    property <length> fy: root.ly + 19px + 15px + 12px;
-    property <bool> show-fc: !root.wide && WeatherState.forecast.length > 0 && root.fy + WeatherState.forecast.length * 24px + 6px <= root.height;
+    // tall tile: up to 5 next days under the high/low line, filling available vertical space cleanly
+    property <length> fy: root.ly + 19px + 15px + 10px;
+    property <int> fc-count: !root.wide && WeatherState.forecast.length > 0
+        ? min(WeatherState.forecast.length, max(0, Math.floor((root.height - root.fy - 6px) / 20px)))
+        : 0;
+    property <bool> show-fc: root.fc-count > 0;
+    property <length> fc-row-h: root.fc-count > 0 ? clamp((root.height - root.fy - 8px) / root.fc-count, 20px, 28px) : 22px;
     // wide: label + high/low block on the right, centred in the area under the buttons
     property <length> wy: max(40px, (root.height - 38px) / 2 + 12px);
     clip: true;
@@ -101,8 +232,8 @@ export component WeatherW inherits Rectangle {
         Text { x: 16px; y: 14px; text: @tr("Set city"); color: root.ink; font-size: Tokens.fs-label; font-weight: 600; }
         Rectangle {
             x: 12px; y: 38px; width: parent.width - 24px; height: 30px;
-            border-radius: Tokens.r-lg; background: Theme.text.with-alpha(Tokens.a-fill);
-            border-width: ti.has-focus ? 1px : 0px; border-color: root.ink;
+            border-radius: Tokens.r-lg; background: Theme.light-mode ? #ffffffe6 : Theme.text.with-alpha(Tokens.a-fill);
+            border-width: ti.has-focus || Theme.light-mode ? 1px : 0px; border-color: ti.has-focus ? root.ink : Theme.text.with-alpha(0.12);
             ti := TextInput {
                 x: 8px; width: parent.width - 16px; height: parent.height;
                 vertical-alignment: center; font-size: Tokens.fs-label; color: Theme.text;
@@ -122,16 +253,20 @@ export component WeatherW inherits Rectangle {
         }
     }
     if WeatherState.city != "" && !root.editing-city : Rectangle {
-        Text { x: 16px; y: 10px; text: WeatherState.glyph; color: root.ink; font-size: root.ts >= 64px ? 34px : 24px; }
+        WeatherIcon { x: 16px; y: 12px; size: root.ts >= 64px ? 32px : 24px; code: WeatherState.code; is-day: WeatherState.is-day; ink: root.ink; }
         Rectangle {
-            x: parent.width - 12px - self.width; y: 10px; width: root.width >= 200px ? 50px : 36px; height: 22px; border-radius: 11px; background: Theme.text.with-alpha(Tokens.a-fill);
+            x: parent.width - 12px - self.width; y: 10px; width: root.width >= 200px ? 50px : 36px; height: 22px; border-radius: 11px;
+            background: Theme.light-mode ? #ffffffd9 : Theme.text.with-alpha(Tokens.a-fill);
+            border-width: Theme.light-mode ? 1px : 0px; border-color: Theme.text.with-alpha(0.10);
             accessible-role: button; accessible-label: @tr("Toggle Celsius or Fahrenheit");
             Text { text: WeatherState.fahrenheit ? "°F" : "°C"; color: Theme.dim; font-size: Tokens.fs-caption; horizontal-alignment: center; vertical-alignment: center; }
             TouchArea { mouse-cursor: pointer; clicked => { WeatherState.set-fahrenheit(!WeatherState.fahrenheit); } }
         }
         Rectangle {
             x: parent.width - 12px - (root.width >= 200px ? 50px : 36px) - 4px - (root.width >= 200px ? 50px : 26px); y: 10px;
-            width: root.width >= 200px ? 50px : 26px; height: 22px; border-radius: 11px; background: Theme.text.with-alpha(Tokens.a-fill);
+            width: root.width >= 200px ? 50px : 26px; height: 22px; border-radius: 11px;
+            background: Theme.light-mode ? #ffffffd9 : Theme.text.with-alpha(Tokens.a-fill);
+            border-width: Theme.light-mode ? 1px : 0px; border-color: Theme.text.with-alpha(0.10);
             accessible-role: button; accessible-label: @tr("Change city");
             if root.width >= 200px : Text { text: @tr("city"); color: Theme.dim; font-size: Tokens.fs-micro; horizontal-alignment: center; vertical-alignment: center; }
             if root.width < 200px : Path {
@@ -155,11 +290,17 @@ export component WeatherW inherits Rectangle {
         if root.show-fc : Rectangle { x: 16px; y: root.fy - 6px; width: parent.width - 32px; height: 1px; background: Theme.text.with-alpha(Tokens.a-fill); }
         if root.show-fc : VerticalLayout {
             x: 16px; y: root.fy; width: parent.width - 32px; alignment: start;
-            for d in WeatherState.forecast : Rectangle {
-                height: 24px;
-                Text { x: 0px; width: 34px; height: parent.height; text: d.label; color: Theme.dim; font-size: Tokens.fs-caption; vertical-alignment: center; overflow: elide; }
-                Text { x: 38px; width: 22px; height: parent.height; text: d.glyph; color: root.ink; font-size: Tokens.fs-label; vertical-alignment: center; horizontal-alignment: center; }
-                Text { x: 64px; width: parent.width - 64px; height: parent.height; text: d.hi + "  " + d.lo; color: Theme.text; font-size: Tokens.fs-caption; vertical-alignment: center; horizontal-alignment: right; overflow: elide; }
+            for i in root.fc-count : Rectangle {
+                height: root.fc-row-h;
+                Text { x: 0px; width: 32px; height: parent.height; text: WeatherState.forecast[i].label; color: Theme.dim; font-size: Tokens.fs-caption; vertical-alignment: center; overflow: elide; }
+                WeatherIcon {
+                    x: 38px; y: (parent.height - self.height) / 2;
+                    size: 16px;
+                    code: WeatherState.forecast[i].code;
+                    is-day: true;
+                    ink: root.ink;
+                }
+                Text { x: 60px; width: parent.width - 60px; height: parent.height; text: WeatherState.forecast[i].hi + "  " + WeatherState.forecast[i].lo; color: Theme.text; font-size: Tokens.fs-caption; vertical-alignment: center; horizontal-alignment: right; overflow: elide; }
             }
         }
     }
@@ -203,7 +344,8 @@ export component MusicW inherits Rectangle {
     property <bool> tall: root.height >= 250px;
     property <length> art: root.narrow ? (root.tall ? min(root.width - 32px, 124px) : 44px) : (root.tall ? 96px : 56px);
     property <length> tx: root.narrow ? 16px : 26px + root.art;
-    property <length> tw: root.narrow ? root.width - 32px : root.width - root.tx - (root.tall ? 16px : 112px);
+    property <length> tw: root.narrow ? root.width - 32px : root.width - root.tx - (root.tall ? 16px : root.controls-w + 24px);
+    property <length> controls-w: MusicState.has-session ? 120px : 88px;
     // lyrics block: from ly0 down to the seek bar; fewer than two lines that fit means none at all
     property <length> ly0: root.tall ? root.art + 30px : 78px;
     property <int> nl: !root.narrow && Prefs.show-lyrics && MusicState.has-lyrics ? (Math.floor((root.height - 28px - root.ly0) / 22px) >= 2 ? min(4, Math.floor((root.height - 28px - root.ly0) / 22px)) : 0) : 0;
@@ -235,21 +377,26 @@ export component MusicW inherits Rectangle {
         x: root.tx; y: 56px; width: root.tw;
         text: MusicState.has-session ? MusicState.app-name : ""; color: Theme.faint; font-size: Tokens.fs-micro; overflow: elide;
     }
-    // controls: full row on wide tiles / tall columns, a single play button on 1x1
+    // Compact: like and play share the row above the title. Larger tiles keep Like with transport.
+    if root.narrow && !root.tall && MusicState.has-session : LikeButton {
+        x: parent.width - 74px; y: 14px; size: 26px;
+    }
     if root.narrow && !root.tall : IconButton { circle: true;
-        x: parent.width - 44px; y: 14px; size: 28px; label: MusicState.playing ? @tr("Pause") : @tr("Play"); fill: root.ink; ink: Theme.island-bg;
+        x: parent.width - 44px; y: 14px; size: 28px; label: MusicState.playing ? @tr("Pause") : @tr("Play"); fill: root.ink; ink: Theme.light-mode ? #ffffff : Theme.island-bg;
         path: MusicState.playing ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4.5v15l13-7.5z";
         clicked => { MusicState.play-pause(); }
     }
     if !(root.narrow && !root.tall) : HorizontalLayout {
-        x: root.narrow ? (parent.width - 88px) / 2 : (root.tall ? root.tx : parent.width - 100px); y: root.narrow ? parent.height - 58px : (root.tall ? 78px : 22px); width: 88px; height: 28px; spacing: 0px; alignment: space-between;
+        x: root.narrow ? (parent.width - root.controls-w) / 2 : (root.tall ? root.tx : parent.width - root.controls-w - 16px);
+        y: root.narrow ? parent.height - 58px : (root.tall ? 78px : 22px); width: root.controls-w; height: 28px; spacing: 0px; alignment: space-between;
         IconButton { circle: true; size: 26px; label: @tr("Previous"); path: "M6 5h2v14H6zM20 5v14L9 12z"; fill: transparent; hover-fill: Theme.text.with-alpha(Tokens.a-fill); clicked => { MusicState.previous(); } }
         IconButton { circle: true;
-            size: 28px; label: MusicState.playing ? @tr("Pause") : @tr("Play"); fill: root.ink; ink: Theme.island-bg;
+            size: 28px; label: MusicState.playing ? @tr("Pause") : @tr("Play"); fill: root.ink; ink: Theme.light-mode ? #ffffff : Theme.island-bg;
             path: MusicState.playing ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4.5v15l13-7.5z";
             clicked => { MusicState.play-pause(); }
         }
         IconButton { circle: true; size: 26px; label: @tr("Next"); path: "M16 5h2v14h-2zM4 5v14l11-7z"; fill: transparent; hover-fill: Theme.text.with-alpha(Tokens.a-fill); clicked => { MusicState.next(); } }
+        if MusicState.has-session : LikeButton { size: 26px; }
     }
     // synced lyrics (wide tiles only): always two or more lines (current + next, then previous / next-next as space allows)
     if root.nl >= 2 : Text {
@@ -332,7 +479,27 @@ export component TimerW inherits Rectangle {
         x: 16px; y: parent.height - 18px; width: parent.width - 32px; height: 10px; fraction: TimerState.progress; tint: root.phase;
         tile-x: 0px; tile-y: 0px; tile-w: root.width; tile-h: root.height;
     }
-    Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E916}"; text: TimerState.on-break ? @tr("Break") : @tr("Focus"); ink: root.phase; }
+    Head { x: 16px; y: 14px; width: parent.width - 56px; glyph: "\u{E916}"; text: TimerState.on-break ? @tr("Break") : @tr("Focus"); ink: root.phase; }
+    // Discrete ambient sound toggle right inside the Timer Home widget (cycles Off -> Brown Noise -> Soft Rain)
+    Rectangle {
+        x: parent.width - 36px; y: 11px; width: 24px; height: 24px; border-radius: 12px;
+        background: TimerState.ambient-playing ? root.phase.with-alpha(0.26) : (ata.has-hover ? Theme.text.with-alpha(Tokens.a-fill) : transparent);
+        border-width: TimerState.ambient-playing ? 1px : 0px; border-color: root.phase;
+        transform-scale: ata.pressed ? Tokens.press-scale : 1.0;
+        animate background { duration: Motion.fast; }
+        animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
+        accessible-role: button;
+        accessible-label: TimerState.ambient-mode == 1 ? @tr("Brown noise") : (TimerState.ambient-mode == 2 ? @tr("Soft rain") : @tr("Ambient sound"));
+        Path {
+            x: 5px; y: 5px; width: 14px; height: 14px; viewbox-width: 24; viewbox-height: 24;
+            commands: TimerState.ambient-mode == 2
+                ? "M12 3.5c-3.5 4.8-6 7.8-6 11a6 6 0 0 0 12 0c0-3.2-2.5-6.2-6-11z"
+                : "M3 12h3l2-6 4 12 3-8 2 2h4";
+            stroke: TimerState.ambient-playing ? root.phase : Theme.dim;
+            stroke-width: 2px; fill: transparent; stroke-line-cap: round; stroke-line-join: round;
+        }
+        ata := TouchArea { mouse-cursor: pointer; clicked => { TimerState.ambient-toggle(); } }
+    }
     Text {
         x: 16px; y: 36px; width: root.wide ? parent.width - 150px : parent.width - 32px; height: root.ts * 1.3; text: TimerState.time-text; color: Skin.vivid ? Theme.text : Theme.accent;
         font-size: root.ts; font-weight: Theme.display-weight; font-family: Theme.font-light; overflow: elide; vertical-alignment: center;
@@ -525,29 +692,74 @@ export component StatsW inherits Rectangle {
     in property <int> tint;
     in property <bool> active: true;
     property <color> ink: HomeMeta.ink(11, root.tint);
-    property <bool> vert: root.height > root.width * 1.25;
+    property <bool> show-gpu: HomeData.has-gpu && (root.width >= 260px || root.height >= 150px);
+    property <int> n-metrics: root.show-gpu ? 4 : 3;
+    property <bool> show-net: root.height >= 110px || root.width >= 260px;
+    property <length> net-h: root.show-net ? 20px : 0px;
+    property <bool> stacked: root.width < 220px || root.height > root.width * 1.15;
     property <bool> head: root.height >= 150px;
-    property <length> top: root.head ? 48px : 8px;
+    property <length> top: root.head ? 40px : 8px;
     property <length> gap: 6px;
-    property <length> cellw: root.vert ? root.width - 24px : (root.width - 24px - root.gap) / 2;
-    property <length> cellh: root.vert ? (root.height - root.top - 8px - root.gap) / 2 : root.height - root.top - 8px;
-    property <length> fs: clamp(min((root.cellh - 52px) / 1.3, root.cellw * 0.34), 16px, 44px);
+    property <length> avail-h: max(40px, root.height - root.top - 8px - root.net-h - (root.show-net ? 4px : 0px));
+    property <length> cellw: root.stacked ? root.width - 24px : (root.width - 24px - (root.n-metrics - 1) * root.gap) / root.n-metrics;
+    property <length> cellh: root.stacked ? (root.avail-h - (root.n-metrics - 1) * root.gap) / root.n-metrics : root.avail-h;
+    property <length> fs: clamp(min((root.cellh - 42px) / 1.3, root.cellw * 0.34), 14px, 34px);
     clip: true;
     Timer { interval: 2s; running: Nav.open && root.active; triggered => { HomeData.sample(); } }
     init => { HomeData.sample(); }
-    if root.head : Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: "\u{E950}"; text: @tr("System"); ink: root.ink; }
-    for k in 2 : Rectangle {
-        x: 12px + (root.vert ? 0px : k * (root.cellw + root.gap)); y: root.top + (root.vert ? k * (root.cellh + root.gap) : 0px); width: root.cellw; height: root.cellh;
-        border-radius: Tokens.r-sm; background: Theme.text.with-alpha(Tokens.a-wash);
-        StatBar {
-            x: 10px; y: parent.height - 20px; width: parent.width - 20px; height: 10px; fraction: k == 0 ? HomeData.cpu : HomeData.ram; tint: k == 0 ? root.ink : Theme.pink;
-            tile-x: 0px; tile-y: 0px; tile-w: parent.width; tile-h: parent.height; tile-radius: 4px;
+    if root.head : Head { x: 16px; y: 12px; width: parent.width - 32px; glyph: "\u{E950}"; text: @tr("System"); ink: root.ink; }
+    for k in root.n-metrics : cell := Rectangle {
+        property <float> val: k == 0 ? HomeData.cpu : k == 1 ? HomeData.ram : k == 2 ? HomeData.disk : HomeData.gpu;
+        property <color> bar-ink: k == 0 ? root.ink : k == 1 ? Theme.pink : k == 2 ? Theme.amber : Theme.green;
+        property <string> lbl: k == 0 ? "CPU" : k == 1 ? "RAM" : k == 2 ? "SSD" : "GPU";
+        x: 12px + (root.stacked ? 0px : k * (root.cellw + root.gap));
+        y: root.top + (root.stacked ? k * (root.cellh + root.gap) : 0px);
+        width: root.cellw; height: root.cellh;
+        border-radius: Tokens.r-sm;
+        background: Theme.light-mode ? #ffffffb8 : Theme.text.with-alpha(Tokens.a-wash);
+        border-width: Theme.light-mode ? 1px : 0px; border-color: Theme.text.with-alpha(0.08);
+        if root.stacked && root.cellh < 56px : Rectangle {
+            width: parent.width; height: parent.height;
+            Text {
+                x: 8px; y: 2px; width: parent.width - 52px; height: 14px;
+                text: cell.lbl; color: Theme.dim; font-size: Tokens.fs-micro; font-weight: 600; vertical-alignment: center; overflow: elide;
+            }
+            Text {
+                x: parent.width - 44px; y: 2px; width: 36px; height: 14px;
+                text: Math.round(cell.val * 100) + "%"; color: Theme.text; font-size: Tokens.fs-caption; font-weight: 600;
+                horizontal-alignment: right; vertical-alignment: center;
+            }
+            StatBar {
+                x: 8px; y: parent.height - 10px; width: parent.width - 16px; height: 7px; fraction: cell.val; tint: cell.bar-ink;
+                tile-x: 0px; tile-y: 0px; tile-w: parent.width; tile-h: parent.height; tile-radius: 4px;
+            }
         }
-        Text { x: 10px; y: 8px; width: parent.width - 20px; height: 14px; text: k == 0 ? "CPU" : @tr("Memory"); color: Theme.dim; font-size: Tokens.fs-micro; overflow: elide; }
+        if !(root.stacked && root.cellh < 56px) : Rectangle {
+            width: parent.width; height: parent.height;
+            StatBar {
+                x: 10px; y: parent.height - 16px; width: parent.width - 20px; height: 9px; fraction: cell.val; tint: cell.bar-ink;
+                tile-x: 0px; tile-y: 0px; tile-w: parent.width; tile-h: parent.height; tile-radius: 4px;
+            }
+            Text { x: 10px; y: 6px; width: parent.width - 20px; height: 14px; text: cell.lbl; color: Theme.dim; font-size: Tokens.fs-micro; font-weight: 600; overflow: elide; }
+            Text {
+                x: 10px; y: 20px; width: parent.width - 20px; height: max(0px, parent.height - 20px - 18px);
+                text: Math.round(cell.val * 100) + "%"; color: Theme.text; font-size: root.fs; font-weight: Theme.display-weight; font-family: Theme.font-light;
+                overflow: elide; vertical-alignment: center;
+            }
+        }
+    }
+    if root.show-net : HorizontalLayout {
+        x: 12px; y: parent.height - root.net-h - 6px; width: parent.width - 24px; height: root.net-h;
+        spacing: 10px; alignment: space-between;
         Text {
-            x: 10px; y: 22px; width: parent.width - 20px; height: max(0px, parent.height - 22px - 22px);
-            text: Math.round((k == 0 ? HomeData.cpu : HomeData.ram) * 100) + "%"; color: Theme.text; font-size: root.fs; font-weight: Theme.display-weight; font-family: Theme.font-light;
-            overflow: elide; vertical-alignment: center;
+            text: "\u{2193} " + HomeData.net-down;
+            color: Theme.dim; font-size: Tokens.fs-micro; font-weight: 600;
+            vertical-alignment: center; overflow: elide;
+        }
+        Text {
+            text: "\u{2191} " + HomeData.net-up;
+            color: Theme.faint; font-size: Tokens.fs-micro; font-weight: 600;
+            vertical-alignment: center; horizontal-alignment: right; overflow: elide;
         }
     }
 }
@@ -662,7 +874,6 @@ export component QuickW inherits Rectangle {
         { glyph: "\u{E7F4}", id: 8, label: @tr("Sleep display") },
         { glyph: "\u{E708}", id: 100, label: @tr("Dark mode") },
         { glyph: "\u{E8EF}", id: 6, label: @tr("Calculator") },
-        { glyph: "\u{E9D9}", id: 5, label: @tr("Task Manager") },
         { glyph: "\u{E713}", id: 4, label: @tr("Settings") },
     ];
     clip: true;
@@ -843,7 +1054,8 @@ export component AgendaListW inherits Rectangle {
             for e in AgendaState.day-events : Rectangle {
                 height: e.all-day ? 20px : 0px; visible: e.all-day; border-radius: Tokens.r-sm; background: root.ink.with-alpha(0.22);
                 Rectangle { x: 0px; y: 0px; width: 3px; height: parent.height; background: root.ink; }
-                Text { x: 9px; width: parent.width - 14px; height: parent.height; text: e.title; color: Theme.text; font-size: Tokens.fs-micro; font-weight: 600; vertical-alignment: center; overflow: elide; }
+                if e.is-task : Rectangle { x: 8px; y: (parent.height - 8px) / 2; width: 8px; height: 8px; border-radius: 2px; border-width: 1.2px; border-color: root.ink; }
+                Text { x: e.is-task ? 20px : 9px; width: max(0px, parent.width - self.x - 5px); height: parent.height; text: e.title; color: Theme.text; font-size: Tokens.fs-micro; font-weight: 600; vertical-alignment: center; overflow: elide; }
             }
         }
     }
@@ -878,7 +1090,8 @@ export component AgendaListW inherits Rectangle {
             border-radius: Tokens.r-sm; clip: true; opacity: e.past ? 0.55 : 1;
             background: root.ink.with-alpha(e.live ? 0.42 : 0.26);
             Rectangle { x: 0px; y: 0px; width: 3px; height: parent.height; background: root.ink; }
-            Text { x: 8px; y: 2px; width: parent.width - 12px; height: 14px; text: e.title; color: Theme.text; font-size: Tokens.fs-micro; font-weight: 600; overflow: elide; }
+            if e.is-task : Rectangle { x: 8px; y: 5px; width: 8px; height: 8px; border-radius: 2px; border-width: 1.2px; border-color: root.ink; }
+            Text { x: e.is-task ? 20px : 8px; y: 2px; width: max(0px, parent.width - self.x - 4px); height: 14px; text: e.title; color: Theme.text; font-size: Tokens.fs-micro; font-weight: 600; overflow: elide; }
             if parent.height >= 34px : Text { x: 8px; y: 16px; width: parent.width - 12px; height: 13px; text: e.time; color: Theme.dim; font-size: 10px; overflow: elide; }
         }
         TouchArea {
@@ -921,6 +1134,143 @@ export component AgendaListW inherits Rectangle {
             x: (AgendaState.now-min - root.ws * 60) / 60 * root.ww - 3px; y: 10px; width: 7px; height: parent.height - 10px;
             Rectangle { x: 3px; y: 3px; width: 1.5px; height: parent.height - 3px; background: Theme.pink; }
             Rectangle { x: 0px; y: 0px; width: 7px; height: 7px; border-radius: 3.5px; background: Theme.pink; }
+        }
+    }
+}
+
+export component AgentsWidget inherits Rectangle {
+    in property <int> tint;
+    property <length> pad: 10px;
+    property <length> head-h: 18px;
+    property <length> gap: 6px;
+    property <length> card-h: 58px;
+    property <length> row-step: root.card-h + root.gap;
+    property <length> inner-w: max(0px, root.width - 2 * root.pad);
+    property <int> cols: root.inner-w >= 320px && AgentsState.agents.length > 1
+        ? min(AgentsState.agents.length, max(2, Math.floor((root.inner-w + root.gap) / 172px)))
+        : 1;
+    property <length> card-w: root.cols > 1 ? (root.inner-w - (root.cols - 1) * root.gap) / root.cols : root.inner-w;
+    property <length> avail: max(0px, root.height - 2 * root.pad - root.head-h - 4px);
+    property <int> vis-rows: max(1, Math.floor((root.avail + root.gap) / root.row-step));
+    property <int> total-rows: AgentsState.agents.length > 0 ? Math.floor((AgentsState.agents.length + root.cols - 1) / root.cols) : 0;
+    property <length> view-h: min(root.avail, root.vis-rows * root.row-step - root.gap);
+    clip: true;
+    VerticalLayout {
+        padding: root.pad;
+        spacing: 4px;
+        alignment: start;
+        HorizontalLayout {
+            height: root.head-h;
+            spacing: 6px;
+            Text { text: @tr("Agents"); color: Theme.faint; font-size: 11px; font-weight: 700; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        }
+        if AgentsState.agents.length == 0 : Rectangle {
+            height: root.avail;
+            Text {
+                width: parent.width; height: parent.height;
+                text: AgentsState.refreshing ? @tr("Loading agents...") : @tr("No agents detected");
+                color: Theme.dim; font-size: Tokens.fs-caption;
+                vertical-alignment: center; overflow: elide;
+            }
+        }
+        if AgentsState.agents.length > 0 : Flickable {
+            height: root.view-h;
+            content-width: self.width;
+            content-height: max(self.height, root.total-rows * root.row-step - root.gap);
+            for ag[i] in AgentsState.agents : Rectangle {
+                x: Math.mod(i, root.cols) * (root.card-w + root.gap);
+                y: Math.floor(i / root.cols) * root.row-step;
+                width: root.card-w;
+                height: root.card-h;
+                border-radius: 6px;
+                background: Theme.light-mode ? #ffffffc8 : Theme.tile;
+                border-width: Theme.light-mode ? 1px : 0px;
+                border-color: Theme.text.with-alpha(0.08);
+                property <float> h5: AgentsState.display-pct(ag.h5-pct, AgentsState.show-remaining);
+                property <float> wk: AgentsState.display-pct(ag.wk-pct, AgentsState.show-remaining);
+                VerticalLayout {
+                    padding-left: 8px; padding-right: 8px; padding-top: 5px; padding-bottom: 5px;
+                    spacing: 3px;
+                    HorizontalLayout {
+                        spacing: 5px;
+                        height: 15px;
+                        AgentLogo { id: ag.id; name: ag.name; size: 12px; y: (parent.height - self.height) / 2; }
+                        Text { text: ag.name; color: Theme.text; font-size: 11px; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                    }
+                    if ag.limit-mode == 0 : HorizontalLayout {
+                        spacing: 4px;
+                        height: 13px;
+                        Text { text: ag.bar1-label != "" ? ag.bar1-label : "5h"; color: Theme.dim; font-size: 10px; width: 24px; vertical-alignment: center; overflow: elide; }
+                        StatBar {
+                            horizontal-stretch: 1; height: 13px; thick: 4px;
+                            fraction: h5 < 0 ? 0.0 : clamp(h5 / 100.0, 0.0, 1.0);
+                            tint: HomeMeta.ink(18, root.tint);
+                        }
+                        Text {
+                            text: h5 < 0 ? "--" : Math.round(h5) + "%";
+                            color: Theme.text; font-size: 10px; width: 30px; horizontal-alignment: right; vertical-alignment: center;
+                        }
+                    }
+                    if ag.limit-mode == 0 && (ag.wk-pct >= 0 || ag.bar2-label != "") : HorizontalLayout {
+                        spacing: 4px;
+                        height: 13px;
+                        Text { text: ag.bar2-label != "" ? ag.bar2-label : "7d"; color: Theme.dim; font-size: 10px; width: 24px; vertical-alignment: center; overflow: elide; }
+                        StatBar {
+                            horizontal-stretch: 1; height: 13px; thick: 4px;
+                            fraction: wk < 0 ? 0.0 : clamp(wk / 100.0, 0.0, 1.0);
+                            tint: HomeMeta.ink(18, root.tint);
+                        }
+                        Text {
+                            text: wk < 0 ? "--" : Math.round(wk) + "%";
+                            color: Theme.text; font-size: 10px; width: 30px; horizontal-alignment: right; vertical-alignment: center;
+                        }
+                    }
+                    if ag.limit-mode == 1 : HorizontalLayout {
+                        spacing: 6px;
+                        height: 28px;
+                        Text { text: "5h: " + ag.usage-5h; color: Theme.text; font-size: 10px; vertical-alignment: center; overflow: elide; }
+                        Text { text: "7d: " + ag.usage-wk; color: Theme.dim; font-size: 10px; vertical-alignment: center; overflow: elide; }
+                    }
+                    if ag.limit-mode == 2 : Text {
+                        height: 28px;
+                        text: @tr("Detected · no quota API");
+                        color: Theme.dim; font-size: 10px; vertical-alignment: center; overflow: elide;
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+export component BluetoothBatteryWidget inherits Rectangle {
+    in property <int> tint;
+    property <color> ink: HomeMeta.ink(23, root.tint);
+    clip: true;
+    property <bool> is-open: Nav.open;
+    init => { if (root.is-open) { ControlsState.load-bluetooth(); } }
+    changed is-open => { if (root.is-open) { ControlsState.load-bluetooth(); } }
+    Head { x: 16px; y: 8px; width: parent.width - 32px; glyph: "\u{E702}"; text: @tr("Bluetooth battery"); ink: root.tint > 0 ? root.ink : Theme.text; }
+    VerticalLayout {
+        x: 16px; y: 32px; width: parent.width - 32px; height: parent.height - 36px;
+        spacing: 4px;
+        alignment: start;
+        for device[i] in ControlsState.peripheral-batteries : Rectangle {
+            visible: i < max(1, Math.floor((root.height - 34px) / 24px));
+            height: 20px;
+            accessible-role: text;
+            accessible-label: device.name + " " + device.battery + "%";
+            HorizontalLayout {
+                spacing: 6px;
+                IconGlyph { text: "\u{E702}"; width: 12px; color: Theme.dim; }
+                Text { text: device.name; color: Theme.text; font-size: Tokens.fs-caption; overflow: elide; horizontal-stretch: 1; }
+                Text { text: device.battery + "%"; color: Theme.dim; font-size: Tokens.fs-caption; }
+            }
+            Rectangle {
+                y: parent.height - 2px; height: 2px; width: parent.width;
+                background: Theme.text.with-alpha(Tokens.a-fill);
+                Rectangle { x: 0px; height: parent.height; width: parent.width * device.battery / 100; background: root.tint > 0 ? root.ink : Theme.accent; }
+            }
         }
     }
 }

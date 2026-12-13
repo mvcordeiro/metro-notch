@@ -399,12 +399,9 @@ fn on_update() {
         }
         let Some(r) = (unsafe { read_clipboard(st.hwnd) }) else { return };
         let item = match r {
-            Read::Text(t) => {
-                if looks_secret(&t) {
-                    return;
-                }
-                let h = hash_of(t.as_bytes(), 0);
-                Item { id: 0, kind: classify(&t), text: t, hash: h, pinned: false, full: None, thumb: None }
+            Read::Text(text) => {
+                let Some(item) = text_item(text) else { return };
+                item
             }
             Read::Image(w, h, d) => {
                 let hs = hash_of(&d, 1);
@@ -412,30 +409,59 @@ fn on_update() {
                 Item { id: 0, kind: "image", text: String::new(), hash: hs, pinned: false, full: Some((w, h, d)), thumb: Some(thumb) }
             }
         };
-        if let Some(pos) = st.items.iter().position(|i| i.hash == item.hash) {
-            let it = st.items.remove(pos);
-            st.items.insert(0, it);
-        } else {
-            st.next_id += 1;
-            let mut item = item;
-            item.id = st.next_id;
-            st.items.insert(0, item);
-            while st.items.len() > CAP {
-                match st.items.iter().rposition(|i| !i.pinned) {
-                    Some(p) => { st.items.remove(p); }
-                    None => break,
-                }
+        remember(st, item);
+    });
+}
+
+fn text_item(text: String) -> Option<Item> {
+    if looks_secret(&text) {
+        return None;
+    }
+    Some(Item {
+        id: 0,
+        kind: classify(&text),
+        hash: hash_of(text.as_bytes(), 0),
+        text,
+        pinned: false,
+        full: None,
+        thumb: None,
+    })
+}
+
+fn remember(st: &mut Store, item: Item) {
+    if let Some(pos) = st.items.iter().position(|i| i.hash == item.hash) {
+        let it = st.items.remove(pos);
+        st.items.insert(0, it);
+    } else {
+        st.next_id += 1;
+        let mut item = item;
+        item.id = st.next_id;
+        st.items.insert(0, item);
+        while st.items.len() > CAP {
+            match st.items.iter().rposition(|i| !i.pinned) {
+                Some(p) => { st.items.remove(p); }
+                None => break,
             }
         }
-        // Bound memory: full-size images are only kept in RAM, at most ~48 MB in total.
-        let mut total: usize = st.items.iter().filter_map(|i| i.full.as_ref().map(|f| f.2.len())).sum();
-        while total > 48 << 20 {
-            let Some(p) = st.items.iter().rposition(|i| i.full.is_some() && !i.pinned) else { break };
-            total -= st.items[p].full.as_ref().map_or(0, |f| f.2.len());
-            st.items.remove(p);
+    }
+    // Bound memory: full-size images are only kept in RAM, at most ~48 MB in total.
+    let mut total: usize = st.items.iter().filter_map(|i| i.full.as_ref().map(|f| f.2.len())).sum();
+    while total > 48 << 20 {
+        let Some(p) = st.items.iter().rposition(|i| i.full.is_some() && !i.pinned) else { break };
+        total -= st.items[p].full.as_ref().map_or(0, |f| f.2.len());
+        st.items.remove(p);
+    }
+    persist(st);
+    refresh(st);
+}
+
+/// Record OCR output using the same privacy rules as clipboard listener events.
+pub fn remember_ocr_text(text: String) {
+    let Some(item) = text_item(text) else { return };
+    with_store(|st| {
+        if st.ui.upgrade().is_some_and(|ui| !ui.global::<ShelfState>().get_paused()) {
+            remember(st, item);
         }
-        persist(st);
-        refresh(st);
     });
 }
 
@@ -447,7 +473,7 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
     DefWindowProcW(h, m, w, l)
 }
 
-unsafe fn set_text(hwnd: HWND, t: &str) -> bool {
+unsafe fn set_text(hwnd: HWND, t: &str, private: bool) -> bool {
     let u: Vec<u16> = t.encode_utf16().chain(std::iter::once(0)).collect();
     let Ok(g) = GlobalAlloc(GMEM_MOVEABLE, u.len() * 2) else { return false };
     let p = GlobalLock(g) as *mut u16;
@@ -466,12 +492,29 @@ unsafe fn set_text(hwnd: HWND, t: &str) -> bool {
         let _ = GlobalFree(Some(g));
         return false;
     }
+    if private && !mark_private() {
+        let _ = CloseClipboard();
+        let _ = GlobalFree(Some(g));
+        return false;
+    }
     let ok = SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(g.0))).is_ok();
     let _ = CloseClipboard();
     if !ok {
         let _ = GlobalFree(Some(g));
     }
     ok
+}
+
+unsafe fn mark_private() -> bool {
+    for name in [w!("ExcludeClipboardContentFromMonitorProcessing"), w!("CanIncludeInClipboardHistory"), w!("CanUploadToCloudClipboard")] {
+        let format = RegisterClipboardFormatW(name);
+        let Ok(marker) = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, 4) else { return false };
+        if format == 0 || SetClipboardData(format, Some(HANDLE(marker.0))).is_err() {
+            let _ = GlobalFree(Some(marker));
+            return false;
+        }
+    }
+    true
 }
 
 unsafe fn set_image(hwnd: HWND, w: u32, h: u32, d: &[u8]) -> bool {
@@ -521,6 +564,36 @@ fn with_store(f: impl FnOnce(&mut Store)) {
     });
 }
 
+/// Copy arbitrary text to the Windows clipboard and display a brief Notch feedback toast.
+pub fn copy_text_with_feedback(text: &str, feedback: Option<&str>) -> bool {
+    let mut ok = false;
+    STORE.with(|s| {
+        if let Some(st) = s.borrow_mut().as_mut() {
+            ok = unsafe { set_text(st.hwnd, text, false) };
+            if ok {
+                st.own_seq = unsafe { GetClipboardSequenceNumber() };
+            }
+            if let Some(ui) = st.ui.upgrade() {
+                let msg = if ok {
+                    feedback.unwrap_or_else(|| crate::settings::t("Copied!", "Copiado!"))
+                } else {
+                    crate::settings::t("Could not copy", "Não foi possível copiar")
+                };
+                ui.global::<ShelfState>().set_copy_feedback(SharedString::from(msg));
+                let weak = st.ui.clone();
+                COPY_FEEDBACK_TIMER.with(|timer| {
+                    timer.start(TimerMode::SingleShot, std::time::Duration::from_millis(1800), move || {
+                        if let Some(ui) = weak.upgrade() {
+                            ui.global::<ShelfState>().set_copy_feedback(SharedString::new());
+                        }
+                    });
+                });
+            }
+        }
+    });
+    ok
+}
+
 pub fn init(ui: &MainWindow, _shell: &Shell) {
     let hwnd = unsafe {
         let hi = GetModuleHandleW(None).unwrap_or_default();
@@ -549,7 +622,7 @@ pub fn init(ui: &MainWindow, _shell: &Shell) {
         let ok = unsafe {
             match &it.full {
                 Some((w, h, d)) => set_image(st.hwnd, *w, *h, d),
-                None => set_text(st.hwnd, &it.text),
+                None => set_text(st.hwnd, &it.text, false),
             }
         };
         if ok {

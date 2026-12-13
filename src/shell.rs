@@ -1,24 +1,25 @@
 //! Island window state machine: hover/open/close, sizing, page navigation, visibility.
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Timer, TimerMode};
 use windows::Win32::Foundation::HWND;
 
 use crate::win::{self, WinEvent};
-use crate::{MainWindow, Nav};
+use crate::{Activity, MainWindow, Nav};
 
-pub const PAGES: [(f32, f32); 9] = [
-    (700.0, 376.0), // home
-    (700.0, 298.0), // music
-    (700.0, 316.0), // timer
-    (700.0, 280.0), // reminders
-    (700.0, 487.0), // shelf
-    (700.0, 668.0), // settings
-    (700.0, 420.0), // agenda
-    (700.0, 420.0), // controls
-    (700.0, 420.0), // onboarding
+pub const PAGES: [(f32, f32); 10] = [
+    (820.0, 376.0), // home
+    (820.0, 298.0), // music
+    (820.0, 316.0), // timer
+    (820.0, 280.0), // reminders
+    (820.0, 487.0), // shelf
+    (820.0, 668.0), // settings
+    (820.0, 420.0), // agenda
+    (820.0, 482.0), // controls
+    (820.0, 420.0), // onboarding
+    (820.0, 340.0), // agents
 ];
 const SLACK: f32 = 28.0; // room for spring overshoot, logical px
 const FLARE: f32 = 12.0;
@@ -30,6 +31,18 @@ const TOL_Y: f32 = 4.0; // ... and below it
 const LINE_WIN: (f32, f32) = (LINE_VIS.0 + 2.0 * TOL_X, LINE_VIS.1 + TOL_Y);
 const OPEN_TOL: f32 = 4.0; // hover tolerance around the open island, logical px
 const EXTRA_PAD: f32 = 8.0; // window padding callers add around a closed activity pill (width)
+/// Grace window after an open page/sub-panel resizes so shrinking under the cursor does not
+/// trigger a spurious close from WM_MOUSELEAVE or the 100 ms cursor poll.
+const RESIZE_GRACE: Duration = Duration::from_millis(1500);
+
+fn resize_grace_active(until: Option<Instant>, now: Instant) -> bool {
+    until.is_some_and(|deadline| now < deadline)
+}
+
+fn now_playing_window(geo: crate::appearance::Geo) -> (f32, f32) {
+    let (width, height) = geo.now_playing_body();
+    (width + EXTRA_PAD, height + 2.0)
+}
 
 pub struct Cfg {
     pub open_on_hover: bool,
@@ -46,6 +59,7 @@ struct Inner {
     fullscreen: bool,
     text_focus: bool,
     pinned: bool,
+    dragging: bool,
     cfg: Cfg,
     geo: crate::appearance::Geo,
     hover_t: Timer,
@@ -53,6 +67,7 @@ struct Inner {
     shrink_t: Timer,
     poll_t: Timer,      // while open: re-checks the cursor, because the OS sends one single leave message
     sticky: bool,       // opened from the tray / hotkey with the cursor elsewhere: stay open until it has been hovered once
+    resize_grace_until: Option<Instant>,
     listeners: Vec<Rc<dyn Fn(&MainWindow)>>,
     act: Option<(f32, f32)>, // live-activity pill (HUD / charging) window size while closed
     np: Option<(f32, f32)>,  // now-playing mini activity window size while closed
@@ -75,6 +90,7 @@ impl Shell {
             fullscreen: false,
             text_focus: false,
             pinned: std::env::var_os("NOTCH_PIN").is_some(),
+            dragging: false,
             cfg: Cfg { open_on_hover: true, hover_delay_ms: 150, close_after_ms: Some(500) },
             geo: Default::default(),
             hover_t: Timer::default(),
@@ -82,6 +98,7 @@ impl Shell {
             shrink_t: Timer::default(),
             poll_t: Timer::default(),
             sticky: false,
+            resize_grace_until: None,
             listeners: Vec::new(),
             act: None,
             np: None,
@@ -113,7 +130,19 @@ impl Shell {
         if self.0.borrow().geo == g {
             return;
         }
-        self.0.borrow_mut().geo = g;
+        {
+            let mut inner = self.0.borrow_mut();
+            inner.geo = g;
+            if inner.np.is_some() {
+                inner.np = Some(now_playing_window(g));
+            }
+        }
+        if let Some(ui) = self.ui() {
+            let activity = ui.global::<Activity>();
+            let (width, height) = g.now_playing_body();
+            activity.set_np_w(width);
+            activity.set_np_h(height);
+        }
         if self.is_open() {
             self.layout_open(None);
             self.apply_targets(true);
@@ -189,6 +218,11 @@ impl Shell {
         }
     }
 
+    pub fn reserve_now_playing(&self) {
+        let geo = self.0.borrow().geo;
+        self.set_closed_extra(1, Some(now_playing_window(geo)));
+    }
+
     pub fn ui_handle(&self) -> Option<MainWindow> {
         self.ui()
     }
@@ -225,7 +259,7 @@ impl Shell {
         if cur == 8 {
             return false;
         }
-        let order: Vec<i32> = [(0, n.get_show_home()), (1, n.get_show_music()), (2, n.get_show_timer()), (3, n.get_show_reminders()), (4, n.get_show_shelf()), (6, n.get_show_agenda()), (7, n.get_show_controls()), (5, true)]
+        let order: Vec<i32> = [(0, n.get_show_home()), (1, n.get_show_music()), (2, n.get_show_timer()), (3, n.get_show_reminders()), (4, n.get_show_shelf()), (6, n.get_show_agenda()), (7, n.get_show_controls()), (9, true), (5, true)]
             .into_iter()
             .filter(|(_, v)| *v)
             .map(|(i, _)| i)
@@ -242,7 +276,7 @@ impl Shell {
 
     fn current_page_size(&self) -> (f32, f32) {
         let p = self.ui().map(|u| u.global::<Nav>().get_page() as usize).unwrap_or(0);
-        let (w, mut h) = PAGES[p.min(8)];
+        let (w, mut h) = PAGES.get(p).copied().unwrap_or(PAGES[0]);
         if p == 0 {
             h = crate::home_layout::page_h(); // Home grows to fit a third row
         } else if p == 5 {
@@ -250,7 +284,38 @@ impl Shell {
         } else if p == 2 {
             h = crate::timer::page_h(); // Timer grows when the custom steppers show
         }
+        if p == 7 {
+            if let Some(ui) = self.ui() {
+                h = ui.global::<crate::ControlsState>().get_target_height().min(self.max_page_h());
+            }
+        }
+        if p != 8 && self.ui().is_some_and(|ui| ui.global::<crate::MeetingState>().get_show()) {
+            h += crate::meeting::HUD_HEIGHT;
+        }
         (w * self.0.borrow().geo.scale, h)
+    }
+
+    pub fn set_dragging(&self, on: bool) {
+        let hwnd = {
+            let mut i = self.0.borrow_mut();
+            i.dragging = on;
+            i.hwnd
+        };
+        win::set_capture(hwnd, on);
+        if !on && self.is_open() && !self.open_hit() {
+            self.hover_changed(false);
+        }
+    }
+
+    pub fn max_page_h(&self) -> f32 {
+        let top = self.0.borrow().geo.top();
+        let sf = self.ui().map(|u| u.window().scale_factor()).unwrap_or(1.0);
+        let work_h = win::work_area_height_px() as f32 / sf;
+        (work_h - top - SLACK - 16.0).max(260.0)
+    }
+
+    pub fn open_page_w(&self) -> f32 {
+        PAGES[0].0 * self.0.borrow().geo.scale
     }
 
     fn on_event(&self, e: WinEvent) {
@@ -262,6 +327,14 @@ impl Shell {
             }
             WinEvent::MouseMove => self.on_mouse_move(),
             WinEvent::MouseLeave => self.hover_changed(false),
+            WinEvent::CaptureLost => {
+                if self.0.borrow().dragging && !win::left_button_down() {
+                    self.set_dragging(false);
+                    if let Some(ui) = self.ui() {
+                        ui.global::<crate::HomeLayout>().invoke_commit();
+                    }
+                }
+            }
             WinEvent::Hotkey | WinEvent::TrayLeft => self.toggle_sticky(),
             WinEvent::TrayRight => {
                 let (hwnd, paused) = {
@@ -294,6 +367,7 @@ impl Shell {
                 }
             }
             WinEvent::DisplayChange => self.refresh_visibility(true),
+            WinEvent::TimeOrResume => crate::appearance::reschedule_auto_theme(),
             WinEvent::ThemeChanged => crate::appearance::system_theme_changed(),
             WinEvent::ForegroundChanged(ours) => {
                 self.refresh_visibility(false);
@@ -358,10 +432,16 @@ impl Shell {
     fn hover_changed(&self, inside: bool) {
         // Ignore spurious leave events (focus changes) while the cursor is still over us or a text field is active.
         if !inside {
+            if self.0.borrow().dragging {
+                return;
+            }
             if !self.is_open() {
                 // Closed: just forget the pending hover; there is nothing to close.
                 self.0.borrow_mut().hover = false;
                 self.0.borrow().hover_t.stop();
+                return;
+            }
+            if self.in_resize_grace() {
                 return;
             }
             if self.ui().map(|u| u.global::<Nav>().get_page() == 8).unwrap_or(false) {
@@ -519,13 +599,18 @@ impl Shell {
     fn start_poll(&self) {
         let me = self.clone();
         self.0.borrow().poll_t.start(TimerMode::Repeated, Duration::from_millis(100), move || {
-            let (open, hover, paused) = {
+            let (open, hover, paused, dragging) = {
                 let i = me.0.borrow();
-                (i.open, i.hover, i.paused)
+                (i.open, i.hover, i.paused, i.dragging)
             };
             if !open {
                 me.0.borrow().poll_t.stop();
-            } else if hover && !paused && !me.open_hit() {
+            } else if dragging && !win::left_button_down() {
+                me.set_dragging(false);
+                if let Some(ui) = me.ui() {
+                    ui.global::<crate::HomeLayout>().invoke_commit();
+                }
+            } else if hover && !paused && !dragging && !me.open_hit() {
                 me.hover_changed(false);
             }
         });
@@ -548,6 +633,7 @@ impl Shell {
         self.0.borrow_mut().open = false;
         self.0.borrow_mut().hover = false;
         self.0.borrow_mut().sticky = false;
+        self.0.borrow_mut().resize_grace_until = None;
         self.0.borrow().poll_t.stop();
         self.0.borrow().hover_t.stop();
         self.0.borrow().close_t.stop();
@@ -574,17 +660,36 @@ impl Shell {
         }
         let prev = self.current_page_size();
         ui.global::<Nav>().set_page(page as i32);
+        if page == 9 {
+            crate::agents::refresh_if_stale(&ui);
+        }
         self.layout_open(Some(prev));
         self.apply_targets(true);
     }
 
+    fn in_resize_grace(&self) -> bool {
+        resize_grace_active(self.0.borrow().resize_grace_until, Instant::now())
+    }
+
+    fn arm_resize_grace(&self) {
+        let mut i = self.0.borrow_mut();
+        i.resize_grace_until = Some(Instant::now() + RESIZE_GRACE);
+        i.close_t.stop();
+        if !i.sticky {
+            i.hover = true;
+        }
+    }
+
     /// Home changed height (third row appeared or went away while the island is open): resize smoothly.
-    /// Same as `relayout_page` but for whatever page is showing (Timer custom row).
+    /// Same as `relayout_page` but for whatever page is showing (Timer custom row, Controls sub-panels).
     pub fn relayout_current(&self, old_h: f32) {
         if !self.is_open() {
             return;
         }
-        let (w, _) = self.current_page_size();
+        let (w, new_h) = self.current_page_size();
+        if (new_h - old_h).abs() > 0.5 {
+            self.arm_resize_grace();
+        }
         self.layout_open(Some((w, old_h)));
         self.apply_targets(true);
     }
@@ -597,7 +702,10 @@ impl Shell {
         if ui.global::<Nav>().get_page() != 0 {
             return;
         }
-        let (w, _) = self.current_page_size();
+        let (w, new_h) = self.current_page_size();
+        if (new_h - old_h).abs() > 0.5 {
+            self.arm_resize_grace();
+        }
         self.layout_open(Some((w, old_h)));
         self.apply_targets(true);
     }
@@ -609,5 +717,21 @@ impl Shell {
         if !on && self.is_open() && !win::cursor_in_window(self.0.borrow().hwnd) {
             self.hover_changed(false);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resize_grace_window_protects_until_deadline() {
+        let now = Instant::now();
+        assert!(!resize_grace_active(None, now));
+        let deadline = now + RESIZE_GRACE;
+        assert!(resize_grace_active(Some(deadline), now));
+        assert!(resize_grace_active(Some(deadline), now + Duration::from_millis(800)));
+        assert!(!resize_grace_active(Some(deadline), deadline));
+        assert!(!resize_grace_active(Some(deadline), deadline + Duration::from_millis(1)));
     }
 }

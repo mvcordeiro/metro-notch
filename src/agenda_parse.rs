@@ -1,4 +1,4 @@
-//! Pure, unit-tested iCalendar (RFC 5545) reader: line unfolding, VEVENT, VTIMEZONE and a practical RRULE subset
+//! Pure, unit-tested iCalendar (RFC 5545) reader: line unfolding, VEVENT, VTODO, VTIMEZONE and a practical RRULE subset
 //! (DAILY / WEEKLY+BYDAY / MONTHLY / YEARLY with INTERVAL, COUNT, UNTIL, EXDATE, RECURRENCE-ID overrides).
 use super::time::{civil_from_days, days_from_civil, weekday};
 use serde::{Deserialize, Serialize};
@@ -14,6 +14,8 @@ pub struct Event {
     pub all_day: bool,
     pub place: String,
     pub link: String,
+    #[serde(default)]
+    pub is_task: bool,
 }
 
 /// Day number for an event's list grouping (all-day events are timezone-naive).
@@ -449,12 +451,14 @@ struct VEvent {
     uid: String,
     title: String,
     place: String,
+    link: String,
     start: Dt,
     /// Length of one occurrence in seconds (timed) or whole days * 86400 (all-day).
     dur: i64,
     rule: Option<Rule>,
     exdates: Vec<Dt>,
     recurrence_id: Option<Dt>,
+    is_task: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -470,13 +474,17 @@ struct EvBuilder {
     uid: String,
     title: String,
     place: String,
+    link: String,
     start: Option<Dt>,
     end: Option<Dt>,
+    due: Option<Dt>,
     duration: Option<i64>,
     rrule: Option<String>,
     exdates: Vec<Dt>,
     rid: Option<Dt>,
     cancelled: bool,
+    completed: bool,
+    is_todo: bool,
 }
 
 #[derive(Default)]
@@ -497,6 +505,7 @@ pub fn parse_ics(text: &str) -> Calendar {
                 let n = p.value.trim().to_ascii_uppercase();
                 match n.as_str() {
                     "VEVENT" => ev = EvBuilder::default(),
+                    "VTODO" => ev = EvBuilder { is_todo: true, ..Default::default() },
                     "VTIMEZONE" => (tzid, tz) = (String::new(), Tz::default()),
                     "STANDARD" | "DAYLIGHT" => obs = ObsBuilder::default(),
                     _ => {}
@@ -510,7 +519,7 @@ pub fn parse_ics(text: &str) -> Calendar {
                     stack.pop();
                 }
                 match n.as_str() {
-                    "VEVENT" => finish_event(&mut cal, std::mem::take(&mut ev)),
+                    "VEVENT" | "VTODO" => finish_event(&mut cal, std::mem::take(&mut ev)),
                     "STANDARD" | "DAYLIGHT" => {
                         let o = std::mem::take(&mut obs);
                         if let (Some(offset), Some(s)) = (o.offset, o.start) {
@@ -530,17 +539,39 @@ pub fn parse_ics(text: &str) -> Calendar {
         }
         match stack.last().map(|s| s.as_str()) {
             Some("VCALENDAR") if p.name == "X-WR-CALNAME" => cal.name = unescape(&p.value),
-            Some("VEVENT") => match p.name.as_str() {
+            Some("VEVENT") | Some("VTODO") => match p.name.as_str() {
                 "UID" => ev.uid = p.value.trim().to_string(),
                 "SUMMARY" => ev.title = unescape(&p.value),
-                "LOCATION" => ev.place = unescape(&p.value),
+                "LOCATION" => {
+                    ev.place = unescape(&p.value);
+                    if ev.link.is_empty() {
+                        ev.link = crate::meeting::invite_url(&ev.place).unwrap_or_default().to_string();
+                    }
+                }
+                "URL" | "CONFERENCE" | "DESCRIPTION" | "X-GOOGLE-CONFERENCE" if ev.link.is_empty() => {
+                    let value = unescape(&p.value);
+                    ev.link = crate::meeting::invite_url(&value).unwrap_or_default().to_string();
+                }
                 "DTSTART" => ev.start = parse_dt(&p),
                 "DTEND" => ev.end = parse_dt(&p),
+                "DUE" => ev.due = parse_dt(&p),
                 "DURATION" => ev.duration = parse_duration(&p.value),
                 "RRULE" => ev.rrule = Some(p.value.clone()),
                 "EXDATE" => ev.exdates.extend(p.value.split(',').filter_map(|v| parse_dt(&Prop { name: p.name.clone(), params: p.params.clone(), value: v.into() }))),
                 "RECURRENCE-ID" => ev.rid = parse_dt(&p),
-                "STATUS" => ev.cancelled = p.value.trim().eq_ignore_ascii_case("CANCELLED"),
+                "STATUS" => {
+                    let st = p.value.trim();
+                    if st.eq_ignore_ascii_case("CANCELLED") {
+                        ev.cancelled = true;
+                    } else if st.eq_ignore_ascii_case("COMPLETED") {
+                        ev.completed = true;
+                    }
+                }
+                "PERCENT-COMPLETE" => {
+                    if p.value.trim() == "100" {
+                        ev.completed = true;
+                    }
+                }
                 _ => {}
             },
             Some("VTIMEZONE") if p.name == "TZID" => tzid = p.value.trim().to_string(),
@@ -557,22 +588,32 @@ pub fn parse_ics(text: &str) -> Calendar {
 }
 
 fn finish_event(cal: &mut Calendar, b: EvBuilder) {
-    let Some(start) = b.start else { return };
-    if b.cancelled {
+    if b.cancelled || b.completed {
         return;
     }
+    let (start, end) = if b.is_todo {
+        match (b.start, b.due) {
+            (Some(s), Some(d)) if s.kind != Kind::Date && d.kind != Kind::Date && s.secs.div_euclid(86400) == d.secs.div_euclid(86400) && d.secs > s.secs => (s, Some(d)),
+            (_, Some(d)) => (d, None),
+            (Some(s), None) => (s, None),
+            (None, None) => return,
+        }
+    } else {
+        let Some(s) = b.start else { return };
+        (s, b.end)
+    };
     let all_day = start.kind == Kind::Date;
-    let dur = match (&b.end, b.duration) {
+    let dur = match (&end, b.duration) {
         (Some(e), _) if all_day => (e.secs - start.secs).max(86400),
         (Some(e), _) => (e.secs - start.secs).max(0), // same-zone wall-clock difference
         (None, Some(d)) => d.max(0),
-        (None, None) => if all_day { 86400 } else { 0 },
+        (None, None) => if all_day { 86400 } else if b.is_todo { 1800 } else { 0 },
     };
     let tz = if let Kind::Tz(t) = &start.kind { Some(t.as_str()) } else { None };
     let rule = b.rrule.and_then(|r| parse_rule(&r, tz));
     let uid = if b.uid.is_empty() { format!("ev{}", cal.events.len()) } else { b.uid };
     let title = if b.title.is_empty() { "(No title)".to_string() } else { b.title };
-    cal.events.push(VEvent { uid, title, place: b.place.lines().next().unwrap_or("").to_string(), start, dur, rule, exdates: b.exdates, recurrence_id: b.rid });
+    cal.events.push(VEvent { uid, title, place: b.place.lines().next().unwrap_or("").to_string(), link: b.link, start, dur, rule, exdates: b.exdates, recurrence_id: b.rid, is_task: b.is_todo });
 }
 
 impl Calendar {
@@ -614,7 +655,7 @@ impl Calendar {
                 // all-day events are naive: compare by day with one day of slack
                 let hit = if all_day { end > from - 86400 && start < to + 86400 } else { hit };
                 if hit {
-                    out.push(Event { id: format!("{}@{}", e.uid, start), title: e.title.clone(), start, end, all_day, place: e.place.clone(), link: String::new() });
+                    out.push(Event { id: format!("{}@{}", e.uid, start), title: e.title.clone(), start, end, all_day, place: e.place.clone(), link: e.link.clone(), is_task: e.is_task });
                 }
             };
             match &e.rule {
@@ -676,6 +717,18 @@ mod tests {
         assert_eq!(e[0].place, "Room 3 Floor 2");
         assert_eq!(e[0].end - e[0].start, 3600);
         assert!(!e[0].all_day);
+    }
+
+    #[test]
+    fn recurring_events_keep_the_join_link_from_the_description() {
+        let ics = wrap(concat!(
+            "BEGIN:VEVENT\r\nUID:m\r\nDTSTART:20261210T100000Z\r\n",
+            "RRULE:FREQ=DAILY;COUNT=2\r\n",
+            "DESCRIPTION:Join https://meet.google.com/abc-defg-hij\r\nEND:VEVENT\r\n",
+        ));
+        let meetings = ev(&ics, day(2026, 12, 10), day(2026, 12, 12));
+        assert_eq!(meetings.len(), 2);
+        assert!(meetings.iter().all(|event| event.link == "https://meet.google.com/abc-defg-hij"));
     }
 
     #[test]
@@ -793,5 +846,33 @@ mod tests {
         assert!(parse_ics("not a calendar at all\n\n:::").events.is_empty());
         let ics = wrap("BEGIN:VEVENT\r\nUID:g\r\nDTSTART:20261210T100000Z\r\nDURATION:PT45M\r\nSUMMARY:D\r\nEND:VEVENT\r\n");
         assert_eq!(ev(&ics, day(2026, 12, 10), day(2026, 12, 11))[0].end - ev(&ics, day(2026, 12, 10), day(2026, 12, 11))[0].start, 2700);
+    }
+
+    #[test]
+    fn vtodo_due_dtstart_and_completed_ignored() {
+        let ics = wrap(
+            "BEGIN:VTODO\r\nUID:t1\r\nDUE:20261210T140000Z\r\nSUMMARY:Pay invoice\r\nSTATUS:NEEDS-ACTION\r\nEND:VTODO\r\n\
+             BEGIN:VTODO\r\nUID:t2\r\nDUE;VALUE=DATE:20261211\r\nSUMMARY:Submit report\r\nEND:VTODO\r\n\
+             BEGIN:VTODO\r\nUID:t3\r\nDTSTART:20261210T160000Z\r\nSUMMARY:Review PR\r\nSTATUS:IN-PROCESS\r\nEND:VTODO\r\n\
+             BEGIN:VTODO\r\nUID:t4\r\nDUE:20261210T180000Z\r\nSUMMARY:Already done\r\nSTATUS:COMPLETED\r\nEND:VTODO\r\n\
+             BEGIN:VTODO\r\nUID:t5\r\nDUE:20261210T190000Z\r\nSUMMARY:Cancelled task\r\nSTATUS:CANCELLED\r\nEND:VTODO\r\n",
+        );
+        let d = day(2026, 12, 10);
+        let items = ev(&ics, d, d + 3);
+        assert_eq!(items.len(), 3, "completed and cancelled VTODOs must be ignored");
+        let by = |t: &str| items.iter().find(|x| x.title == t).expect(t);
+        let t1 = by("Pay invoice");
+        assert!(t1.is_task);
+        assert!(!t1.all_day);
+        assert_eq!(t1.start, d * 86400 + 14 * 3600);
+        assert_eq!(t1.end - t1.start, 1800);
+        let t2 = by("Submit report");
+        assert!(t2.is_task);
+        assert!(t2.all_day);
+        assert_eq!(t2.start, (d + 1) * 86400);
+        let t3 = by("Review PR");
+        assert!(t3.is_task);
+        assert!(!t3.all_day);
+        assert_eq!(t3.start, d * 86400 + 16 * 3600);
     }
 }

@@ -22,11 +22,14 @@ struct File {
     remind_presets: Vec<i32>,
     home_layout: Option<Vec<crate::home_layout::Item>>,
     home_edit_seen: bool,
+    #[serde(default)]
+    hidden_agents: Vec<String>,
+    claude_quota_opt_in: bool,
 }
 
 impl Default for File {
     fn default() -> Self {
-        File { home_weather: true, home_next: true, home_music: true, show_lyrics: true, shelf_cols: 4, stat_style: 0, timer_presets: vec![], remind_presets: vec![15, 60, 180], home_layout: None, home_edit_seen: false }
+        File { home_weather: true, home_next: true, home_music: true, show_lyrics: true, shelf_cols: 4, stat_style: 0, timer_presets: vec![], remind_presets: vec![15, 60, 180], home_layout: None, home_edit_seen: false, hidden_agents: vec![], claude_quota_opt_in: false }
     }
 }
 
@@ -40,6 +43,27 @@ fn clamp_cols(v: i32) -> i32 {
 
 static LYRICS: AtomicBool = AtomicBool::new(true);
 static COLS: AtomicI32 = AtomicI32::new(4);
+static HIDDEN_AGENTS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+static CLAUDE_QUOTA_OPT_IN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn claude_quota_opt_in() -> bool {
+    CLAUDE_QUOTA_OPT_IN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_claude_quota_opt_in(on: bool, ui: &MainWindow) {
+    CLAUDE_QUOTA_OPT_IN.store(on, std::sync::atomic::Ordering::Relaxed);
+    ui.global::<Prefs>().invoke_changed();
+}
+
+pub fn hidden_agents() -> Vec<String> {
+    HIDDEN_AGENTS.lock().map(|g| g.clone()).unwrap_or_default()
+}
+pub fn set_hidden_agents(list: Vec<String>, ui: &MainWindow) {
+    if let Ok(mut g) = HIDDEN_AGENTS.lock() {
+        *g = list;
+    }
+    ui.global::<Prefs>().invoke_changed();
+}
 
 pub fn lyrics_on() -> bool {
     LYRICS.load(Ordering::Relaxed)
@@ -54,6 +78,10 @@ fn path() -> std::path::PathBuf {
 
 pub fn init(ui: &MainWindow) {
     let f: File = std::fs::read_to_string(path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    if let Ok(mut g) = HIDDEN_AGENTS.lock() {
+        *g = f.hidden_agents.clone();
+    }
+    CLAUDE_QUOTA_OPT_IN.store(f.claude_quota_opt_in, std::sync::atomic::Ordering::Relaxed);
     // Home layout: migrate the old show/hide flags into the default grid when no layout was saved yet
     let layout = f.home_layout.clone().or_else(|| {
         if f.home_weather && f.home_next && f.home_music {
@@ -94,6 +122,8 @@ pub fn init(ui: &MainWindow) {
                 remind_presets: rp.iter().collect(),
                 home_layout: Some(home.0),
                 home_edit_seen: home.1,
+                hidden_agents: hidden_agents(),
+                claude_quota_opt_in: claude_quota_opt_in(),
             };
             let cols_changed = COLS.swap(f.shelf_cols, Ordering::Relaxed) != f.shelf_cols;
             LYRICS.store(f.show_lyrics, Ordering::Relaxed);

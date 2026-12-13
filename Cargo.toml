@@ -1,6 +1,6 @@
 [package]
 name = "notch"
-version = "0.3.0"
+version = "0.5.0"
 edition = "2021"
 description = "A minimalist dynamic notch for Windows 11"
 license = "MIT"
@@ -15,9 +15,9 @@ windows = { version = "0.62", features = [
   "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi",
   "Win32_UI_HiDpi", "Win32_System_Registry", "Win32_UI_Shell", "Win32_System_Threading",
   "Win32_UI_Input_KeyboardAndMouse", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole",
-  "Win32_System_LibraryLoader", "Win32_System_Power", "Win32_System_SystemInformation", "Win32_UI_Accessibility", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_Time", "Win32_Globalization", "Win32_System_Diagnostics_Debug", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Graphics_Dwm", "Win32_System_IO", "Win32_System_Shutdown", "Win32_Storage_FileSystem",
-  "Media_Control", "Devices_Radios", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_System_Performance", "Storage_Streams", "Foundation", "Foundation_Collections",
-  "Devices_Enumeration", "Networking_Connectivity",
+  "Win32_System_LibraryLoader", "Win32_System_Power", "Win32_System_SystemInformation", "Win32_UI_Accessibility", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_Time", "Win32_Globalization", "Win32_System_Diagnostics_Debug", "Win32_System_Com", "Win32_System_WinRT", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_Media_MediaFoundation", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Graphics_Dwm", "Win32_System_IO", "Win32_System_Shutdown", "Win32_Storage_FileSystem",
+  "Globalization", "Media_Control", "Media_Ocr", "Graphics_Imaging", "Devices_Radios", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_NetworkManagement_WiFi", "Win32_System_Performance", "Storage_Streams", "Foundation", "Foundation_Collections",
+  "Devices_Enumeration", "Devices_Bluetooth", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Properties", "Networking_Connectivity",
 ] }
 windows-core = "0.62"
 windows-collections = "0.3"
