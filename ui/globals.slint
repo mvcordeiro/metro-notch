@@ -7,6 +7,7 @@ export global Theme {
     in-out property <color> on-accent: #001726;
     in-out property <length> corner: 24px;
     in-out property <bool> reduced-motion: false;
+    in-out property <float> scene-t: 0;     // seconds, advanced by src/scene.rs only while a moving scene is on screen
     // Semantic palette (set by src/appearance.rs from the chosen theme)
     in-out property <color> island-bg: #000000;
     in-out property <color> text: #ffffff;
@@ -116,6 +117,21 @@ export global TimerState {
     in-out property <bool> ambient-playing: false;
     in-out property <float> ambient-volume: 0.45;
     in-out property <bool> ambient-sync: true;
+    // Timer options (persisted by src/timer.rs)
+    in-out property <bool> opts-open: false;
+    in-out property <bool> auto-next: true;     // start the next phase by itself, or stop and wait
+    in-out property <bool> notify: true;
+    in-out property <int> warn-min: 0;          // heads-up notification this many minutes before a phase ends (0 = off)
+    in-out property <bool> chime-on: true;
+    in-out property <int> chime-kind: 0;        // 0 soft, 1 bell, 2 digital
+    in-out property <float> chime-volume: 0.6;
+    callback set-auto-next(bool);
+    callback set-notify(bool);
+    callback set-warn(int);
+    callback set-chime-on(bool);
+    callback set-chime-kind(int);
+    callback set-chime-volume(float);
+    callback test-chime();
     callback start(int, int);   // focus, break minutes; starts immediately
     callback toggle();          // pause/resume (starts the selected preset if idle)
     callback reset();
@@ -215,6 +231,7 @@ export global HomeState {
 }
 
 export global Settings {
+    in-out property <length> app-h;          // content height of the current Appearance section (Settings page fits it)
     in-out property <bool> open-on-hover: true;
     in-out property <bool> launch-at-startup: false;
     in-out property <int> hover-delay: 1;   // 0 instant, 1 short(150ms), 2 long(400ms)

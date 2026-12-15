@@ -378,8 +378,10 @@ export component MusicW inherits Rectangle {
         text: MusicState.has-session ? MusicState.app-name : ""; color: Theme.faint; font-size: Tokens.fs-micro; overflow: elide;
     }
     // Compact: like and play share the row above the title. Larger tiles keep Like with transport.
-    if root.narrow && !root.tall && MusicState.has-session : LikeButton {
+    // The heart keeps its slot while the track changes (has-session flickers on Next), so the buttons never shift under the cursor.
+    if root.narrow && !root.tall : LikeButton {
         x: parent.width - 74px; y: 14px; size: 26px;
+        opacity: MusicState.has-session ? 1 : 0; enabled: MusicState.has-session;
     }
     if root.narrow && !root.tall : IconButton { circle: true;
         x: parent.width - 44px; y: 14px; size: 28px; label: MusicState.playing ? @tr("Pause") : @tr("Play"); fill: root.ink; ink: Theme.light-mode ? #ffffff : Theme.island-bg;
@@ -396,7 +398,7 @@ export component MusicW inherits Rectangle {
             clicked => { MusicState.play-pause(); }
         }
         IconButton { circle: true; size: 26px; label: @tr("Next"); path: "M16 5h2v14h-2zM4 5v14l11-7z"; fill: transparent; hover-fill: Theme.text.with-alpha(Tokens.a-fill); clicked => { MusicState.next(); } }
-        if MusicState.has-session : LikeButton { size: 26px; }
+        LikeButton { size: 26px; opacity: MusicState.has-session ? 1 : 0; enabled: MusicState.has-session; }
     }
     // synced lyrics (wide tiles only): always two or more lines (current + next, then previous / next-next as space allows)
     if root.nl >= 2 : Text {
@@ -603,7 +605,7 @@ export component BatteryW inherits Rectangle {
     clip: true;
     if ControlsState.has-battery : StatBar {
         x: 16px; y: parent.height - 24px; width: parent.width - 32px; height: 10px; fraction: ControlsState.battery-pct / 100; tint: root.ink;
-        tile-x: 0px; tile-y: 0px; tile-w: root.width; tile-h: root.height;
+        tile-x: 0px; tile-y: 0px; tile-w: root.width; tile-h: root.height; tile-horizontal: true;
     }
     Head { x: 16px; y: 14px; width: parent.width - 32px; glyph: ControlsState.charging ? "\u{EA93}" : "\u{EBAA}"; text: ControlsState.charging ? @tr("Charging") : @tr("Battery"); ink: root.ink; }
     if !ControlsState.has-battery : Text {

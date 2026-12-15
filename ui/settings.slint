@@ -112,10 +112,13 @@ export component SettingsPage inherits Rectangle {
 
     if Settings.sub-tab == 0 : HorizontalLayout {
         y: 44px; height: parent.height - 44px;
+        property <length> need: 40px + max(beh.preferred-height, max(per.preferred-height, ceil(root.page-names.length / 2) * 48px)) + 12px;
+        changed need => { Settings.app-h = self.need; Settings.sub-changed(); }
+        init => { Settings.app-h = self.need; Settings.sub-changed(); }
         padding-left: Skin.page-pad; padding-right: Skin.page-pad; spacing: 20px;
         Group {
             title: @tr("Behavior"); horizontal-stretch: 1.05; reset => { root.reset-behavior(); }
-            VerticalLayout {
+            beh := VerticalLayout {
                 y: 40px; spacing: Tokens.s1; alignment: start;
                 Row {
                     label: @tr("Open on hover");
@@ -143,7 +146,7 @@ export component SettingsPage inherits Rectangle {
         }
         Group {
             title: @tr("Personal"); reset => { root.reset-personal(); }
-            VerticalLayout {
+            per := VerticalLayout {
                 y: 40px; spacing: Tokens.s1; alignment: start;
                 FieldLabel { text: @tr("Language"); }
                 Segmented { options: ["English", "Português"]; current: Settings.language;
@@ -166,6 +169,9 @@ export component SettingsPage inherits Rectangle {
     // Custom quick actions shown as tiles on the Controls page.
     if Settings.sub-tab == 2 : Rectangle {
         y: 44px; height: parent.height - 44px;
+        property <length> need: 84px + max(ControlsState.custom.length * 44px, 28px) + (ControlsState.custom.length < 6 ? 60px : 12px);
+        changed need => { Settings.app-h = self.need; Settings.sub-changed(); }
+        init => { Settings.app-h = self.need; Settings.sub-changed(); }
         property <string> new-label;
         property <string> new-cmd;
         SectionTitle { x: Skin.page-pad; y: 0; text: @tr("Quick actions"); }
@@ -204,6 +210,9 @@ export component SettingsPage inherits Rectangle {
     // Calendar links (iCal / ICS URLs), up to 3.
     if Settings.sub-tab == 4 : Rectangle {
         y: 44px; height: parent.height - 44px;
+        property <length> need: 84px + max(AgendaState.links.length * 44px, 28px) + 26px + (AgendaState.links.length < 3 ? 60px : 12px);
+        changed need => { Settings.app-h = self.need; Settings.sub-changed(); }
+        init => { Settings.app-h = self.need; Settings.sub-changed(); }
         SectionTitle { x: Skin.page-pad; y: 0; text: @tr("Calendar links"); }
         Text {
             x: Skin.page-pad; y: 38px; width: parent.width - 2 * Skin.page-pad; height: 32px; wrap: word-wrap; font-size: Tokens.fs-caption; color: Theme.dim;

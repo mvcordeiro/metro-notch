@@ -33,6 +33,7 @@ mod reminders;
 mod settings;
 mod sysinfo;
 mod shell;
+mod scene;
 mod shelf;
 mod timer;
 mod zones;
@@ -92,6 +93,7 @@ fn main() {
                 color_snippets::init(&ui, &shell);
                 calc::init(&ui, &shell);
                 gh_pulse::init(&ui, &shell);
+                scene::init(&ui, &shell);
                 t2.stop();
                 // Dev/screenshot aid: NOTCH_PAGE=<n> opens the island on that page and keeps it open.
                 if let Some(n) = std::env::var("NOTCH_PAGE").ok().and_then(|v| v.parse::<usize>().ok()) {

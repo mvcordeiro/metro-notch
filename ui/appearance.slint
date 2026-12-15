@@ -5,6 +5,7 @@ import { Appearance } from "theme.slint";
 import { Segmented, Switch } from "widgets.slint";
 import { Prefs } from "prefs.slint";
 import { FlarePair } from "flare.slint";
+import { NpSlots, Extras, Activity } from "hud.slint";
 import { LabeledSlider, ThemeCard, HexField, TextLink, SectionTitle, FieldLabel, Swatch } from "widgets2.slint";
 
 // Scaled-down live preview of the island reflecting theme, mode, radius, width, accent and font.
@@ -70,37 +71,140 @@ component StatStyleCard inherits Rectangle {
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
+// One slot of the now-playing notch: what goes there.
+component NpPicker inherits Rectangle {
+    in property <string> label;
+    in property <int> current;
+    callback picked(int);
+    height: 40px;
+    Text { x: 0; width: 70px; height: parent.height; text: root.label; color: Theme.text.with-alpha(0.9); font-size: Tokens.fs-body; vertical-alignment: center; }
+    Segmented {
+        x: 76px; y: 4px; width: parent.width - 76px; height: 32px;
+        options: [@tr("None"), @tr("Art"), @tr("Clock / Timer"), @tr("Weather")];
+        current: root.current;
+        picked(i) => { root.picked(i); }
+    }
+}
+
+// Live look of the closed now-playing notch with the chosen slots.
+component NpPreview inherits Rectangle {
+    background: #4a505c; border-radius: Tokens.r-lg; clip: true;
+    Rectangle { y: parent.height - 14px; height: 14px; background: #00000030; }
+    pill := Rectangle {
+        property <length> r: Appearance.mode == 2 ? self.height / 2 : 16px;
+        x: (parent.width - self.width) / 2; y: Appearance.mode == 2 ? 5px : 0px;
+        width: Activity.np-w; height: 40px;
+        background: Theme.island-bg;
+        border-bottom-left-radius: self.r; border-bottom-right-radius: self.r;
+        border-top-left-radius: Appearance.mode == 2 ? self.r : 0px; border-top-right-radius: self.border-top-left-radius;
+        clip: true;
+        NpSlots { width: parent.width; height: parent.height; np-h: parent.height; np-r: parent.r; }
+    }
+    FlarePair { bx: pill.x; bw: pill.width; by: pill.y; r: 6px; }
+}
+
+// Settings > Appearance. Four sections behind one switcher, so each screen holds one job:
+// Theme (look and colour), Position (where and how big), Style (shape, motion, type, bars), Now playing (closed notch while music plays).
 export component AppearanceTab inherits Flickable {
     property <bool> fonts-open: false;
+    property <int> sub: 0;
     property <[color]> accents: [#4cc2ff, #7ee0a6, #ffb454, #ff7aa8, #a99bff];
-    // Theme column: compact two-per-row theme cards, then accent swatches and hex field
-    property <int> theme-count: 18;   // cards in the list below; rows grow two at a time
-    property <length> theme-y: 42px + auto-fields.preferred-height;
-    property <length> accent-y: root.theme-y + ceil(root.theme-count / 2) * 38px + 6px;
-    property <length> col-h: max(root.accent-y + 92px + 40px, 40px + style-fields.preferred-height);
+    property <length> body-y: 104px;
+    // Measured content height of each section (from the layouts themselves), so the Settings page fits it exactly.
+    property <length> body-h: root.sub == 0 ? max(34px + 6 * 38px, 190px + auto-fields.preferred-height) + 12px
+        : (root.sub == 1 ? 40px + max(lay-l.preferred-height, lay-r.preferred-height) + 12px
+        : (root.sub == 2 ? max(40px + sty-l.preferred-height, 190px + 40px + (root.fonts-open ? 256px : 0px)) + 12px
+        : 34px + np-fields.preferred-height + 12px));
+    changed body-h => { Settings.app-h = root.body-y + root.body-h; Settings.sub-changed(); }
+    init => { Settings.app-h = root.body-y + root.body-h; Settings.sub-changed(); }
     content-width: self.width;
-    content-height: max(self.height, stat-styles.y + stat-styles.height + 12px);
+    content-height: max(self.height, root.body-y + root.body-h + 12px);
     function reset-theme() { Appearance.theme = 0; Appearance.auto-theme = 0; Appearance.radius = -1; Appearance.accent-hex = ""; Appearance.custom-bg = ""; Appearance.custom-ink = ""; Settings.accent-index = 0; Settings.changed(); }
     function reset-display() {
-        Appearance.mode = 0; Appearance.h-align = 1; Appearance.h-offset = 0; Appearance.top-margin = 0; Appearance.closed-w = 200;
+        Appearance.mode = 0; Appearance.h-align = 1; Appearance.h-offset = 0; Appearance.top-margin = 0; Appearance.closed-w = 200; Appearance.width-scale = 100;
         Settings.changed();
     }
     function reset-style() {
-        Appearance.width-scale = 100; Appearance.radius = -1; Appearance.inner-radius = 14; Appearance.nav-title-mode = 0; Appearance.anim = 0; Appearance.anim-speed = 100; Appearance.font-name = "Segoe UI";
+        Appearance.radius = -1; Appearance.inner-radius = 14; Appearance.nav-title-mode = 0; Appearance.anim = 0; Appearance.anim-speed = 100; Appearance.font-name = "Segoe UI";
         Settings.changed();
     }
-    Preview { x: Skin.page-pad; y: 0; width: parent.width - 2 * Skin.page-pad; height: 54px; }
+    // A kind can sit in one slot only: picking one that another slot holds swaps the two.
+    function set-slot(slot: int, v: int) {
+        let old = slot == 0 ? Extras.np-left : (slot == 1 ? Extras.np-center : Extras.np-right);
+        if (v != 0) {
+            if (slot != 0 && Extras.np-left == v) { Extras.np-left = old; }
+            if (slot != 1 && Extras.np-center == v) { Extras.np-center = old; }
+            if (slot != 2 && Extras.np-right == v) { Extras.np-right = old; }
+        }
+        if (slot == 0) { Extras.np-left = v; }
+        if (slot == 1) { Extras.np-center = v; }
+        if (slot == 2) { Extras.np-right = v; }
+        Settings.changed();
+    }
+    function reset-playing() {
+        Extras.np-left = 1; Extras.np-center = 2; Extras.np-right = 3; Extras.np-weather = 0;
+        Settings.changed();
+    }
+    if root.sub != 3 : Preview { x: Skin.page-pad; y: 0; width: parent.width - 2 * Skin.page-pad; height: 54px; }
+    if root.sub == 3 : NpPreview { x: Skin.page-pad; y: 0; width: parent.width - 2 * Skin.page-pad; height: 54px; }
+    Segmented {
+        x: Skin.page-pad; y: 62px; width: parent.width - 2 * Skin.page-pad; height: 32px;
+        options: [@tr("Theme"), @tr("Layout"), @tr("Style"), @tr("Now playing")];
+        current: root.sub;
+        picked(i) => { root.sub = i; root.fonts-open = false; root.content-y = 0px; Settings.app-h = root.body-y + root.body-h; Settings.sub-changed(); }
+    }
+
+    // --- Theme: cards on the left, accent and automatic light/dark on the right
     HorizontalLayout {
-        y: 62px; width: root.width; height: root.col-h;
-        padding-left: Skin.page-pad; padding-right: Skin.page-pad; spacing: 16px;
-        // --- Theme cards + custom accent
+        visible: root.sub == 0;
+        y: root.body-y; width: root.width; height: root.body-h;
+        padding-left: Skin.page-pad; padding-right: Skin.page-pad; spacing: 20px;
         Rectangle {
-            min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+            min-width: 0px; preferred-width: 0px; horizontal-stretch: 3;
             SectionTitle { x: 0; y: 0; text: @tr("Theme"); }
             TextLink { x: parent.width - self.width; y: 3px; label: @tr("Reset"); clicked => { root.reset-theme(); } }
+            for t[i] in [
+                { n: 0, l: "Notch", yr: "Original", bg: #000000, ink: #ffffff, ac: #4cc2ff },
+                { n: 8, l: "95 / 98", yr: "1995", bg: #c0c0c0, ink: #000000, ac: #000080 },
+                { n: 9, l: "XP", yr: "2001", bg: #ece9d8, ink: #000000, ac: #0054e3 },
+                { n: 10, l: "Vista", yr: "2007", bg: #1a2838, ink: #ffffff, ac: #3ca8f0 },
+                { n: 11, l: "7", yr: "2009", bg: #dce9f7, ink: #1e3250, ac: #3399ff },
+                { n: 12, l: "8 Metro", yr: "2012", bg: #1d0f3c, ink: #ffffff, ac: #00aba9 },
+                { n: 13, l: "10", yr: "2015", bg: #1f1f1f, ink: #ffffff, ac: #0078d7 },
+                { n: 14, l: "11", yr: "2021", bg: #202020, ink: #ffffff, ac: #60cdff },
+                { n: 15, l: "Liquid Glass", yr: "Spatial", bg: #1a1c22, ink: #ffffff, ac: #0a96ff },
+                { n: 16, l: "Nothing OS", yr: "OLED", bg: #000000, ink: #ffffff, ac: #d71921 },
+                { n: 17, l: "macOS Aqua", yr: "2001", bg: #dce1e8, ink: #12161e, ac: #1b76f2 },
+                { n: 18, l: "Chameleon", yr: "OKLCH", bg: #182230, ink: #f2f6ff, ac: #5ec8ff },
+                { n: 19, l: "Y2K Chrome", yr: "2000", bg: #c6d0dd, ink: #0c141f, ac: #00c8ff },
+                { n: 20, l: "iOS 6", yr: "Skeuo", bg: #21242a, ink: #f6f8fc, ac: #3889f2 },
+                { n: 21, l: "Frutiger", yr: "Metro", bg: #0c2233, ink: #ffffff, ac: #00d8eb },
+                { n: 22, l: "Catppuccin", yr: "Mocha", bg: #1e1e2e, ink: #cdd6f4, ac: #cba6f7 },
+                { n: 23, l: "Tokyo Night", yr: "Dev", bg: #1a1b26, ink: #c0caf5, ac: #7aa2f7 },
+                { n: 24, l: "Frutiger Aero", yr: "Glass", bg: #ddf3f9, ink: #12313b, ac: #107198 }
+            ] : ThemeCard {
+                x: mod(i, 3) * ((parent.width - 12px) / 3 + 6px); y: 34px + floor(i / 3) * 38px; width: (parent.width - 12px) / 3; height: 34px;
+                label: t.l + " · " + t.yr; bg: t.bg; ink: t.ink; acc: t.ac; on: Appearance.theme == t.n;
+                clicked => { if (Appearance.theme != t.n) { Appearance.radius = -1; } Appearance.theme = t.n; Settings.changed(); }
+            }
+        }
+        Rectangle {
+            min-width: 0px; preferred-width: 0px; horizontal-stretch: 2;
+            SectionTitle { x: 0; y: 0; text: @tr("Accent"); }
+            for c[i] in root.accents : Swatch {
+                x: i * 40px; y: 34px; c: c; label: "Accent " + (i + 1);
+                on: Appearance.accent-hex == "" && Settings.accent-index == i;
+                clicked => { Appearance.accent-hex = ""; Settings.accent-index = i; Settings.changed(); }
+            }
+            FieldLabel { y: 76px; text: @tr("Custom accent (hex)"); }
+            HexField {
+                y: 100px; label: @tr("Custom accent (hex)"); text: Appearance.accent-hex;
+                edited(s) => { Appearance.accent-hex = s; Settings.changed(); }
+                focus-changed(f) => { Appearance.focus-input(f); }
+            }
+            SectionTitle { x: 0; y: 156px; text: @tr("Automatic light/dark mode"); }
             auto-fields := VerticalLayout {
-                y: 34px; width: parent.width; alignment: start; spacing: 4px;
-                FieldLabel { text: @tr("Automatic light/dark mode"); }
+                y: 190px; width: parent.width; alignment: start; spacing: 4px;
                 Segmented {
                     options: [@tr("Off"), @tr("Sun"), @tr("Fixed")]; current: Appearance.auto-theme;
                     picked(i) => { Appearance.auto-theme = i; Settings.changed(); }
@@ -126,50 +230,19 @@ export component AppearanceTab inherits Flickable {
                     committed(v) => { Appearance.auto-dark-min = v; Settings.changed(); }
                 }
             }
-            // Themes, two per row
-            for t[i] in [
-                { n: 0, l: "Notch", yr: "Original", bg: #000000, ink: #ffffff, ac: #4cc2ff },
-                { n: 8, l: "95 / 98", yr: "1995", bg: #c0c0c0, ink: #000000, ac: #000080 },
-                { n: 9, l: "XP", yr: "2001", bg: #ece9d8, ink: #000000, ac: #0054e3 },
-                { n: 10, l: "Vista", yr: "2007", bg: #1a2838, ink: #ffffff, ac: #3ca8f0 },
-                { n: 11, l: "7", yr: "2009", bg: #dce9f7, ink: #1e3250, ac: #3399ff },
-                { n: 12, l: "8 Metro", yr: "2012", bg: #1d0f3c, ink: #ffffff, ac: #00aba9 },
-                { n: 13, l: "10", yr: "2015", bg: #1f1f1f, ink: #ffffff, ac: #0078d7 },
-                { n: 14, l: "11", yr: "2021", bg: #202020, ink: #ffffff, ac: #60cdff },
-                { n: 15, l: "Liquid Glass", yr: "Spatial", bg: #1a1c22, ink: #ffffff, ac: #0a96ff },
-                { n: 16, l: "Nothing OS", yr: "OLED", bg: #000000, ink: #ffffff, ac: #d71921 },
-                { n: 17, l: "macOS Aqua", yr: "2001", bg: #dce1e8, ink: #12161e, ac: #1b76f2 },
-                { n: 18, l: "Chameleon", yr: "OKLCH", bg: #182230, ink: #f2f6ff, ac: #5ec8ff },
-                { n: 19, l: "Y2K Chrome", yr: "2000", bg: #c6d0dd, ink: #0c141f, ac: #00c8ff },
-                { n: 20, l: "iOS 6", yr: "Skeuo", bg: #21242a, ink: #f6f8fc, ac: #3889f2 },
-                { n: 21, l: "Frutiger", yr: "Metro", bg: #0c2233, ink: #ffffff, ac: #00d8eb },
-                { n: 22, l: "Catppuccin", yr: "Mocha", bg: #1e1e2e, ink: #cdd6f4, ac: #cba6f7 },
-                { n: 23, l: "Tokyo Night", yr: "Dev", bg: #1a1b26, ink: #c0caf5, ac: #7aa2f7 },
-                { n: 24, l: "Frutiger Aero", yr: "Glass", bg: #ddf3f9, ink: #12313b, ac: #107198 }
-            ] : ThemeCard {
-                x: mod(i, 2) * (parent.width / 2 + 3px); y: root.theme-y + floor(i / 2) * 38px; width: parent.width / 2 - 3px; height: 34px;
-                label: t.l + " · " + t.yr; bg: t.bg; ink: t.ink; acc: t.ac; on: Appearance.theme == t.n;
-                clicked => { if (Appearance.theme != t.n) { Appearance.radius = -1; } Appearance.theme = t.n; Settings.changed(); }
-            }
-            FieldLabel { y: root.accent-y; text: @tr("Accent"); }
-            for c[i] in root.accents : Swatch {
-                x: i * 40px; y: root.accent-y + 24px; c: c; label: "Accent " + (i + 1);
-                on: Appearance.accent-hex == "" && Settings.accent-index == i;
-                clicked => { Appearance.accent-hex = ""; Settings.accent-index = i; Settings.changed(); }
-            }
-            FieldLabel { y: root.accent-y + 66px; text: @tr("Custom accent (hex)"); }
-            HexField {
-                y: root.accent-y + 92px; label: @tr("Custom accent (hex)"); text: Appearance.accent-hex;
-                edited(s) => { Appearance.accent-hex = s; Settings.changed(); }
-                focus-changed(f) => { Appearance.focus-input(f); }
-            }
         }
-        // --- Display, position
+    }
+
+    // --- Layout: where the notch sits and how big it is
+    HorizontalLayout {
+        visible: root.sub == 1;
+        y: root.body-y; width: root.width; height: root.body-h;
+        padding-left: Skin.page-pad; padding-right: Skin.page-pad; spacing: 20px;
         Rectangle {
             min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
             SectionTitle { x: 0; y: 0; text: @tr("Display"); }
             TextLink { x: parent.width - self.width; y: 3px; label: @tr("Reset"); clicked => { root.reset-display(); } }
-            VerticalLayout {
+            lay-l := VerticalLayout {
                 y: 40px; width: parent.width; spacing: 6px; alignment: start;
                 Segmented { options: [@tr("Edge"), @tr("Notch"), @tr("Island"), @tr("Hidden")]; current: Appearance.mode;
                     picked(i) => { Appearance.mode = i; Settings.changed(); } }
@@ -178,21 +251,34 @@ export component AppearanceTab inherits Flickable {
                     picked(i) => { Appearance.h-align = i; Settings.changed(); } }
                 LabeledSlider { min: -400; max: 400; value: Appearance.h-offset; suffix: " px"; label: @tr("Horizontal offset");
                     committed(v) => { Appearance.h-offset = v; Settings.changed(); } }
-                LabeledSlider { min: 0; max: 60; value: Appearance.top-margin; suffix: " px"; label: @tr("Top margin");
-                    committed(v) => { Appearance.top-margin = v; Settings.changed(); } }
-                LabeledSlider { min: 120; max: 320; value: Appearance.closed-w; suffix: " px"; label: @tr("Closed width");
-                    committed(v) => { Appearance.closed-w = v; Settings.changed(); } }
             }
         }
-        // --- Size, animation, font
         Rectangle {
             min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
-            SectionTitle { x: 0; y: 0; text: @tr("Style"); }
-            TextLink { x: parent.width - self.width; y: 3px; label: @tr("Reset"); clicked => { root.reset-style(); } }
-            style-fields := VerticalLayout {
+            SectionTitle { x: 0; y: 0; text: @tr("Size"); }
+            lay-r := VerticalLayout {
                 y: 40px; width: parent.width; spacing: 6px; alignment: start;
                 LabeledSlider { min: 100; max: 140; value: Appearance.width-scale; suffix: " %"; label: @tr("Width");
                     committed(v) => { Appearance.width-scale = v; Settings.changed(); } }
+                LabeledSlider { min: 120; max: 320; value: Appearance.closed-w; suffix: " px"; label: @tr("Closed width");
+                    committed(v) => { Appearance.closed-w = v; Settings.changed(); } }
+                LabeledSlider { min: 0; max: 60; value: Appearance.top-margin; suffix: " px"; label: @tr("Top margin");
+                    committed(v) => { Appearance.top-margin = v; Settings.changed(); } }
+            }
+        }
+    }
+
+    // --- Style: shape and motion on the left, stat bars and type on the right
+    HorizontalLayout {
+        visible: root.sub == 2;
+        y: root.body-y; width: root.width; height: root.body-h;
+        padding-left: Skin.page-pad; padding-right: Skin.page-pad; spacing: 20px;
+        Rectangle {
+            min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+            SectionTitle { x: 0; y: 0; text: @tr("Shape and motion"); }
+            TextLink { x: parent.width - self.width; y: 3px; label: @tr("Reset"); clicked => { root.reset-style(); } }
+            sty-l := VerticalLayout {
+                y: 40px; width: parent.width; spacing: 6px; alignment: start;
                 LabeledSlider { min: 0; max: 48; value: Theme.corner / 1px; suffix: " px"; label: @tr("Outer corner radius");
                     committed(v) => { Appearance.radius = v; Settings.changed(); } }
                 LabeledSlider { min: 2; max: 28; value: Appearance.inner-radius; suffix: " px"; label: @tr("Inner corner radius");
@@ -205,60 +291,86 @@ export component AppearanceTab inherits Flickable {
                     picked(i) => { Appearance.anim = i; Settings.changed(); } }
                 LabeledSlider { min: 50; max: 200; value: Appearance.anim-speed; suffix: " %"; label: @tr("Animation speed");
                     committed(v) => { Appearance.anim-speed = v; Settings.changed(); } }
-                FieldLabel { text: @tr("Font"); }
+            }
+        }
+        Rectangle {
+            min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+            SectionTitle { x: 0; y: 0; text: @tr("Stat bars"); }
+            Text { x: 0; y: 28px; width: parent.width; text: @tr("How percentages are drawn: CPU, battery, music progress"); font-size: Tokens.fs-caption; color: Theme.faint; wrap: word-wrap; }
+            for k[i] in [@tr("Line"), @tr("Fill"), @tr("Segments")] : StatStyleCard {
+                x: i * ((parent.width - 16px) / 3 + 8px); y: 66px; width: (parent.width - 16px) / 3;
+                kind: i; label: k; on: Prefs.stat-style == i;
+                clicked => { Prefs.stat-style = i; Prefs.changed(); }
+            }
+            SectionTitle { x: 0; y: 154px; text: @tr("Font"); }
+            VerticalLayout {
+                y: 190px; width: parent.width; spacing: 6px; alignment: start;
+        Rectangle {
+            height: 40px; border-radius: Tokens.r-md; background: Theme.text.with-alpha(Tokens.a-wash);
+            accessible-role: button; accessible-label: @tr("Font");
+            Text { x: 12px; width: 36px; height: parent.height; text: "Aa"; font-family: Appearance.font-name; font-size: Tokens.fs-title; vertical-alignment: center; color: Theme.text; }
+            Text { x: 52px; width: parent.width - 80px; height: parent.height; text: Appearance.font-name; font-family: Appearance.font-name; font-size: Tokens.fs-label; vertical-alignment: center; overflow: elide; color: Theme.dim; }
+            Path { x: parent.width - 24px; y: 16px; width: 10px; height: 8px; viewbox-width: 10; viewbox-height: 8;
+                commands: root.fonts-open ? "M1 6l4-4 4 4" : "M1 2l4 4 4-4"; stroke: Theme.dim; stroke-width: 1.5px; fill: transparent; }
+            TouchArea { mouse-cursor: pointer; clicked => { root.fonts-open = !root.fonts-open; } }
+            if root.fonts-open : Rectangle {
+                x: 0; y: parent.height + 6px; width: parent.width; height: 250px; border-radius: Tokens.r-md; clip: true;
+                background: Theme.island-bg; border-width: 1px; border-color: Theme.text.with-alpha(0.25);
                 Rectangle {
-                    height: 40px; border-radius: Tokens.r-md; background: Theme.text.with-alpha(Tokens.a-wash);
-                    accessible-role: button; accessible-label: @tr("Font");
-                    Text { x: 12px; width: 36px; height: parent.height; text: "Aa"; font-family: Appearance.font-name; font-size: Tokens.fs-title; vertical-alignment: center; color: Theme.text; }
-                    Text { x: 52px; width: parent.width - 80px; height: parent.height; text: Appearance.font-name; font-family: Appearance.font-name; font-size: Tokens.fs-label; vertical-alignment: center; overflow: elide; color: Theme.dim; }
-                    Path { x: parent.width - 24px; y: 16px; width: 10px; height: 8px; viewbox-width: 10; viewbox-height: 8;
-                        commands: root.fonts-open ? "M1 6l4-4 4 4" : "M1 2l4 4 4-4"; stroke: Theme.dim; stroke-width: 1.5px; fill: transparent; }
-                    TouchArea { mouse-cursor: pointer; clicked => { root.fonts-open = !root.fonts-open; } }
-                    if root.fonts-open : Rectangle {
-                        x: 0; y: -258px; width: parent.width; height: 250px; border-radius: Tokens.r-md; clip: true;
-                        background: Theme.island-bg; border-width: 1px; border-color: Theme.text.with-alpha(0.25);
-                        Rectangle {
-                            x: 6px; y: 6px; width: parent.width - 12px; height: 30px; border-radius: Tokens.r-sm; background: Theme.text.with-alpha(Tokens.a-fill);
-                            border-width: fq.has-focus ? 1px : 0px; border-color: Theme.accent;
-                            Path { x: 9px; y: 9px; width: 12px; height: 12px; viewbox-width: 24; viewbox-height: 24;
-                                commands: "M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM16 16l5 5"; stroke: Theme.dim; stroke-width: 2.4px; fill: transparent; stroke-line-cap: round; }
-                            fq := TextInput {
-                                x: 30px; width: parent.width - 38px; height: 18px; y: 6px; font-size: Tokens.fs-label; color: Theme.text; single-line: true;
-                                accessible-label: @tr("Search fonts");
-                                edited => { Appearance.filter-fonts(self.text); }
-                                changed has-focus => { Appearance.focus-input(self.has-focus); }
-                            }
-                            if fq.text == "" : Text { x: 30px; y: 6px; text: @tr("Search fonts"); font-size: Tokens.fs-label; color: Theme.faint; }
-                        }
-                        Flickable {
-                            y: 42px; height: parent.height - 42px;
-                            content-height: Appearance.fonts.length * 40px;
-                            for f[i] in Appearance.fonts : Rectangle {
-                                y: i * 40px; height: 40px; width: parent.width;
-                                property <bool> sel: f == Appearance.font-name;
-                                background: sel ? Theme.accent : (fa.has-hover ? Theme.text.with-alpha(Tokens.a-fill) : transparent);
-                                accessible-role: button; accessible-label: f;
-                                Text { x: 12px; width: 36px; height: parent.height; text: "Aa"; font-family: f; font-size: Tokens.fs-title;
-                                    vertical-alignment: center; color: sel ? Theme.on-accent : Theme.text; }
-                                Text { x: 52px; width: parent.width - 62px; height: parent.height; text: f; font-family: f; font-size: Tokens.fs-label;
-                                    vertical-alignment: center; overflow: elide; color: sel ? Theme.on-accent : Theme.dim; }
-                                fa := TouchArea { mouse-cursor: pointer; clicked => { Appearance.font-name = f; Settings.changed(); root.fonts-open = false; Appearance.filter-fonts(""); } }
-                            }
-                        }
+                    x: 6px; y: 6px; width: parent.width - 12px; height: 30px; border-radius: Tokens.r-sm; background: Theme.text.with-alpha(Tokens.a-fill);
+                    border-width: fq.has-focus ? 1px : 0px; border-color: Theme.accent;
+                    Path { x: 9px; y: 9px; width: 12px; height: 12px; viewbox-width: 24; viewbox-height: 24;
+                        commands: "M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM16 16l5 5"; stroke: Theme.dim; stroke-width: 2.4px; fill: transparent; stroke-line-cap: round; }
+                    fq := TextInput {
+                        x: 30px; width: parent.width - 38px; height: 18px; y: 6px; font-size: Tokens.fs-label; color: Theme.text; single-line: true;
+                        accessible-label: @tr("Search fonts");
+                        edited => { Appearance.filter-fonts(self.text); }
+                        changed has-focus => { Appearance.focus-input(self.has-focus); }
+                    }
+                    if fq.text == "" : Text { x: 30px; y: 6px; text: @tr("Search fonts"); font-size: Tokens.fs-label; color: Theme.faint; }
+                }
+                Flickable {
+                    y: 42px; height: parent.height - 42px;
+                    content-height: Appearance.fonts.length * 40px;
+                    for f[i] in Appearance.fonts : Rectangle {
+                        y: i * 40px; height: 40px; width: parent.width;
+                        property <bool> sel: f == Appearance.font-name;
+                        background: sel ? Theme.accent : (fa.has-hover ? Theme.text.with-alpha(Tokens.a-fill) : transparent);
+                        accessible-role: button; accessible-label: f;
+                        Text { x: 12px; width: 36px; height: parent.height; text: "Aa"; font-family: f; font-size: Tokens.fs-title;
+                            vertical-alignment: center; color: sel ? Theme.on-accent : Theme.text; }
+                        Text { x: 52px; width: parent.width - 62px; height: parent.height; text: f; font-family: f; font-size: Tokens.fs-label;
+                            vertical-alignment: center; overflow: elide; color: sel ? Theme.on-accent : Theme.dim; }
+                        fa := TouchArea { mouse-cursor: pointer; clicked => { Appearance.font-name = f; Settings.changed(); root.fonts-open = false; Appearance.filter-fonts(""); } }
                     }
                 }
             }
         }
+            }
+        }
     }
-    // --- Bars: how percentages are drawn across Controls and Home
-    stat-styles := Rectangle {
-        x: Skin.page-pad; y: 62px + root.col-h + 16px; width: parent.width - 2 * Skin.page-pad; height: 118px;
-        SectionTitle { x: 0; y: 0; text: @tr("Stat bars"); }
-        Text { x: 0; y: 28px; text: @tr("How percentages are drawn: CPU, battery, music progress"); font-size: Tokens.fs-caption; color: Theme.faint; }
-        for k[i] in [@tr("Line"), @tr("Fill"), @tr("Segments")] : StatStyleCard {
-            x: i * ((parent.width - 16px) / 3 + 8px); y: 54px; width: (parent.width - 16px) / 3;
-            kind: i; label: k; on: Prefs.stat-style == i;
-            clicked => { Prefs.stat-style = i; Prefs.changed(); }
+
+    // --- Now playing: what the closed notch shows while music plays (live preview above)
+    Rectangle {
+        visible: root.sub == 3;
+        y: root.body-y; width: root.width; height: root.body-h;
+        SectionTitle { x: Skin.page-pad; y: 0; text: @tr("While music plays"); }
+        TextLink { x: parent.width - self.width - Skin.page-pad; y: 3px; label: @tr("Reset"); clicked => { root.reset-playing(); } }
+        np-fields := VerticalLayout {
+            x: Skin.page-pad; y: 34px; width: parent.width - 2 * Skin.page-pad; spacing: 2px; alignment: start;
+            NpPicker { label: @tr("Left"); current: Extras.np-left; picked(i) => { root.set-slot(0, i); } }
+            NpPicker { label: @tr("Center"); current: Extras.np-center; picked(i) => { root.set-slot(1, i); } }
+            NpPicker { label: @tr("Right"); current: Extras.np-right; picked(i) => { root.set-slot(2, i); } }
+            Rectangle {
+                height: 40px;
+                Text { x: 0; width: 70px; height: parent.height; text: @tr("Weather"); color: Theme.text.with-alpha(0.9); font-size: Tokens.fs-body; vertical-alignment: center; }
+                Segmented {
+                    x: 76px; y: 4px; width: parent.width - 76px; height: 32px;
+                    options: [@tr("Icon and temp"), @tr("Temp"), @tr("Icon")];
+                    current: Extras.np-weather;
+                    picked(i) => { Extras.np-weather = i; Settings.changed(); }
+                }
+            }
         }
     }
 }

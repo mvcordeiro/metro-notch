@@ -446,6 +446,7 @@ pub fn apply(ui: &MainWindow, shell: &Shell, c: &Cfg, accent_idx: i32) {
     crate::auto_theme::arm(c);
     shell.set_geo(Geo::from_cfg(c));
     crate::home_layout::relayout();
+    crate::scene::sync(ui);
 }
 
 /// Re-apply the live Chameleon palette when album art or wallpaper changes.

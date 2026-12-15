@@ -137,8 +137,12 @@ export component MainWindow inherits Window {
                 border-radius: self.width / 2;
                 background: @radial-gradient(circle, #fff8b848 0%, #cbf8ef20 45%, transparent 72%);
             }
-            for bubble in [{ x: 0.12, y: 0.69, size: 80 }, { x: 0.81, y: 0.45, size: 54 }, { x: 0.9, y: 0.62, size: 110 }] : Rectangle {
-                x: parent.width * bubble.x; y: parent.height * bubble.y;
+            // each bubble bobs and sways on its own slow period (driven by Theme.scene-t, see src/scene.rs)
+            for bubble in [{ x: 0.12, y: 0.69, size: 80, p: 7.0, o: 0.0 }, { x: 0.81, y: 0.45, size: 54, p: 5.2, o: 2.1 },
+                           { x: 0.9, y: 0.62, size: 110, p: 9.4, o: 4.3 }, { x: 0.42, y: 0.86, size: 38, p: 6.1, o: 1.2 }] : Rectangle {
+                property <float> a: (Theme.scene-t / bubble.p + bubble.o) * 2 * 3.14159;
+                x: parent.width * bubble.x + 10px * Math.sin(a * 1rad);
+                y: parent.height * bubble.y - 14px * Math.sin(a * 0.5rad + 1rad) - 4px * Math.cos(a * 1rad);
                 width: bubble.size * 1px; height: self.width; border-radius: self.width / 2;
                 border-width: 1px; border-color: #e9feff37;
                 background: @linear-gradient(145deg, #ffffff32 0%, #86d7ff07 40%, #abfff727 100%);

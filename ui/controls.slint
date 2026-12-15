@@ -330,7 +330,7 @@ component BatteryCard inherits Card {
         thick: Prefs.stat-style == 2 ? 4px : 3px;
         fraction: ControlsState.battery-pct / 100;
         tint: root.ink;
-        tile-x: 0px; tile-y: 0px; tile-w: root.width; tile-h: root.height; tile-radius: Tokens.r-md;
+        tile-x: 0px; tile-y: 0px; tile-w: root.width; tile-h: root.height; tile-radius: Tokens.r-md; tile-horizontal: true;
     }
     HorizontalLayout {
         x: 10px; y: 4px; width: parent.width - 20px; height: ControlsState.has-battery ? parent.height - 16px : parent.height - 8px;

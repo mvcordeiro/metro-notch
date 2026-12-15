@@ -25,11 +25,12 @@ struct File {
     #[serde(default)]
     hidden_agents: Vec<String>,
     claude_quota_opt_in: bool,
+    agents_show_remaining: bool,
 }
 
 impl Default for File {
     fn default() -> Self {
-        File { home_weather: true, home_next: true, home_music: true, show_lyrics: true, shelf_cols: 4, stat_style: 0, timer_presets: vec![], remind_presets: vec![15, 60, 180], home_layout: None, home_edit_seen: false, hidden_agents: vec![], claude_quota_opt_in: false }
+        File { home_weather: true, home_next: true, home_music: true, show_lyrics: true, shelf_cols: 4, stat_style: 0, timer_presets: vec![], remind_presets: vec![15, 60, 180], home_layout: None, home_edit_seen: false, hidden_agents: vec![], claude_quota_opt_in: false, agents_show_remaining: false }
     }
 }
 
@@ -45,6 +46,16 @@ static LYRICS: AtomicBool = AtomicBool::new(true);
 static COLS: AtomicI32 = AtomicI32::new(4);
 static HIDDEN_AGENTS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 static CLAUDE_QUOTA_OPT_IN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static AGENTS_SHOW_REMAINING: AtomicBool = AtomicBool::new(false);
+
+pub fn agents_show_remaining() -> bool {
+    AGENTS_SHOW_REMAINING.load(Ordering::Relaxed)
+}
+
+pub fn set_agents_show_remaining(on: bool, ui: &MainWindow) {
+    AGENTS_SHOW_REMAINING.store(on, Ordering::Relaxed);
+    ui.global::<Prefs>().invoke_changed();
+}
 
 pub fn claude_quota_opt_in() -> bool {
     CLAUDE_QUOTA_OPT_IN.load(std::sync::atomic::Ordering::Relaxed)
@@ -82,6 +93,7 @@ pub fn init(ui: &MainWindow) {
         *g = f.hidden_agents.clone();
     }
     CLAUDE_QUOTA_OPT_IN.store(f.claude_quota_opt_in, std::sync::atomic::Ordering::Relaxed);
+    AGENTS_SHOW_REMAINING.store(f.agents_show_remaining, Ordering::Relaxed);
     // Home layout: migrate the old show/hide flags into the default grid when no layout was saved yet
     let layout = f.home_layout.clone().or_else(|| {
         if f.home_weather && f.home_next && f.home_music {
@@ -124,6 +136,7 @@ pub fn init(ui: &MainWindow) {
                 home_edit_seen: home.1,
                 hidden_agents: hidden_agents(),
                 claude_quota_opt_in: claude_quota_opt_in(),
+                agents_show_remaining: agents_show_remaining(),
             };
             let cols_changed = COLS.swap(f.shelf_cols, Ordering::Relaxed) != f.shelf_cols;
             LYRICS.store(f.show_lyrics, Ordering::Relaxed);

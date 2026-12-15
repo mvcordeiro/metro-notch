@@ -29,11 +29,15 @@ pub struct Cfg {
     pub usb: bool,
     pub replace_osd: bool,
     pub hide_edge: bool,
+    pub np_left: i32,
+    pub np_center: i32,
+    pub np_right: i32,
+    pub np_weather: i32,
 }
 
 impl Default for Cfg {
     fn default() -> Self {
-        Cfg { hud: true, charging: true, now_playing: true, wheel_pages: true, wheel_volume: false, bluetooth: true, wifi: true, usb: true, replace_osd: true, hide_edge: false }
+        Cfg { hud: true, charging: true, now_playing: true, wheel_pages: true, wheel_volume: false, bluetooth: true, wifi: true, usb: true, replace_osd: true, hide_edge: false, np_left: 1, np_center: 2, np_right: 3, np_weather: 0 }
     }
 }
 
@@ -164,6 +168,7 @@ fn meter_tick(ui: &MainWindow) {
     }
 }
 
+#[allow(dead_code)] // the equalizer was removed from the now-playing notch; kept until the meter code is deleted
 fn start_meter(ui: &MainWindow) {
     if ui.global::<crate::Theme>().get_reduced_motion() {
         return; // static bars
@@ -219,11 +224,22 @@ pub fn push(ui: &MainWindow, c: &Cfg) {
     e.set_usb(c.usb);
     e.set_replace_osd(c.replace_osd);
     e.set_hide_edge(c.hide_edge);
+    // Each kind (1 art, 2 clock / timer, 3 weather) may sit in one slot only; later duplicates and unknown kinds become empty.
+    let mut slots = [c.np_left, c.np_center, c.np_right];
+    for i in 0..3 {
+        if !(0..=3).contains(&slots[i]) || (slots[i] != 0 && slots[..i].contains(&slots[i])) {
+            slots[i] = 0;
+        }
+    }
+    e.set_np_left(slots[0]);
+    e.set_np_center(slots[1]);
+    e.set_np_right(slots[2]);
+    e.set_np_weather(c.np_weather.clamp(0, 2));
 }
 
 pub fn read(ui: &MainWindow) -> Cfg {
     let e = ui.global::<Extras>();
-    Cfg { hud: e.get_hud(), charging: e.get_charging(), now_playing: e.get_now_playing(), wheel_pages: e.get_wheel_pages(), wheel_volume: e.get_wheel_volume(), bluetooth: e.get_bluetooth(), wifi: e.get_wifi(), usb: e.get_usb(), replace_osd: e.get_replace_osd(), hide_edge: e.get_hide_edge() }
+    Cfg { hud: e.get_hud(), charging: e.get_charging(), now_playing: e.get_now_playing(), wheel_pages: e.get_wheel_pages(), wheel_volume: e.get_wheel_volume(), bluetooth: e.get_bluetooth(), wifi: e.get_wifi(), usb: e.get_usb(), replace_osd: e.get_replace_osd(), hide_edge: e.get_hide_edge(), np_left: e.get_np_left(), np_center: e.get_np_center(), np_right: e.get_np_right(), np_weather: e.get_np_weather() }
 }
 
 /// Apply settings: (un)register the volume callback only while it is needed.
@@ -257,7 +273,6 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
             NP_T.with(|t| t.stop());
             let Some(ui) = weak.upgrade() else { return };
             update_np_time(&ui);
-            start_meter(&ui);
             NP_CLOCK.with(|t| {
                 let w2 = weak.clone();
                 t.start(TimerMode::Repeated, Duration::from_secs(20), move || {

@@ -98,7 +98,7 @@ export component Segmented inherits Rectangle {
     callback picked(int);
     height: 32px;
     border-radius: Tokens.r-lg;
-    background: Skin.flat ? Theme.text.with-alpha(Tokens.a-wash) : (Skin.classic && !Skin.alternate-surface ? #ffffff : Skin.control);
+    background: Skin.flat ? Theme.text.with-alpha(Tokens.a-wash) : (Skin.classic && !Skin.night ? #ffffff : Skin.control);
     border-width: Skin.control-border-w; border-color: Skin.control-border;
     if Skin.bevel : Bevel { width: parent.width; height: parent.height; sunken: true; }
     property <length> seg: (self.width - 4px) / max(1, root.options.length);

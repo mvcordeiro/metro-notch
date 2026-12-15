@@ -492,6 +492,66 @@ pub fn chime() {
     }
 }
 
+/// Timer chime with a chosen tone (0 soft, 1 bell, 2 digital) and volume 0..1: synthesized, played from memory
+/// on a short-lived thread (no audio files, nothing left running afterwards).
+pub fn chime_tone(kind: i32, volume: f32) {
+    let vol = volume.clamp(0.0, 1.0);
+    if vol <= 0.0 {
+        return;
+    }
+    std::thread::spawn(move || {
+        let wav = tone_wav(kind, vol);
+        unsafe {
+            use windows::Win32::Media::Audio::{PlaySoundW, SND_MEMORY, SND_NODEFAULT, SND_SYNC};
+            let _ = PlaySoundW(windows::core::PCWSTR(wav.as_ptr() as *const u16), None, SND_MEMORY | SND_NODEFAULT | SND_SYNC);
+        }
+    });
+}
+
+fn tone_wav(kind: i32, vol: f32) -> Vec<u8> {
+    const SR: u32 = 44_100;
+    let tau = std::f32::consts::TAU;
+    let (secs, notes): (f32, Vec<(f32, f32, f32)>) = match kind {
+        // (start s, freq Hz, decay s)
+        1 => (2.2, vec![(0.0, 880.0, 0.7), (0.0, 1760.0 * 1.003, 0.35), (0.0, 2349.0, 0.2)]),
+        2 => (0.9, vec![(0.0, 1200.0, 0.06), (0.25, 1200.0, 0.06), (0.5, 1500.0, 0.09)]),
+        _ => (1.6, vec![(0.0, 523.25, 0.5), (0.22, 659.25, 0.5), (0.44, 783.99, 0.7)]),
+    };
+    let n = (SR as f32 * secs) as usize;
+    let mut pcm: Vec<i16> = Vec::with_capacity(n);
+    for i in 0..n {
+        let t = i as f32 / SR as f32;
+        let mut v = 0.0f32;
+        for &(start, f, d) in &notes {
+            if t >= start {
+                let tt = t - start;
+                let env = (-tt / d).exp() * (1.0 - (-tt * 400.0).exp());
+                let s = if kind == 2 { (tau * f * tt).sin().signum() * 0.5 } else { (tau * f * tt).sin() };
+                v += s * env * 0.4;
+            }
+        }
+        pcm.push((v.clamp(-1.0, 1.0) * vol * vol * 30_000.0) as i16);
+    }
+    let data_len = (pcm.len() * 2) as u32;
+    let mut b = Vec::with_capacity(44 + data_len as usize);
+    b.extend_from_slice(b"RIFF");
+    b.extend_from_slice(&(36 + data_len).to_le_bytes());
+    b.extend_from_slice(b"WAVEfmt ");
+    b.extend_from_slice(&16u32.to_le_bytes());
+    b.extend_from_slice(&1u16.to_le_bytes());
+    b.extend_from_slice(&1u16.to_le_bytes());
+    b.extend_from_slice(&SR.to_le_bytes());
+    b.extend_from_slice(&(SR * 2).to_le_bytes());
+    b.extend_from_slice(&2u16.to_le_bytes());
+    b.extend_from_slice(&16u16.to_le_bytes());
+    b.extend_from_slice(b"data");
+    b.extend_from_slice(&data_len.to_le_bytes());
+    for s in pcm {
+        b.extend_from_slice(&s.to_le_bytes());
+    }
+    b
+}
+
 pub fn user_locale_is_portuguese() -> bool {
     use windows::Win32::Globalization::GetUserDefaultLocaleName;
     let mut buf = [0u16; 85];

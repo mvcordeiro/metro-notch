@@ -1,6 +1,6 @@
-//! Synthesized ambient sound (Brown Noise & Soft Rain) for the Focus Timer.
-//! Streams stereo procedural PCM via Windows WASAPI shared mode with zero external audio files,
-//! zero network access, and zero threads/CPU while turned off.
+//! Ambient sound for the Focus Timer: synthesized brown noise and three real rain recordings
+//! (light, medium, heavy; CC0, see assets/sounds/README.md) embedded in the exe and decoded only while playing.
+//! Streams via Windows WASAPI shared mode with zero network access and no thread while turned off.
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 use std::sync::Arc;
@@ -14,12 +14,14 @@ use crate::{MainWindow, TimerState};
 
 pub const MODE_OFF: i32 = 0;
 pub const MODE_BROWN: i32 = 1;
-pub const MODE_RAIN: i32 = 2;
+pub const MODE_RAIN: i32 = 2; // light
+pub const MODE_RAIN_MED: i32 = 3;
+pub const MODE_RAIN_HEAVY: i32 = 4;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug)]
 #[serde(default)]
 struct Saved {
-    mode: i32,    // 1 brown, 2 rain (remembered preference when toggling on)
+    mode: i32,    // 1 brown, 2/3/4 light/medium/heavy rain (remembered preference when toggling on)
     volume: f32,  // 0.0..=1.0
     sync: bool,   // follow focus timer start/stop
 }
@@ -71,7 +73,7 @@ fn load_saved() -> Saved {
         .ok()
         .and_then(|s| serde_json::from_str::<Saved>(&s).ok())
         .map(|mut s| {
-            if s.mode != MODE_BROWN && s.mode != MODE_RAIN {
+            if s.mode != MODE_BROWN && !is_rain(s.mode) {
                 s.mode = MODE_BROWN;
             }
             s.volume = s.volume.clamp(0.0, 1.0);
@@ -106,42 +108,54 @@ impl XorShift64 {
     }
 }
 
-struct Droplet {
-    amp: f32,
-    decay: f32,
-    pan_l: f32,
-    pan_r: f32,
-    phase: f32,
-    step: f32,
+/// A decoded rain recording (interleaved stereo f32 at `rate` Hz), played in a loop.
+struct Loop {
+    mode: u8,
+    data: Vec<f32>,
+    rate: f64,
+    pos: f64,
 }
 
-impl Default for Droplet {
-    fn default() -> Self {
-        Self {
-            amp: 0.0,
-            decay: 0.995,
-            pan_l: 0.7,
-            pan_r: 0.7,
-            phase: 0.0,
-            step: 0.1,
+fn rain_bytes(mode: u8) -> &'static [u8] {
+    match mode {
+        3 => include_bytes!("../assets/sounds/rain_medium.ogg"),
+        4 => include_bytes!("../assets/sounds/rain_heavy.ogg"),
+        _ => include_bytes!("../assets/sounds/rain_light.ogg"),
+    }
+}
+
+/// Decodes one of the embedded CC0 rain recordings. Only runs while a rain mode is playing.
+fn decode_rain(mode: u8) -> Option<Loop> {
+    use lewton::inside_ogg::OggStreamReader;
+    let mut rd = OggStreamReader::new(std::io::Cursor::new(rain_bytes(mode))).ok()?;
+    let ch = rd.ident_hdr.audio_channels.max(1) as usize;
+    let rate = rd.ident_hdr.audio_sample_rate as f64;
+    let mut data = Vec::new();
+    while let Ok(Some(pk)) = rd.read_dec_packet_itl() {
+        for f in pk.chunks_exact(ch) {
+            let l = f[0] as f32 / 32768.0;
+            let r = if ch > 1 { f[1] as f32 / 32768.0 } else { l };
+            data.push(l);
+            data.push(r);
         }
     }
+    if data.len() < 4 {
+        return None;
+    }
+    Some(Loop { mode, data, rate, pos: 0.0 })
+}
+
+pub fn is_rain(mode: i32) -> bool {
+    (MODE_RAIN..=MODE_RAIN_HEAVY).contains(&mode)
 }
 
 pub struct Synth {
     rng_l: XorShift64,
     rng_r: XorShift64,
-    rng_d: XorShift64,
     // Brown noise leaky integrators
     brown_l: f32,
     brown_r: f32,
-    // Soft rain filter states (pinkish bed + gentle highpass/lowpass)
-    rain_lp_l: f32,
-    rain_lp_r: f32,
-    rain_hp_l: f32,
-    rain_hp_r: f32,
-    lfo_phase: f32,
-    droplets: [Droplet; 4],
+    rain: Option<Loop>,
     smooth_vol: f32,
     sample_rate: f32,
 }
@@ -151,15 +165,9 @@ impl Synth {
         Self {
             rng_l: XorShift64::new(0x1234_5678_9abc_def1),
             rng_r: XorShift64::new(0xfedc_ba98_7654_3217),
-            rng_d: XorShift64::new(0x55aa_33cc_77ee_1199),
             brown_l: 0.0,
             brown_r: 0.0,
-            rain_lp_l: 0.0,
-            rain_lp_r: 0.0,
-            rain_hp_l: 0.0,
-            rain_hp_r: 0.0,
-            lfo_phase: 0.0,
-            droplets: Default::default(),
+            rain: None,
             smooth_vol: 0.0,
             sample_rate: (sample_rate.max(8000)) as f32,
         }
@@ -172,11 +180,10 @@ impl Synth {
             return (0.0, 0.0);
         }
 
-        let wl = self.rng_l.next_f32();
-        let wr = self.rng_r.next_f32();
-
         let (raw_l, raw_r) = match mode {
             1 => {
+                let wl = self.rng_l.next_f32();
+                let wr = self.rng_r.next_f32();
                 // Warm Brownian noise (1-pole leaky integrator scaled for sample rate)
                 let k = (950.0 / self.sample_rate).clamp(0.008, 0.045);
                 self.brown_l = (self.brown_l + k * wl) / (1.0 + k * 0.92);
@@ -186,50 +193,31 @@ impl Synth {
                 let r = (self.brown_r * 0.82 + self.brown_l * 0.18) * 2.2;
                 (l, r)
             }
-            2 => {
-                // Soft Rain: gentle band-shaped rainfall bed + slow organic swell + soft droplets
-                self.lfo_phase += 0.14 * std::f32::consts::TAU / self.sample_rate;
-                if self.lfo_phase > std::f32::consts::TAU {
-                    self.lfo_phase -= std::f32::consts::TAU;
+            2..=4 => {
+                if self.rain.as_ref().map(|l| l.mode) != Some(mode) {
+                    self.rain = decode_rain(mode);
                 }
-                let swell = 0.84 + 0.16 * self.lfo_phase.sin();
-
-                let lp_k = (2400.0 / self.sample_rate).clamp(0.04, 0.35);
-                let hp_k = (260.0 / self.sample_rate).clamp(0.003, 0.05);
-                self.rain_lp_l += lp_k * (wl - self.rain_lp_l);
-                self.rain_lp_r += lp_k * (wr - self.rain_lp_r);
-                self.rain_hp_l += hp_k * (self.rain_lp_l - self.rain_hp_l);
-                self.rain_hp_r += hp_k * (self.rain_lp_r - self.rain_hp_r);
-
-                let mut l = (self.rain_lp_l - self.rain_hp_l * 0.65) * 0.55 * swell;
-                let mut r = (self.rain_lp_r - self.rain_hp_r * 0.65) * 0.55 * swell;
-
-                // Soft rain droplets (sparse damped tiny pings)
-                let trigger_prob = 5.5 / self.sample_rate;
-                for d in &mut self.droplets {
-                    if d.amp < 0.0008 {
-                        let u = (self.rng_d.next_f32() + 1.0) * 0.5;
-                        if u < trigger_prob {
-                            let pan = (self.rng_d.next_f32() + 1.0) * 0.5;
-                            let freq = 750.0 + ((self.rng_d.next_f32() + 1.0) * 0.5) * 1400.0;
-                            d.amp = 0.08 + ((self.rng_d.next_f32() + 1.0) * 0.5) * 0.12;
-                            d.decay = (-1.0 / (self.sample_rate * 0.018)).exp();
-                            d.pan_l = (1.0 - pan).sqrt();
-                            d.pan_r = pan.sqrt();
-                            d.phase = 0.0;
-                            d.step = freq * std::f32::consts::TAU / self.sample_rate;
+                match self.rain.as_mut() {
+                    Some(lp) => {
+                        let frames = lp.data.len() / 2;
+                        let i = lp.pos as usize % frames;
+                        let j = (i + 1) % frames;
+                        let t = lp.pos.fract() as f32;
+                        let l = lp.data[i * 2] * (1.0 - t) + lp.data[j * 2] * t;
+                        let r = lp.data[i * 2 + 1] * (1.0 - t) + lp.data[j * 2 + 1] * t;
+                        lp.pos += lp.rate / self.sample_rate as f64;
+                        if lp.pos >= frames as f64 {
+                            lp.pos -= frames as f64;
                         }
-                    } else {
-                        let s = d.phase.sin() * d.amp;
-                        l += s * d.pan_l;
-                        r += s * d.pan_r;
-                        d.phase += d.step;
-                        d.amp *= d.decay;
+                        (l * 1.6, r * 1.6)
                     }
+                    None => (0.0, 0.0),
                 }
-                (l, r)
             }
-            _ => (0.0, 0.0),
+            _ => {
+                self.rain = None;
+                (0.0, 0.0)
+            }
         };
 
         let gain = self.smooth_vol * 0.55;
@@ -354,7 +342,7 @@ fn audio_thread(shared: Arc<Shared>) {
 
 impl Engine {
     fn start(&mut self, mode: i32) {
-        let m = if mode == MODE_RAIN { MODE_RAIN } else { MODE_BROWN };
+        let m = if is_rain(mode) { mode } else { MODE_BROWN };
         self.saved.mode = m;
         self.active_mode = m;
         self.playing = true;
@@ -441,6 +429,8 @@ pub fn init(ui: &MainWindow) {
                     let next = match if eng.playing { eng.active_mode } else { MODE_OFF } {
                         MODE_OFF => MODE_BROWN,
                         MODE_BROWN => MODE_RAIN,
+                        MODE_RAIN => MODE_RAIN_MED,
+                        MODE_RAIN_MED => MODE_RAIN_HEAVY,
                         _ => MODE_OFF,
                     };
                     if next == MODE_OFF {
@@ -513,25 +503,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn synth_produces_bounded_stereo_signal_for_brown_and_rain() {
-        let mut s = Synth::new(48_000);
-        let mut energy_brown = 0.0f32;
-        for _ in 0..4800 {
-            let (l, r) = s.next_frame(1, 0.8);
-            assert!(l.is_finite() && r.is_finite());
-            assert!(l.abs() <= 1.0 && r.abs() <= 1.0);
-            energy_brown += l * l + r * r;
+    fn brown_and_every_rain_level_are_bounded_and_audible() {
+        for mode in 1u8..=4 {
+            let mut s = Synth::new(48_000);
+            let mut energy = 0.0f32;
+            for _ in 0..48_000 {
+                let (l, r) = s.next_frame(mode, 0.8);
+                assert!(l.is_finite() && r.is_finite());
+                assert!(l.abs() <= 1.0 && r.abs() <= 1.0);
+                energy += l * l + r * r;
+            }
+            assert!(energy > 0.1, "mode {mode} should produce audible energy");
         }
-        assert!(energy_brown > 0.1, "brown noise should produce audible energy");
+    }
 
-        let mut energy_rain = 0.0f32;
-        for _ in 0..4800 {
-            let (l, r) = s.next_frame(2, 0.8);
-            assert!(l.is_finite() && r.is_finite());
-            assert!(l.abs() <= 1.0 && r.abs() <= 1.0);
-            energy_rain += l * l + r * r;
-        }
-        assert!(energy_rain > 0.1, "soft rain should produce audible energy");
+    #[test]
+    fn rain_levels_get_louder() {
+        let rms = |mode: u8| {
+            let mut s = Synth::new(48_000);
+            let mut e = 0.0f32;
+            for _ in 0..96_000 {
+                let (l, _) = s.next_frame(mode, 0.8);
+                e += l * l;
+            }
+            e
+        };
+        assert!(rms(2) < rms(3) && rms(3) < rms(4));
     }
 
     #[test]

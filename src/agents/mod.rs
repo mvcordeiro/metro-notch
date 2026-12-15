@@ -34,6 +34,15 @@ pub fn init(ui: &MainWindow) {
 
     let g = ui.global::<AgentsState>();
     g.set_claude_quota_opt_in(crate::prefs::claude_quota_opt_in());
+    g.set_show_remaining(crate::prefs::agents_show_remaining());
+    {
+        let weak = ui.as_weak();
+        g.on_show_mode_changed(move || {
+            let Some(u) = weak.upgrade() else { return };
+            let on = u.global::<AgentsState>().get_show_remaining();
+            crate::prefs::set_agents_show_remaining(on, &u);
+        });
+    }
     {
         let weak = ui.as_weak();
         g.on_toggle_claude_quota(move || {

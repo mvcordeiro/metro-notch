@@ -1200,3 +1200,108 @@ msgstr "Modo claro às"
 
 msgid "Dark at"
 msgstr "Modo escuro às"
+
+msgid "Light rain"
+msgstr "Chuva fraca"
+
+msgid "Rain"
+msgstr "Chuva média"
+
+msgid "Heavy rain"
+msgstr "Chuva forte"
+
+msgid "Timer options"
+msgstr "Opções do timer"
+
+msgid "When a phase ends"
+msgstr "Ao fim de cada fase"
+
+msgid "Start next"
+msgstr "Iniciar a próxima"
+
+msgid "Pause and wait"
+msgstr "Pausar e esperar"
+
+msgid "Notification"
+msgstr "Notificação"
+
+msgid "No heads-up"
+msgstr "Sem aviso prévio"
+
+msgid "Heads-up {0} min before"
+msgstr "Avisar {0} min antes"
+
+msgid "Heads-up before the end"
+msgstr "Aviso antes do fim"
+
+msgid "Sound"
+msgstr "Som"
+
+msgid "Soft"
+msgstr "Suave"
+
+msgid "Bell"
+msgstr "Sino"
+
+msgid "Digital"
+msgstr "Digital"
+
+msgid "Sound volume {0}%"
+msgstr "Volume do som {0}%"
+
+msgid "Sound volume"
+msgstr "Volume do som"
+
+msgid "Ambient volume {0}%"
+msgstr "Volume ambiente {0}%"
+
+msgid "Ambient follows timer"
+msgstr "Ambiente segue o timer"
+
+msgid "NOW PLAYING NOTCH"
+msgstr "NOTCH COM MÚSICA"
+
+msgid "Icon and temp"
+msgstr "Ícone e temp."
+
+msgid "Temp"
+msgstr "Temp."
+
+msgid "Icon"
+msgstr "Ícone"
+
+msgid "Art"
+msgstr "Capa"
+
+msgid "Progress"
+msgstr "Progresso"
+
+msgid "Layout"
+msgstr "Layout"
+
+msgid "Now playing"
+msgstr "Tocando agora"
+
+msgid "Size"
+msgstr "Tamanho"
+
+msgid "Shape and motion"
+msgstr "Forma e movimento"
+
+msgid "While music plays"
+msgstr "Enquanto toca música"
+
+msgid "Title"
+msgstr "Título"
+
+msgid "Artist"
+msgstr "Artista"
+
+msgid "Track"
+msgstr "Faixa"
+
+msgid "Reminder"
+msgstr "Lembrete"
+
+msgid "Clock / Timer"
+msgstr "Relógio / Timer"

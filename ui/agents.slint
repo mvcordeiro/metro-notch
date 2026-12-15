@@ -29,6 +29,7 @@ export global AgentsState {
     callback restore-defaults();
     callback refresh-now();
     callback toggle-claude-quota();
+    callback show-mode-changed();
     public pure function display-pct(pct: float, remaining: bool) -> float {
         pct < 0 ? -1.0 : (remaining ? max(0.0, 100.0 - pct) : pct)
     }
@@ -218,7 +219,7 @@ export component AgentsPage inherits Rectangle {
                     color: Theme.text; font-size: Tokens.fs-caption;
                     horizontal-alignment: center; vertical-alignment: center;
                 }
-                mode-ta := TouchArea { mouse-cursor: pointer; clicked => { AgentsState.show-remaining = !AgentsState.show-remaining; } }
+                mode-ta := TouchArea { mouse-cursor: pointer; clicked => { AgentsState.show-remaining = !AgentsState.show-remaining; AgentsState.show-mode-changed(); } }
             }
         }
 

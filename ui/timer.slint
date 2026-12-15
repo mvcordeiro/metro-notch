@@ -82,35 +82,34 @@ export component TimerPage inherits Rectangle {
                     stroke: Theme.text.with-alpha(0.8); stroke-width: 1.5px; fill: transparent;
                 }
             }
+            IconButton {
+                label: @tr("Timer options"); size: 40px; clicked => { TimerState.opts-open = !TimerState.opts-open; }
+                Path {
+                    width: 18px; height: 18px; viewbox-width: 24; viewbox-height: 24;
+                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                    commands: "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6";
+                    stroke: TimerState.opts-open ? Theme.accent : Theme.text.with-alpha(0.8); stroke-width: 1.5px; fill: transparent;
+                }
+            }
         }
-        // Ambient sound strip: Brown Noise / Soft Rain + mini volume + auto-sync with focus timer
+        // Ambient sound strip: brown noise and three real rain recordings (light / medium / heavy)
         HorizontalLayout {
             x: 0px; y: 242px; width: parent.width; height: 28px; spacing: 6px; alignment: start;
             Chip {
-                pad: 9px;
-                label: @tr("Brown noise");
-                on: TimerState.ambient-mode == 1;
+                pad: 9px; label: @tr("Brown noise"); on: TimerState.ambient-mode == 1;
                 clicked => { TimerState.ambient-set-mode(1); }
             }
             Chip {
-                pad: 9px;
-                label: @tr("Soft rain");
-                on: TimerState.ambient-mode == 2;
+                pad: 9px; label: @tr("Light rain"); on: TimerState.ambient-mode == 2;
                 clicked => { TimerState.ambient-set-mode(2); }
             }
-            Slider {
-                width: 72px;
-                height: 28px;
-                value: TimerState.ambient-volume;
-                label: @tr("Ambient volume");
-                moved(v) => { TimerState.ambient-set-volume(v); }
-                released(v) => { TimerState.ambient-set-volume(v); }
+            Chip {
+                pad: 9px; label: @tr("Rain"); on: TimerState.ambient-mode == 3;
+                clicked => { TimerState.ambient-set-mode(3); }
             }
             Chip {
-                pad: 8px;
-                label: @tr("Auto");
-                on: TimerState.ambient-sync;
-                clicked => { TimerState.ambient-set-sync(!TimerState.ambient-sync); }
+                pad: 9px; label: @tr("Heavy rain"); on: TimerState.ambient-mode == 4;
+                clicked => { TimerState.ambient-set-mode(4); }
             }
         }
         if TimerState.preset == 2 : HorizontalLayout {
@@ -150,12 +149,12 @@ export component TimerPage inherits Rectangle {
     // Right: local time + up to three extra clocks
     Enter {
         index: 1; x: root.div-x + 24px; width: root.width - self.x - 52px; height: parent.height - 16px;
-        Text { x: 0; y: 8px; text: @tr("Local time"); color: Theme.dim; font-size: Tokens.fs-body; }
-        Text {
+        if !TimerState.opts-open : Text { x: 0; y: 8px; text: @tr("Local time"); color: Theme.dim; font-size: Tokens.fs-body; }
+        if !TimerState.opts-open : Text {
             x: 0; y: 32px; text: TimerState.local-time; color: Theme.text;
             font-size: 48px; font-weight: Theme.display-weight; font-family: Theme.font-light;
         }
-        if !ZonesState.picking : VerticalLayout {
+        if !ZonesState.picking && !TimerState.opts-open : VerticalLayout {
             x: 0; y: 100px; width: parent.width; height: parent.height - 108px; spacing: Tokens.s1; alignment: start;
             for z[i] in ZonesState.items : Rectangle {
                 height: 36px; border-radius: Tokens.r-md; background: Theme.text.with-alpha(Tokens.a-wash);
@@ -180,7 +179,7 @@ export component TimerPage inherits Rectangle {
                 addt := TouchArea { mouse-cursor: pointer; clicked => { ZonesState.open-picker(); ZonesState.picking = true; } }
             }
         }
-        if ZonesState.picking : Rectangle {
+        if ZonesState.picking && !TimerState.opts-open : Rectangle {
             x: 0; y: 100px; width: parent.width; height: parent.height - 108px; border-radius: Tokens.r-md;
             background: Theme.text.with-alpha(Tokens.a-wash); border-width: 1px; border-color: Theme.text.with-alpha(Tokens.a-fill); clip: true;
             Flickable {
@@ -191,6 +190,61 @@ export component TimerPage inherits Rectangle {
                     Text { x: 8px; width: parent.width - 16px; height: parent.height; text: c; font-size: Tokens.fs-micro; color: Theme.text; vertical-alignment: center; overflow: elide; }
                     ct := TouchArea { mouse-cursor: pointer; clicked => { ZonesState.add(i); ZonesState.picking = false; } }
                 }
+            }
+        }
+        if TimerState.opts-open : VerticalLayout {
+            x: 0; y: 4px; width: parent.width; height: parent.height - 8px; spacing: 6px; alignment: start;
+            Text { text: @tr("Timer options"); color: Theme.dim; font-size: Tokens.fs-body; height: 22px; vertical-alignment: center; }
+            Text { text: @tr("When a phase ends"); color: Theme.faint; font-size: Tokens.fs-micro; }
+            Segmented {
+                height: 28px;
+                options: [@tr("Start next"), @tr("Pause and wait")];
+                current: TimerState.auto-next ? 0 : 1;
+                picked(i) => { TimerState.set-auto-next(i == 0); }
+            }
+            HorizontalLayout {
+                height: 28px; spacing: 8px; alignment: start;
+                Chip { label: @tr("Notification"); on: TimerState.notify; clicked => { TimerState.set-notify(!TimerState.notify); } }
+                Text {
+                    text: TimerState.warn-min == 0 ? @tr("No heads-up") : @tr("Heads-up {0} min before", TimerState.warn-min);
+                    color: Theme.dim; font-size: Tokens.fs-micro; vertical-alignment: center; overflow: elide;
+                }
+            }
+            Slider {
+                height: 24px; label: @tr("Heads-up before the end");
+                opacity: TimerState.notify ? 1 : 0.4;
+                value: TimerState.warn-min / 5;
+                moved(v) => { TimerState.set-warn(Math.round(v * 5)); }
+                released(v) => { TimerState.set-warn(Math.round(v * 5)); }
+            }
+            HorizontalLayout {
+                height: 28px; spacing: 8px; alignment: start;
+                Chip { label: @tr("Sound"); on: TimerState.chime-on; clicked => { TimerState.set-chime-on(!TimerState.chime-on); } }
+                Chip { label: @tr("Test"); clicked => { TimerState.test-chime(); } }
+            }
+            Segmented {
+                height: 28px; opacity: TimerState.chime-on ? 1 : 0.4;
+                options: [@tr("Soft"), @tr("Bell"), @tr("Digital")];
+                current: TimerState.chime-kind;
+                picked(i) => { TimerState.set-chime-kind(i); TimerState.test-chime(); }
+            }
+            Text { text: @tr("Sound volume {0}%", Math.round(TimerState.chime-volume * 100)); color: Theme.faint; font-size: Tokens.fs-micro; }
+            Slider {
+                height: 24px; label: @tr("Sound volume"); opacity: TimerState.chime-on ? 1 : 0.4;
+                value: TimerState.chime-volume;
+                moved(v) => { TimerState.set-chime-volume(v); }
+                released(v) => { TimerState.set-chime-volume(v); TimerState.test-chime(); }
+            }
+            Text { text: @tr("Ambient volume {0}%", Math.round(TimerState.ambient-volume * 100)); color: Theme.faint; font-size: Tokens.fs-micro; }
+            Slider {
+                height: 24px; label: @tr("Ambient volume");
+                value: TimerState.ambient-volume;
+                moved(v) => { TimerState.ambient-set-volume(v); }
+                released(v) => { TimerState.ambient-set-volume(v); }
+            }
+            Chip {
+                label: @tr("Ambient follows timer"); on: TimerState.ambient-sync;
+                clicked => { TimerState.ambient-set-sync(!TimerState.ambient-sync); }
             }
         }
     }

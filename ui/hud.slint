@@ -4,7 +4,7 @@ import { LikeButton } from "music_like.slint";
 import { Motion } from "widgets.slint";
 // Live activities for the closed island (volume/brightness HUD, charging, now playing),
 // the equalizer visualizer, and the "Extras" settings tab. Driven by src/hud.rs.
-import { Theme, Nav, MusicState, Settings, TimerState } from "globals.slint";
+import { Theme, Nav, MusicState, Settings, TimerState, WeatherState } from "globals.slint";
 import { Appearance } from "theme.slint";
 import { Switch, Segmented } from "widgets.slint";
 import { Prefs } from "prefs.slint";
@@ -41,6 +41,11 @@ export global Extras {
     in-out property <bool> wifi: true;
     in-out property <bool> usb: true;
     in-out property <bool> replace-osd: true;
+    // Now-playing notch slots: 0 none, 1 album art, 2 clock / timer, 3 weather. Each kind can sit in one slot only.
+    in-out property <int> np-left: 1;
+    in-out property <int> np-center: 2;
+    in-out property <int> np-right: 3;
+    in-out property <int> np-weather: 0;      // 0 icon + temperature, 1 temperature, 2 icon
 }
 
 // Animated equalizer bars. Frames are requested only while the element exists and `active` is true.
@@ -104,6 +109,69 @@ component ActIcon inherits Rectangle {
     }
 }
 
+// One piece of content in the closed now-playing notch. Which one goes where is chosen in Settings > Extras.
+component NpItem inherits HorizontalLayout {
+    in property <int> kind;          // see Extras.np-left
+    in property <length> art: 28px;
+    in property <length> art-r: 8px;
+    alignment: start;
+    spacing: 0px;
+    if root.kind == 1 : Rectangle {
+        width: root.art;
+        Rectangle {
+            y: (parent.height - self.height) / 2; width: root.art; height: root.art;
+            border-radius: root.art-r; clip: true;
+            background: Theme.text.with-alpha(Tokens.a-fill);
+            if MusicState.has-art : Image { source: MusicState.art; width: parent.width; height: parent.height; image-fit: cover; }
+            if !MusicState.has-art : Text { text: "\u{266A}"; color: Theme.faint; font-size: Tokens.fs-caption; horizontal-alignment: center; vertical-alignment: center; }
+        }
+    }
+    if root.kind == 2 && (TimerState.active || Activity.np-time != "") : Rectangle {
+        width: clk.preferred-width;
+        clk := Text {
+            height: parent.height;
+            text: TimerState.active ? TimerState.time-text : Activity.np-time;
+            color: TimerState.active ? Theme.accent : Theme.text;
+            font-size: Tokens.fs-body; font-weight: 600;
+            horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+        }
+    }
+    if root.kind == 3 && WeatherState.has-data : Rectangle {
+        width: wx.preferred-width;
+        wx := HorizontalLayout {
+            height: parent.height; spacing: 5px; alignment: center;
+            if Extras.np-weather != 1 : Text { text: WeatherState.glyph; font-size: Tokens.fs-body; vertical-alignment: center; color: Theme.text; }
+            if Extras.np-weather != 2 : Text { text: WeatherState.temp-text; font-size: Tokens.fs-body; font-weight: 600; vertical-alignment: center; color: Theme.text; }
+        }
+    }
+}
+
+// The three configurable slots of the closed now-playing notch (also drawn by the Appearance preview).
+export component NpSlots inherits Rectangle {
+    in property <length> np-h: 40px;
+    in property <length> np-r: 16px;
+    property <length> inset: 6px;
+    property <length> art: root.np-h - 2 * root.inset;
+    property <length> art-r: max(4px, root.np-r - root.inset);   // concentric with the outer corner
+    NpItem {
+        x: root.inset; y: 0px; height: parent.height;
+        width: min(self.preferred-width, parent.width * 0.4);
+        kind: Extras.np-left; art: root.art; art-r: root.art-r;
+    }
+    NpItem {
+        height: parent.height; y: 0px;
+        width: min(self.preferred-width, max(0px, parent.width - 2 * (root.inset + root.art + 8px)));
+        x: (parent.width - self.width) / 2;
+        kind: Extras.np-center; art: root.art; art-r: root.art-r;
+    }
+    NpItem {
+        height: parent.height; y: 0px;
+        width: min(self.preferred-width, parent.width * 0.4);
+        x: parent.width - root.inset - self.width;
+        kind: Extras.np-right; art: root.art; art-r: root.art-r;
+    }
+}
+
 // Placed once in MainWindow, above the island. Both pills grow out of the closed notch.
 export component ActivityOverlay inherits Rectangle {
     property <bool> hud-on: Activity.show && !Nav.open;
@@ -155,7 +223,7 @@ export component ActivityOverlay inherits Rectangle {
         }
     }
 
-    // Now playing: small art on the left, equalizer on the right of the notch
+    // Now playing: small art on the left, clock/timer in the middle, track progress ring on the right
     npp := Rectangle {
         x: (root.width - self.width) / 2; y: 0;
         width: root.np-on ? Activity.np-w : Nav.target-w;
@@ -167,41 +235,7 @@ export component ActivityOverlay inherits Rectangle {
         clip: true;
         animate width, height { duration: Motion.slower; easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
         animate opacity { duration: root.np-on ? 150ms : 200ms; }
-        // Concentric album art: left/top/bottom inset == np-inset so inner_r = max(4px, outer_r - inset) shares the exact outer corner center.
-        Rectangle {
-            x: root.np-inset; y: root.np-inset;
-            width: root.np-art; height: root.np-art;
-            border-radius: root.np-art-r; clip: true;
-            background: Theme.text.with-alpha(Tokens.a-fill);
-            if MusicState.has-art : Image { source: MusicState.art; width: parent.width; height: parent.height; image-fit: cover; }
-            if !MusicState.has-art : Text { text: "\u{266A}"; color: Theme.faint; font-size: Tokens.fs-caption; horizontal-alignment: center; vertical-alignment: center; }
-        }
-        if TimerState.active || Activity.np-time != "" : Text {
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            width: min(self.preferred-width, max(0px, parent.width - 2 * (root.np-inset + root.np-art + 8px)));
-            text: TimerState.active ? TimerState.time-text : Activity.np-time;
-            color: TimerState.active ? Theme.accent : Theme.text;
-            font-size: Tokens.fs-body; font-weight: 600;
-            horizontal-alignment: center; vertical-alignment: center; overflow: elide;
-        }
-        HorizontalLayout {
-            x: 0px;
-            y: (parent.height - self.height) / 2;
-            width: parent.width;
-            height: 20px;
-            padding-right: Appearance.mode == 2 ? 14px : 12px;
-            spacing: 8px;
-            alignment: end;
-            Rectangle {
-                width: 20px; height: 20px;
-                Visualizer {
-                    x: 0px; y: 2px;
-                    width: 20px; height: 16px;
-                    active: root.np-on; live: Activity.live; levels: Activity.levels;
-                }
-            }
-        }
+        NpSlots { width: parent.width; height: parent.height; np-h: root.np-h; np-r: root.np-r; }
     }
 }
 
@@ -225,6 +259,9 @@ component XRow inherits Rectangle {
 
 export component ExtrasTab inherits Flickable {
     content-height: col.preferred-height + 12px;
+    property <length> need: col.preferred-height + 12px;
+    changed need => { Settings.app-h = self.need; Settings.sub-changed(); }
+    init => { Settings.app-h = self.need; Settings.sub-changed(); }
     col := VerticalLayout {
         y: 0; width: root.width;
         padding-left: Skin.page-pad; padding-right: Skin.page-pad; spacing: 2px; alignment: start;
@@ -233,7 +270,7 @@ export component ExtrasTab inherits Flickable {
         XRow { label: @tr("Replace Windows volume & brightness popups"); checked: Extras.replace-osd; toggled(c) => { Extras.replace-osd = c; Settings.changed(); } }
         XRow { label: @tr("Charging and low battery"); checked: Extras.charging; toggled(c) => { Extras.charging = c; Settings.changed(); } }
         XRow { label: @tr("Now playing in notch"); checked: Extras.now-playing; toggled(c) => { Extras.now-playing = c; Settings.changed(); } }
-        Text { text: @tr("SYSTEM EVENTS"); color: Theme.faint; font-size: Tokens.fs-caption; font-weight: 600; height: 30px; vertical-alignment: bottom; }
+        Text { text: @tr("SYSTEM EVENTS");  color: Theme.faint; font-size: Tokens.fs-caption; font-weight: 600; height: 30px; vertical-alignment: bottom; }
         XRow { label: @tr("Bluetooth connect and disconnect"); checked: Extras.bluetooth; toggled(c) => { Extras.bluetooth = c; Settings.changed(); } }
         XRow { label: @tr("Wi-Fi connected"); checked: Extras.wifi; toggled(c) => { Extras.wifi = c; Settings.changed(); } }
         XRow { label: @tr("USB drive plugged or removed"); checked: Extras.usb; toggled(c) => { Extras.usb = c; Settings.changed(); } }

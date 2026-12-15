@@ -6,7 +6,7 @@
 param([int]$Theme = -1, [int]$Page = 0, [switch]$Fresh)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$target = Join-Path $root 'target-live'
+$target = Join-Path $root '.build\live'
 $data = Join-Path $target 'sandbox'
 $dir = Join-Path $data 'Notch'
 
