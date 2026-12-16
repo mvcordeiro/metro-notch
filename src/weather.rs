@@ -153,7 +153,7 @@ fn render(ui: &MainWindow, c: &Cache) {
 }
 
 /// True when Windows Battery Saver is on: automatic refreshes are skipped.
-fn battery_saver() -> bool {
+pub(crate) fn battery_saver() -> bool {
     use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
     let mut p = SYSTEM_POWER_STATUS::default();
     unsafe { GetSystemPowerStatus(&mut p).is_ok() && p.SystemStatusFlag == 1 }
@@ -164,7 +164,7 @@ fn agent() -> ureq::Agent {
 }
 
 fn get_json(a: &ureq::Agent, url: &str) -> Option<serde_json::Value> {
-    a.get(url).header("User-Agent", "Notch/0.1").call().ok()?.body_mut().read_json().ok()
+    a.get(url).header("User-Agent", concat!("Notch/", env!("CARGO_PKG_VERSION"))).call().ok()?.body_mut().read_json().ok()
 }
 
 fn fetch_forecast(lat: f64, lon: f64) -> Option<(f64, f64, f64, i32, bool, Vec<Day>)> {

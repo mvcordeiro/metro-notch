@@ -378,11 +378,22 @@ fn push_actions(ui: &MainWindow, v: &[(String, String)]) {
 }
 
 fn run_action(cmd: &str) {
-    use std::os::windows::process::CommandExt;
     let cmd = cmd.trim();
     if cmd.is_empty() { return; }
-    // `start` resolves URLs, documents, exe names and `app args` alike.
-    let _ = std::process::Command::new("cmd").args(["/C", "start", "", cmd]).creation_flags(0x0800_0000).spawn();
+    // Split quoted executable + args, or unquoted `<exe> <args>` (keep URLs and existing paths intact).
+    let (target, params) = if let Some(rest) = cmd.strip_prefix('"') {
+        match rest.find('"') {
+            Some(end) => (&rest[..end], rest[end + 1..].trim()),
+            None => (cmd, ""),
+        }
+    } else if cmd.contains("://") || std::path::Path::new(cmd).exists() {
+        (cmd, "")
+    } else if let Some((head, tail)) = cmd.split_once(char::is_whitespace) {
+        (head, tail.trim())
+    } else {
+        (cmd, "")
+    };
+    crate::win::shell_open(target, params);
 }
 
 pub fn init_actions(ui: &MainWindow, shell: &Shell) {
@@ -561,7 +572,7 @@ fn init_wifi(ui: &MainWindow, shell: &Shell) {
                 let g = ui.global::<ControlsState>();
                 g.set_wifi_busy(false);
                 g.set_wifi_error(result.is_err());
-                let mut data = data.lock().unwrap();
+                let mut data = data.lock().unwrap_or_else(|e| e.into_inner());
                 *data = result.unwrap_or_default();
                 let model = data.iter().map(|network| crate::WifiRow {
                     name: network.name().into(),

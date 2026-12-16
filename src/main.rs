@@ -36,6 +36,7 @@ mod shell;
 mod scene;
 mod shelf;
 mod timer;
+mod updater;
 mod zones;
 mod weather;
 mod win;
@@ -88,6 +89,7 @@ fn main() {
                 onboarding::init(&ui, &shell);
                 hud::init(&ui, &shell);
                 files::init(&ui, &shell);
+                updater::init(&ui);
                 agents::init(&ui);
                 app_folders::init(&ui, &shell);
                 color_snippets::init(&ui, &shell);

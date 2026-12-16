@@ -165,7 +165,9 @@ impl Sampler {
                 s.ram = m.dwMemoryLoad as f32 / 100.0;
             }
             let (mut free, mut total) = (0u64, 0u64);
-            if GetDiskFreeSpaceExW(w!("C:\\"), None, Some(&mut total), Some(&mut free)).is_ok() && total > 0 {
+            let sys_drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+            let drive_root: Vec<u16> = format!("{}\\", sys_drive.trim_end_matches('\\')).encode_utf16().chain(std::iter::once(0)).collect();
+            if GetDiskFreeSpaceExW(PCWSTR(drive_root.as_ptr()), None, Some(&mut total), Some(&mut free)).is_ok() && total > 0 {
                 s.disk_total_gb = total as f32 / 1073741824.0;
                 s.disk_used_gb = (total - free) as f32 / 1073741824.0;
                 s.disk = (total - free) as f32 / total as f32;

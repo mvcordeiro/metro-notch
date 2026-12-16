@@ -21,7 +21,7 @@ component Preview inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: Appearance.mode == 2 ? 5px : 0px;
         width: root.iw; height: Appearance.mode == 3 ? 0px : root.ih;
-        background: Theme.island-bg;
+        background: Skin.island;
         border-bottom-left-radius: root.r; border-bottom-right-radius: root.r;
         border-top-left-radius: Appearance.mode == 2 ? root.r : 0px; border-top-right-radius: self.border-top-left-radius;
         clip: true;
@@ -94,7 +94,7 @@ component NpPreview inherits Rectangle {
         property <length> r: Appearance.mode == 2 ? self.height / 2 : 16px;
         x: (parent.width - self.width) / 2; y: Appearance.mode == 2 ? 5px : 0px;
         width: Activity.np-w; height: 40px;
-        background: Theme.island-bg;
+        background: Skin.island;
         border-bottom-left-radius: self.r; border-bottom-right-radius: self.r;
         border-top-left-radius: Appearance.mode == 2 ? self.r : 0px; border-top-right-radius: self.border-top-left-radius;
         clip: true;
@@ -315,7 +315,7 @@ export component AppearanceTab inherits Flickable {
             TouchArea { mouse-cursor: pointer; clicked => { root.fonts-open = !root.fonts-open; } }
             if root.fonts-open : Rectangle {
                 x: 0; y: parent.height + 6px; width: parent.width; height: 250px; border-radius: Tokens.r-md; clip: true;
-                background: Theme.island-bg; border-width: 1px; border-color: Theme.text.with-alpha(0.25);
+                background: Skin.island; border-width: 1px; border-color: Theme.text.with-alpha(0.25);
                 Rectangle {
                     x: 6px; y: 6px; width: parent.width - 12px; height: 30px; border-radius: Tokens.r-sm; background: Theme.text.with-alpha(Tokens.a-fill);
                     border-width: fq.has-focus ? 1px : 0px; border-color: Theme.accent;

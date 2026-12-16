@@ -32,7 +32,21 @@ pub enum WinEvent {
     CaptureLost,
 }
 
+pub const NO_WINDOW: u32 = 0x0800_0000;
 pub const MENU_SETTINGS: u32 = 1;
+
+pub fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+pub fn shell_open(target: &str, params: &str) {
+    let target_w = wide(target);
+    let params_w = wide(params);
+    let params_ptr = if params.is_empty() { PCWSTR::null() } else { PCWSTR(params_w.as_ptr()) };
+    unsafe {
+        let _ = ShellExecuteW(None, w!("open"), PCWSTR(target_w.as_ptr()), params_ptr, PCWSTR::null(), SW_SHOWNORMAL);
+    }
+}
 pub const MENU_PAUSE: u32 = 2;
 pub const MENU_QUIT: u32 = 3;
 pub const MENU_TOUR: u32 = 4;

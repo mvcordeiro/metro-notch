@@ -84,11 +84,11 @@ fn refresh(ui: &MainWindow, st: &State) {
         })
         .collect();
     g.set_items(ModelRc::new(VecModel::from(items)));
-    match st.store.items.iter().filter(|i| pending(i)).min_by_key(|i| i.due) {
-        Some(i) => {
+    match st.store.items.iter().filter_map(|i| pending(i).then(|| i.due.map(|d| (i, d))).flatten()).min_by_key(|(_, d)| *d) {
+        Some((i, due)) => {
             g.set_has_next_up(true);
             g.set_next_up_text(i.text.as_str().into());
-            g.set_next_up_when(when_text(i.due.unwrap()).into());
+            g.set_next_up_when(when_text(due).into());
         }
         None => {
             g.set_has_next_up(false);
@@ -105,7 +105,7 @@ fn schedule(ui: &MainWindow, shell: &Shell, state: &Rc<RefCell<State>>) {
         let mut st = state.borrow_mut();
         let n = now();
         for i in st.store.items.iter_mut() {
-            if pending(i) && i.due.unwrap() <= n {
+            if pending(i) && i.due.is_some_and(|d| d <= n) {
                 i.fired = true;
                 i.done = true;
                 fired.push(i.text.clone());

@@ -280,7 +280,7 @@ impl Drop for SessionGuard {
 
 impl Session {
     fn try_start(&self) -> Option<(Arc<AtomicBool>, SessionGuard)> {
-        let mut active = self.0.lock().unwrap();
+        let mut active = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if active.is_some() {
             return None;
         }
@@ -294,13 +294,13 @@ impl Session {
     }
 
     fn stop(&self) {
-        if let Some(cancel) = self.0.lock().unwrap().take() {
+        if let Some(cancel) = self.0.lock().unwrap_or_else(|e| e.into_inner()).take() {
             cancel.store(true, Ordering::Release);
         }
     }
 
     fn finish(&self, cancel: &Arc<AtomicBool>) {
-        let mut active = self.0.lock().unwrap();
+        let mut active = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if active.as_ref().is_some_and(|cur| Arc::ptr_eq(cur, cancel)) {
             *active = None;
         }

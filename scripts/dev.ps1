@@ -3,7 +3,8 @@ $ErrorActionPreference = 'Continue'
 $root = (Resolve-Path (Split-Path -Parent $PSScriptRoot)).Path
 Set-Location $root
 
-$exe = Join-Path $root 'target\debug\notch.exe'
+$env:CARGO_TARGET_DIR = Join-Path $root '.build\dev'
+$exe = Join-Path $root '.build\dev\debug\notch.exe'
 $script:proc = $null
 
 function Stop-Notch {

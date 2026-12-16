@@ -104,7 +104,7 @@ fn save_rates(r: &CurrencyRates) {
 fn fetch_rates_online() -> Option<CurrencyRates> {
     let agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(6)))
-        .user_agent("Notch/0.5")
+        .user_agent(concat!("Notch/", env!("CARGO_PKG_VERSION")))
         .build()
         .new_agent();
     let mut resp = agent.get("https://open.er-api.com/v6/latest/USD").call().ok()?;

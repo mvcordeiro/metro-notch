@@ -241,7 +241,7 @@ fn start_bt(weak: Weak<MainWindow>) -> Option<(DeviceWatcher, Arc<AtomicBool>)> 
         let name = info.Name().map(|n| n.to_string()).unwrap_or_default();
         let icon = bt_icon(&name, get_num(&p, K_MAJOR), get_num(&p, K_MINOR));
         let dev = Dev { name, connected: get_val::<bool>(&p, K_CONN).unwrap_or(false), icon, battery: get_val::<u8>(&p, K_BATT) };
-        d.lock().unwrap().insert(info.Id().map(|i| i.to_string()).unwrap_or_default(), dev);
+        d.lock().unwrap_or_else(|e| e.into_inner()).insert(info.Id().map(|i| i.to_string()).unwrap_or_default(), dev);
         Ok(())
     }))
     .ok()?;
@@ -253,7 +253,7 @@ fn start_bt(weak: Weak<MainWindow>) -> Option<(DeviceWatcher, Arc<AtomicBool>)> 
         }
         let Some(upd) = upd.as_ref() else { return Ok(()) };
         let (Ok(id), Ok(p)) = (upd.Id(), upd.Properties()) else { return Ok(()) };
-        let mut g = d.lock().unwrap();
+        let mut g = d.lock().unwrap_or_else(|e| e.into_inner());
         let Some(dev) = g.get_mut(&id.to_string()) else { return Ok(()) };
         if let Some(b) = get_val::<u8>(&p, K_BATT) {
             dev.battery = Some(b);
@@ -278,7 +278,7 @@ fn start_bt(weak: Weak<MainWindow>) -> Option<(DeviceWatcher, Arc<AtomicBool>)> 
     w.Removed(&TypedEventHandler::<DeviceWatcher, DeviceInformationUpdate>::new(move |_, upd| {
         if a.load(Relaxed) {
             if let Some(Ok(id)) = upd.as_ref().map(|u| u.Id()) {
-                d.lock().unwrap().remove(&id.to_string());
+                d.lock().unwrap_or_else(|e| e.into_inner()).remove(&id.to_string());
             }
         }
         Ok(())
@@ -313,7 +313,7 @@ fn start_net(weak: Weak<MainWindow>) -> Option<(NetworkStatusChangedEventHandler
     let last = Arc::new(Mutex::new(current_ssid()));
     let h = NetworkStatusChangedEventHandler::new(move |_| {
         let now = current_ssid();
-        let mut l = last.lock().unwrap();
+        let mut l = last.lock().unwrap_or_else(|e| e.into_inner());
         if *l != now {
             *l = now.clone();
             if let Some(s) = now {

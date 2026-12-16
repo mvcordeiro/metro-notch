@@ -65,7 +65,7 @@ pub fn fetch(title: &str, artist: &str, duration_s: u64) -> Option<Lyrics> {
         .into();
     let mut req = agent
         .get("https://lrclib.net/api/get")
-        .header("User-Agent", "Notch/0.1")
+        .header("User-Agent", concat!("Notch/", env!("CARGO_PKG_VERSION")))
         .query("track_name", title)
         .query("artist_name", artist);
     if duration_s > 0 {

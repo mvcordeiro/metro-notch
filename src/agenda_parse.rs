@@ -635,8 +635,8 @@ impl Calendar {
         let mut out = vec![];
         // original start (utc or day) of overridden occurrences, by uid
         let mut overridden: HashMap<&str, Vec<i64>> = HashMap::new();
-        for e in self.events.iter().filter(|e| e.recurrence_id.is_some()) {
-            let r = e.recurrence_id.as_ref().unwrap();
+        for e in &self.events {
+            let Some(r) = e.recurrence_id.as_ref() else { continue };
             let key = if r.kind == Kind::Date { r.secs.div_euclid(86400) } else { self.to_utc(&r.kind, r.secs, floating) };
             overridden.entry(e.uid.as_str()).or_default().push(key);
         }

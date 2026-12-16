@@ -83,7 +83,7 @@ fn agent() -> &'static ureq::Agent {
 /// Download the ICS text. The error text is user-facing.
 pub fn fetch_ics(url: &str) -> Result<String, String> {
     let off = || crate::settings::t("Offline", "Sem conexão").to_string();
-    let mut r = agent().get(url).header("User-Agent", "Notch/0.1").header("Accept", "text/calendar, text/plain, */*").call().map_err(|e| match e {
+    let mut r = agent().get(url).header("User-Agent", concat!("Notch/", env!("CARGO_PKG_VERSION"))).header("Accept", "text/calendar, text/plain, */*").call().map_err(|e| match e {
         ureq::Error::Timeout(_) | ureq::Error::Io(_) | ureq::Error::HostNotFound | ureq::Error::ConnectionFailed => off(),
         other => other.to_string(),
     })?;

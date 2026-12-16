@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use slint::{ComponentHandle, Model, Timer, TimerMode, Weak};
+use slint::{ComponentHandle, Timer, TimerMode, Weak};
 use windows::core::implement;
 use windows::Win32::Media::Audio::Endpoints::*;
 use windows::Win32::Media::Audio::*;
@@ -82,122 +82,6 @@ thread_local! {
     static LOW_SHOWN: Cell<bool> = const { Cell::new(false) };
     static START: Cell<Option<Instant>> = const { Cell::new(None) };
     static LAST_VOL: Cell<(i32, bool)> = const { Cell::new((-1, false)) };
-    static METER_T: Timer = Timer::default();
-    static METER: RefCell<Option<Meter>> = const { RefCell::new(None) };
-    static LEVELS: std::rc::Rc<slint::VecModel<f32>> = std::rc::Rc::new(slint::VecModel::from(vec![0.0f32; 4]));
-    static LV_STATE: Cell<[f32; 3]> = const { Cell::new([0.0; 3]) }; // slow average, previous peak, bass-ish smoothed level
-}
-
-/// Peak meter of the default output device (what is actually being played), plus its master volume so the
-/// bars do not shrink just because the volume is low.
-struct Meter {
-    meter: IAudioMeterInformation,
-    vol: Option<IAudioEndpointVolume>,
-}
-
-fn open_meter() -> Option<Meter> {
-    unsafe {
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
-        let dev = en.GetDefaultAudioEndpoint(eRender, eMultimedia).ok()?;
-        let meter: IAudioMeterInformation = dev.Activate(CLSCTX_ALL, None).ok()?;
-        meter.GetPeakValue().ok()?;
-        let vol: Option<IAudioEndpointVolume> = dev.Activate(CLSCTX_ALL, None).ok();
-        Some(Meter { meter, vol })
-    }
-}
-
-/// Map one meter reading onto the four bars. All bars react to the real peak; they differ in how fast
-/// they fall (bass-like slow bar ... transient-sensitive fast bar) so the row looks like an equalizer.
-fn meter_tick(ui: &MainWindow) {
-    let peak = METER.with(|m| {
-        let m = m.borrow();
-        let m = m.as_ref()?;
-        unsafe {
-            let p = m.meter.GetPeakValue().ok()?;
-            let v = m.vol.as_ref().and_then(|v| v.GetMasterVolumeLevelScalar().ok()).unwrap_or(1.0).clamp(0.08, 1.0);
-            Some((p / v).clamp(0.0, 1.0))
-        }
-    });
-    let a = ui.global::<Activity>();
-    let Some(p) = peak else {
-        // No meter (no endpoint, or it stopped answering): a gentle synthetic equalizer on the same 15 fps timer.
-        // This used to be an animation-tick() loop in Slint, which repainted the window at 60 fps.
-        let t = START.with(|s| s.get()).map(|s| s.elapsed().as_secs_f32()).unwrap_or(0.0);
-        LEVELS.with(|l| {
-            for i in 0..4 {
-                let v = 0.2 + 0.8 * (0.5 + 0.5 * (std::f32::consts::TAU * (t * 1000.0 / (420.0 + i as f32 * 130.0) + i as f32 * 0.31)).sin());
-                let q = (v * 14.0).round() / 14.0;
-                if (q - l.row_data(i).unwrap_or(0.0)).abs() > 0.001 {
-                    l.set_row_data(i, q);
-                }
-            }
-        });
-        if !a.get_live() {
-            a.set_live(true);
-        }
-        return;
-    };
-    // perceptual curve: quiet passages still move, loud ones do not pin at 1
-    let x = (p.powf(0.55) * 1.15).min(1.0);
-    let [slow, prev, _] = LV_STATE.with(|s| s.get());
-    let slow = if x > slow { slow + (x - slow) * 0.35 } else { slow * 0.93 };
-    let transient = ((x - prev).max(0.0) * 2.5).min(1.0);
-    let cur = LEVELS.with(|l| [l.row_data(0).unwrap_or(0.0), l.row_data(1).unwrap_or(0.0), l.row_data(2).unwrap_or(0.0), l.row_data(3).unwrap_or(0.0)]);
-    let fall = |old: f32, new: f32, k: f32| if new > old { new } else { old * k + new * (1.0 - k) };
-    let next = [
-        fall(cur[0], slow, 0.78),
-        fall(cur[1], x * 0.92, 0.6),
-        fall(cur[2], (x * 0.7 + transient * 0.45).min(1.0), 0.5),
-        fall(cur[3], (x * 0.55 + transient * 0.7).min(1.0), 0.4),
-    ];
-    LV_STATE.with(|s| s.set([slow, x, 0.0]));
-    LEVELS.with(|l| {
-        // Each write repaints the window. A bar is 16px tall and 86% of it moves, so snap each level to whole
-        // pixels and only write when a bar actually changes height: silence and steady tones cost nothing.
-        const STEPS: f32 = 14.0;
-        for (i, v) in next.iter().enumerate() {
-            let q = (v * STEPS).round() / STEPS;
-            if (q - cur[i]).abs() > 0.001 {
-                l.set_row_data(i, q);
-            }
-        }
-    });
-    if !a.get_live() {
-        a.set_live(true);
-    }
-}
-
-#[allow(dead_code)] // the equalizer was removed from the now-playing notch; kept until the meter code is deleted
-fn start_meter(ui: &MainWindow) {
-    if ui.global::<crate::Theme>().get_reduced_motion() {
-        return; // static bars
-    }
-    let m = open_meter();
-    let ok = m.is_some();
-    METER.with(|c| *c.borrow_mut() = m);
-    let a = ui.global::<Activity>();
-    a.set_levels(slint::ModelRc::from(LEVELS.with(|l| l.clone())));
-    let _ = ok; // without an endpoint meter_tick draws a synthetic equalizer
-    a.set_live(true);
-    let weak = ui.as_weak();
-    METER_T.with(|t| {
-        t.start(TimerMode::Repeated, Duration::from_millis(66), move || {   // 15 fps: four 16px bars need no more
-            if let Some(ui) = weak.upgrade() {
-                meter_tick(&ui);
-            }
-        })
-    });
-}
-
-fn stop_meter(ui: Option<&MainWindow>) {
-    METER_T.with(|t| t.stop());
-    METER.with(|c| *c.borrow_mut() = None);
-    LV_STATE.with(|s| s.set([0.0; 3]));
-    LEVELS.with(|l| (0..4).for_each(|i| l.set_row_data(i, 0.0)));
-    if let Some(ui) = ui {
-        ui.global::<Activity>().set_live(false);
-    }
 }
 
 fn open_audio(weak: Weak<MainWindow>) -> Option<Audio> {
@@ -284,7 +168,9 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
             sh.reserve_now_playing();
         } else {
             NP_CLOCK.with(|t| t.stop());
-            stop_meter(weak.upgrade().as_ref());
+            if let Some(ui) = weak.upgrade() {
+                ui.global::<Activity>().set_live(false);
+            }
             let sh = sh.clone();
             NP_T.with(|t| t.start(TimerMode::SingleShot, Duration::from_millis(450), move || sh.set_closed_extra(1, None)));
         }

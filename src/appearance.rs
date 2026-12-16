@@ -233,7 +233,16 @@ fn palette(theme: i32, c: &Cfg, want_light: Option<bool>) -> Palette {
             let target = if system_light { 246 } else { 24 };
             let bg = (mix(base.bg.0, target), mix(base.bg.1, target), mix(base.bg.2, target));
             let ink = if system_light { (25, 26, 31) } else { (242, 246, 255) };
-            return Palette { bg, ink, accent: base.accent, light: system_light };
+            let accent = base.accent.map(|a| {
+                if system_light {
+                    // Darken bright dark-mode accents so they keep contrast on light surfaces.
+                    let d = |c: u8, k: u8| ((u16::from(c) * 3 + u16::from(k) * 2) / 5) as u8;
+                    (d(a.0, ink.0), d(a.1, ink.1), d(a.2, ink.2))
+                } else {
+                    a
+                }
+            });
+            return Palette { bg, ink, accent, light: system_light };
         }
         (19, false) => ((27, 37, 51), (236, 245, 255), (0, 208, 255)),
         (20, true) => ((223, 231, 243), (28, 43, 64), (24, 96, 195)),

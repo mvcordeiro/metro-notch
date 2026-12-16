@@ -34,8 +34,8 @@ export global Skin {
     out property <bool> aero-nature: Appearance.theme == 24;
     // Frutiger Aero's sky scene (glow, bubbles) belongs to that theme only, not to every glass era.
     out property <bool> aero-scene: self.aero-nature;
-    // A dark-born skin pushed into light mode by "follow Windows" falls back to a neutral tinted surface.
-    out property <bool> alternate-surface: Appearance.auto-theme != 0 && Appearance.auto-sync-notch && Theme.light-mode &&
+    // A dark-born skin pushed into light mode falls back to a neutral tinted surface.
+    out property <bool> alternate-surface: Theme.light-mode &&
         (self.aero || self.glass || self.nothing || self.frutiger || self.ios6 || self.catppuccin || self.tokyo || self.win10 || self.win11 || self.metro);
     // A light-born era skin in dark mode: each keeps its own character in a night version (below) instead of one shared look.
     out property <bool> night: !Theme.light-mode && (self.classic || self.luna || self.aero7 || self.aqua || self.y2k);
@@ -92,6 +92,7 @@ export global Skin {
         : self.alternate-surface ? Theme.text.with-alpha(0.14)
         : self.night && self.aero7 ? #4f74a6
         : self.night && self.aqua ? #59667c
+        : self.night && self.y2k ? #3d4e66
         : self.luna ? #0831d9 : self.aero ? #ffffff66 : self.aero7 ? #6e8db5
         : self.win10 ? Theme.accent
         : self.win11 ? #ffffff1f
@@ -120,9 +121,12 @@ export global Skin {
 
     // ---- title band behind the tab strip
     out property <bool> title: self.classic || self.luna || self.aero || self.aero7 || self.aqua || self.y2k || self.ios6;
-    out property <brush> title-fill: self.alternate-surface ? @linear-gradient(180deg, #ffffff30 0%, #ffffff08 50%, #ffffff1c 100%)
+    out property <brush> title-fill: self.alternate-surface ? @linear-gradient(180deg, #00000010 0%, #00000004 50%, #0000000c 100%)
+        : self.night && self.classic ? @linear-gradient(90deg, #1b2848 0%, #2a4870 100%)
+        : self.night && self.luna ? @linear-gradient(180deg, #274a85 0%, #1d3a6d 50%, #152c55 100%)
         : self.night && self.aero7 ? @linear-gradient(180deg, #3a5f8f 0%, #284a76 45%, #1c3a62 55%, #24456f 100%)
         : self.night && self.aqua ? @linear-gradient(180deg, #4e5a6d 0%, #3a4455 48%, #2c3443 52%, #353e4e 100%)
+        : self.night && self.y2k ? @linear-gradient(180deg, #25587a 0%, #173d59 48%, #102d44 52%, #1d4c6e 100%)
         : self.classic ? @linear-gradient(90deg, #000080 0%, #1084d0 100%)
         : self.luna ? @linear-gradient(180deg, #3d95ff 0%, #0a5fdc 9%, #0054e3 22%, #0058ee 55%, #0061fe 85%, #0048d0 100%)
         : self.aero ? @linear-gradient(180deg, #ffffff42 0%, #ffffff1c 46%, #ffffff05 54%, #ffffff0f 100%)
@@ -187,17 +191,12 @@ export global Skin {
         : self.aqua ? @linear-gradient(180deg, #4d5768 0%, #3d4656 46%, #303845 54%, #3a4352 100%)
         : self.y2k ? @linear-gradient(180deg, #5a6a80 0%, #3c4a5e 47%, #2a3648 53%, #46566c 100%)
         : self.aero ? @linear-gradient(180deg, #ffffff3d 0%, #ffffff1f 48%, #ffffff0a 52%, #ffffff1a 100%)
-        : self.aero7 ? @linear-gradient(180deg, #f2f2f2 0%, #ebebeb 49%, #dddddd 51%, #cfcfcf 100%)
         : self.metro ? transparent
         : self.win10 ? #ffffff33
         : self.win11 ? #ffffff0f
         : self.glass ? @linear-gradient(180deg, #ffffff34 0%, #ffffff16 55%, #ffffff0d 100%)
         : self.nothing ? #0c0c0c
-        // macOS Aqua gel button
-        : self.aqua ? @linear-gradient(180deg, #ffffff 0%, #e9f0fa 46%, #d2dfef 54%, #e8f1fc 100%)
         : self.chameleon ? Theme.text.with-alpha(0.11)
-        // Y2K Chrome metallic button
-        : self.y2k ? @linear-gradient(180deg, #f4f8fc 0%, #ccd6e4 47%, #aebbc9 53%, #dce4ee 100%)
         // iOS 6 tactile glossy dark button
         : self.ios6 ? @linear-gradient(180deg, #4b525e 0%, #373d47 48%, #282d35 52%, #323842 100%)
         // Frutiger Metro translucent gloss control
@@ -221,15 +220,12 @@ export global Skin {
         : self.aqua ? @linear-gradient(180deg, #6fb4ff 0%, #2f86ea 46%, #1667cc 54%, #3d8ff0 100%)
         : self.y2k ? @linear-gradient(180deg, #3fd8ff 0%, #0a9ed0 48%, #00739e 52%, #1cb6e6 100%)
         : self.aero ? @linear-gradient(180deg, #a8dcff66 0%, #5ab4f040 48%, #2a8fd833 52%, #5ec8ff4d 100%)
-        : self.aero7 ? @linear-gradient(180deg, #eaf6fd 0%, #d9f0fc 49%, #bee6fd 51%, #a7d9f5 100%)
         : self.metro ? #ffffff26
         : self.win10 ? #ffffff33
         : self.win11 ? #ffffff15
         : self.glass ? @linear-gradient(180deg, #ffffff4a 0%, #ffffff22 100%)
         : self.nothing ? #1b1b1b
-        : self.aqua ? @linear-gradient(180deg, #e0f0ff 0%, #b5d9ff 46%, #8ac2ff 54%, #bfe0ff 100%)
         : self.chameleon ? Theme.accent.with-alpha(0.24)
-        : self.y2k ? @linear-gradient(180deg, #e0fbff 0%, #7ce7ff 48%, #28c8f5 52%, #9ef0ff 100%)
         : self.ios6 ? @linear-gradient(180deg, #5d6778 0%, #444c59 48%, #343a45 52%, #424957 100%)
         : self.frutiger ? @linear-gradient(180deg, #00d8eb52 0%, #00d8eb26 100%)
         : self.catppuccin ? #45475a
@@ -258,7 +254,7 @@ export global Skin {
         : transparent;
 
     out property <brush> control-border-hover: self.luna ? #e5a01a : self.aero ? #7fd0ff : self.aero7 ? (self.night ? #7fc4ff : #3c7fb1) : self.metro ? Theme.text
-        : self.win10 ? #ffffff80
+        : self.win10 ? Theme.text.with-alpha(0.5)
         : self.nothing ? #d71921
         : self.aqua ? #1b76f2
         : self.y2k ? #00d4ff

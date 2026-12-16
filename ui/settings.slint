@@ -154,6 +154,26 @@ export component SettingsPage inherits Rectangle {
                 FieldLabel { text: @tr("Motion"); }
                 Segmented { options: [@tr("Full"), @tr("Reduced")]; current: Settings.motion;
                     picked(i) => { Settings.motion = i; Settings.changed(); } }
+                FieldLabel { text: @tr("Updates"); }
+                HorizontalLayout {
+                    spacing: Tokens.s2;
+                    alignment: start;
+                    Button {
+                        label: Settings.update-version != "" ? @tr("Install v") + Settings.update-version : @tr("Check for updates");
+                        primary: Settings.update-version != "";
+                        enabled: !Settings.update-busy;
+                        clicked => {
+                            if (Settings.update-version != "") { Settings.install-update(); }
+                            else { Settings.check-update(); }
+                        }
+                    }
+                }
+                if Settings.update-status != "" : Text {
+                    text: Settings.update-status;
+                    font-size: Tokens.fs-micro;
+                    color: Settings.update-version != "" ? Theme.accent-text : Theme.faint;
+                    wrap: word-wrap;
+                }
             }
         }
         Group {

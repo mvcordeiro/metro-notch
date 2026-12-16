@@ -550,7 +550,7 @@ fn fetch_claude_oauth_quota(home: &Path, now_epoch: i64) -> Option<(f32, f32, St
         .get("https://api.anthropic.com/api/oauth/usage")
         .header("Authorization", &format!("Bearer {}", token))
         .header("anthropic-beta", "oauth-2025-04-20")
-        .header("User-Agent", "Notch/0.4")
+        .header("User-Agent", concat!("Notch/", env!("CARGO_PKG_VERSION")))
         .call()
         .ok()?
         .body_mut()

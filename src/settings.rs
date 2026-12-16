@@ -60,7 +60,6 @@ fn save(c: &Config) {
     }
 }
 
-const ACCENTS: [(u8, u8, u8); 5] = [(0x4c, 0xc2, 0xff), (0x7e, 0xe0, 0xa6), (0xff, 0xb4, 0x54), (0xff, 0x7a, 0xa8), (0xa9, 0x9b, 0xff)];
 
 static PT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// True when the UI language is Portuguese (Brazil).
@@ -119,9 +118,6 @@ fn read_from_ui(ui: &MainWindow) -> Config {
 fn apply(ui: &MainWindow, shell: &Shell, c: &Config) {
     ONBOARDED.store(c.onboarded, std::sync::atomic::Ordering::Relaxed);
     let t = ui.global::<Theme>();
-    let (r, g, b) = ACCENTS[(c.accent.clamp(0, 4)) as usize];
-    t.set_accent(slint::Color::from_rgb_u8(r, g, b));
-    t.set_corner([4.0, 24.0, 40.0][c.corners.clamp(0, 2) as usize]);
     t.set_reduced_motion(c.motion == 1 || !win::windows_animations_enabled());
     let was = is_pt();
     PT.store(c.language == 1, std::sync::atomic::Ordering::Relaxed);

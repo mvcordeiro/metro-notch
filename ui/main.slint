@@ -55,7 +55,7 @@ component Tab inherits Rectangle {
     accessible-checked: root.active;
     // Windows 11: a quiet hover fill behind the item. Liquid Glass: the selected tab sits in a glass capsule.
     if Skin.tab-indicator == 1 : Rectangle {
-        border-radius: 4px; background: ta.has-hover && !root.active ? #ffffff0f : transparent;
+        border-radius: 4px; background: ta.has-hover && !root.active ? Theme.text.with-alpha(0.06) : transparent;
         animate background { duration: Motion.fast; }
     }
     if Appearance.nav-title-mode == 1 : NavIcon { x: root.show-label ? Skin.tab-pad : (parent.width - 16px) / 2; y: (parent.height - 16px) / 2; symbol: root.index; solid: root.icon; ink: root.fg; }
