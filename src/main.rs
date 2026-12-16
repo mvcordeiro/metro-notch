@@ -60,6 +60,7 @@ fn main() {
         let _ = slint::BackendSelector::new().backend_name("winit".into()).renderer_name("software".into()).select();
     }
     let ui = MainWindow::new().expect("create window");
+    ui.window().on_close_requested(|| slint::CloseRequestResponse::KeepWindowShown);
     ui.set_version_label(concat!("v", env!("CARGO_PKG_VERSION")).into());
     ui.show().expect("show window");
     // The native window is created lazily by the event loop: finish setup once it exists.

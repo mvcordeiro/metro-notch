@@ -39,6 +39,10 @@ fn resize_grace_active(until: Option<Instant>, now: Instant) -> bool {
     until.is_some_and(|deadline| now < deadline)
 }
 
+fn should_hide_window(paused: bool, fullscreen: bool, pinned: bool) -> bool {
+    paused || (fullscreen && !pinned)
+}
+
 fn now_playing_window(geo: crate::appearance::Geo) -> (f32, f32) {
     let (width, height) = geo.now_playing_body();
     (width + EXTRA_PAD, height + 2.0)
@@ -66,6 +70,7 @@ struct Inner {
     close_t: Timer,
     shrink_t: Timer,
     poll_t: Timer,      // while open: re-checks the cursor, because the OS sends one single leave message
+    fullscreen_t: Timer, // while hidden for fullscreen: re-checks so exiting fullscreen in-place restores Notch
     sticky: bool,       // opened from the tray / hotkey with the cursor elsewhere: stay open until it has been hovered once
     resize_grace_until: Option<Instant>,
     listeners: Vec<Rc<dyn Fn(&MainWindow)>>,
@@ -97,6 +102,7 @@ impl Shell {
             close_t: Timer::default(),
             shrink_t: Timer::default(),
             poll_t: Timer::default(),
+            fullscreen_t: Timer::default(),
             sticky: false,
             resize_grace_until: None,
             listeners: Vec::new(),
@@ -367,18 +373,13 @@ impl Shell {
                 }
             }
             WinEvent::DisplayChange => self.refresh_visibility(true),
-            WinEvent::TimeOrResume => crate::appearance::reschedule_auto_theme(),
+            WinEvent::TimeOrResume => {
+                crate::appearance::reschedule_auto_theme();
+                self.refresh_visibility(true);
+            }
             WinEvent::ThemeChanged => crate::appearance::system_theme_changed(),
-            WinEvent::ForegroundChanged(ours) => {
+            WinEvent::ForegroundChanged => {
                 self.refresh_visibility(false);
-                // Click-away closes in "Never" mode (no pointer-leave close).
-                let (open, never) = {
-                    let i = self.0.borrow();
-                    (i.open && !i.sticky, i.cfg.close_after_ms.is_none())
-                };
-                if open && never && !ours && self.ui().map(|u| u.global::<Nav>().get_page() != 8).unwrap_or(true) {
-                    self.close();
-                }
             }
             WinEvent::PowerStatus => crate::hud::on_power(self),
             WinEvent::Brightness(p) => crate::hud::on_brightness(self, p),
@@ -411,11 +412,24 @@ impl Shell {
     }
 
     fn refresh_visibility(&self, reposition: bool) {
-        let (hwnd, hide) = {
+        let (hwnd, hide, watch_fs) = {
             let mut i = self.0.borrow_mut();
             i.fullscreen = win::other_app_fullscreen();
-            (i.hwnd, i.paused || i.fullscreen)
+            let hide = should_hide_window(i.paused, i.fullscreen, i.pinned);
+            (i.hwnd, hide, hide && i.fullscreen && !i.paused)
         };
+        if watch_fs {
+            if !self.0.borrow().fullscreen_t.running() {
+                let me = self.clone();
+                self.0.borrow().fullscreen_t.start(TimerMode::Repeated, Duration::from_secs(2), move || {
+                    if !win::other_app_fullscreen() {
+                        me.refresh_visibility(true);
+                    }
+                });
+            }
+        } else {
+            self.0.borrow().fullscreen_t.stop();
+        }
         if hide && self.is_open() {
             self.close();
         }
@@ -577,8 +591,21 @@ impl Shell {
     }
 
     pub fn open(&self, page: Option<usize>) {
-        if self.0.borrow().paused || self.0.borrow().fullscreen {
+        let (paused, pinned, was_fs, hwnd) = {
+            let i = self.0.borrow();
+            (i.paused, i.pinned, i.fullscreen, i.hwnd)
+        };
+        if paused {
             return;
+        }
+        if was_fs {
+            let fs = win::other_app_fullscreen();
+            self.0.borrow_mut().fullscreen = fs;
+            if should_hide_window(false, fs, pinned) {
+                return;
+            }
+            self.0.borrow().fullscreen_t.stop();
+            win::show(hwnd, true);
         }
         if let (Some(p), Some(ui)) = (page, self.ui()) {
             ui.global::<Nav>().set_page(p as i32);
@@ -733,5 +760,14 @@ mod tests {
         assert!(resize_grace_active(Some(deadline), now + Duration::from_millis(800)));
         assert!(!resize_grace_active(Some(deadline), deadline));
         assert!(!resize_grace_active(Some(deadline), deadline + Duration::from_millis(1)));
+    }
+
+    #[test]
+    fn hide_window_respects_pause_fullscreen_and_pin() {
+        assert!(!should_hide_window(false, false, false));
+        assert!(should_hide_window(true, false, false));
+        assert!(should_hide_window(true, false, true));
+        assert!(should_hide_window(false, true, false));
+        assert!(!should_hide_window(false, true, true));
     }
 }

@@ -22,7 +22,7 @@ pub enum WinEvent {
     DisplayChange,
     ThemeChanged,
     TimeOrResume,
-    ForegroundChanged(bool), // true when the new foreground window is ours
+    ForegroundChanged,
     PowerStatus,
     Brightness(u32), // percent
     Volume(u32, bool), // drive-letter mask, arrived (false = removed): WM_DEVICECHANGE
@@ -70,6 +70,12 @@ thread_local! {
     static PAUSED: RefCell<bool> = RefCell::new(false);
     static WHEEL: RefCell<Option<WheelHandler>> = RefCell::new(None);
     static DROPPED: RefCell<Vec<String>> = RefCell::new(Vec::new());
+    static TASKBAR_CREATED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+fn should_block_syscommand(wparam: usize) -> bool {
+    let cmd = (wparam & 0xFFF0) as u32;
+    cmd == SC_CLOSE || cmd == SC_MINIMIZE
 }
 
 pub fn set_wheel_handler(h: WheelHandler) {
@@ -301,8 +307,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 }
             }
         }
+        WM_CLOSE => return LRESULT(0),
+        WM_SYSCOMMAND if should_block_syscommand(wp.0) => return LRESULT(0),
+        WM_ENDSESSION if wp.0 != 0 => {
+            remove_tray(hwnd);
+            let _ = slint::quit_event_loop();
+            return LRESULT(0);
+        }
         WM_POWERBROADCAST => {
-            if wp.0 == 0x12 {
+            if wp.0 == 0x12 || wp.0 == 0x07 {
                 emit(WinEvent::TimeOrResume);
             }
             if wp.0 == 0xA {
@@ -358,7 +371,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             }
             return LRESULT(0);
         }
-        _ => {}
+        _ => {
+            let tc = TASKBAR_CREATED.with(|m| m.get());
+            if tc != 0 && msg == tc {
+                add_tray(hwnd);
+            }
+        }
     }
     let orig = ORIG.with(|o| *o.borrow());
     let orig: WNDPROC = std::mem::transmute(orig);
@@ -371,7 +389,7 @@ unsafe extern "system" fn fg_hook(_h: HWINEVENTHOOK, _ev: u32, hwnd: HWND, _o: i
         crate::win_controls::remember_foreground(hwnd);
         crate::meeting::foreground(hwnd);
     }
-    emit(WinEvent::ForegroundChanged(hwnd.0 as isize == ours));
+    emit(WinEvent::ForegroundChanged);
 }
 
 unsafe extern "system" fn fg_title_changed(_: HWINEVENTHOOK, _: u32, hwnd: HWND, object: i32, child: i32, _: u32, _: u32) {
@@ -404,6 +422,7 @@ pub fn install(hwnd: HWND, handler: Handler) {
         let _ = RegisterHotKey(Some(hwnd), 1, MOD_WIN | MOD_ALT | MOD_NOREPEAT, 'N' as u32);
         let _ = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(fg_hook), 0, 0, WINEVENT_OUTOFCONTEXT);
         let _ = SetWinEventHook(EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, None, Some(fg_title_changed), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        TASKBAR_CREATED.with(|m| m.set(RegisterWindowMessageW(w!("TaskbarCreated"))));
         add_tray(hwnd);
     }
 }
@@ -623,4 +642,19 @@ pub fn system_fonts() -> Vec<String> {
     out.sort_by_key(|s| s.to_lowercase());
     out.dedup();
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blocks_close_and_minimize_syscommands_only() {
+        assert!(should_block_syscommand(SC_CLOSE as usize));
+        assert!(should_block_syscommand((SC_CLOSE as usize) | 0x0001));
+        assert!(should_block_syscommand(SC_MINIMIZE as usize));
+        assert!(should_block_syscommand((SC_MINIMIZE as usize) | 0x0002));
+        assert!(!should_block_syscommand(0xF170)); // SC_MONITORPOWER
+        assert!(!should_block_syscommand(SC_RESTORE as usize));
+    }
 }
