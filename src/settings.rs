@@ -26,20 +26,40 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { open_on_hover: true, launch_at_startup: false, hover_delay: 1, close_after: 0, accent: 0, corners: 1, motion: 0, language: default_language(), pages: [true; 7], onboarded: false, appearance: Default::default(), extras: Default::default() }
+        Config {
+            open_on_hover: true,
+            launch_at_startup: false,
+            hover_delay: 1,
+            close_after: 0,
+            accent: 0,
+            corners: 1,
+            motion: 0,
+            language: default_language(),
+            pages: [true; 7],
+            onboarded: false,
+            appearance: Default::default(),
+            extras: Default::default(),
+        }
     }
 }
 
 /// Directory for all app data. Created on demand.
 pub fn data_dir() -> PathBuf {
-    let base = std::env::var_os("NOTCH_DATA_DIR").or_else(|| std::env::var_os("APPDATA")).map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let base = std::env::var_os("NOTCH_DATA_DIR")
+        .or_else(|| std::env::var_os("APPDATA"))
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
     let d = base.join("Notch");
     let _ = std::fs::create_dir_all(&d);
     d
 }
 
 fn default_language() -> i32 {
-    if win::user_locale_is_portuguese() { 1 } else { 0 }
+    if win::user_locale_is_portuguese() {
+        1
+    } else {
+        0
+    }
 }
 
 fn path() -> PathBuf {
@@ -51,7 +71,9 @@ fn parse(s: &str) -> Config {
 }
 
 fn load() -> Config {
-    std::fs::read_to_string(path()).map(|s| parse(&s)).unwrap_or_default()
+    std::fs::read_to_string(path())
+        .map(|s| parse(&s))
+        .unwrap_or_default()
 }
 
 fn save(c: &Config) {
@@ -59,7 +81,6 @@ fn save(c: &Config) {
         let _ = std::fs::write(path(), s);
     }
 }
-
 
 static PT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// True when the UI language is Portuguese (Brazil).
@@ -70,7 +91,11 @@ pub fn is_pt() -> bool {
 }
 /// Pick the string for the current language.
 pub fn t<'a>(en: &'a str, pt: &'a str) -> &'a str {
-    if is_pt() { pt } else { en }
+    if is_pt() {
+        pt
+    } else {
+        en
+    }
 }
 
 fn push_to_ui(ui: &MainWindow, c: &Config) {
@@ -108,7 +133,15 @@ fn read_from_ui(ui: &MainWindow) -> Config {
         corners: s.get_corners(),
         motion: s.get_motion(),
         language: s.get_language(),
-        pages: [n.get_show_home(), n.get_show_music(), n.get_show_timer(), n.get_show_reminders(), n.get_show_shelf(), n.get_show_agenda(), n.get_show_controls()],
+        pages: [
+            n.get_show_home(),
+            n.get_show_music(),
+            n.get_show_timer(),
+            n.get_show_reminders(),
+            n.get_show_shelf(),
+            n.get_show_agenda(),
+            n.get_show_controls(),
+        ],
         onboarded: s.get_onboarded(),
         appearance: crate::appearance::read(ui),
         extras: crate::hud::read(ui),
@@ -142,7 +175,12 @@ fn apply(ui: &MainWindow, shell: &Shell, c: &Config) {
     let n = ui.global::<Nav>();
     let cur = n.get_page();
     if cur < 5 && !c.pages[cur as usize] {
-        let next = c.pages.iter().position(|&v| v).map(|i| i as i32).unwrap_or(5);
+        let next = c
+            .pages
+            .iter()
+            .position(|&v| v)
+            .map(|i| i as i32)
+            .unwrap_or(5);
         n.invoke_navigate(next);
     }
 }
@@ -152,14 +190,24 @@ static PAGE_H: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(
 /// Settings page height: fits the content of the current sub-tab.
 pub fn page_h() -> f32 {
     let v = PAGE_H.load(std::sync::atomic::Ordering::Relaxed);
-    if v == 0 { 432.0 } else { f32::from_bits(v) }
+    if v == 0 {
+        432.0
+    } else {
+        f32::from_bits(v)
+    }
 }
 
 fn fit_height(ui: &MainWindow, shell: &Shell) {
     let custom = ui.global::<crate::Appearance>().get_theme() == 7;
     // Every sub-tab reports its measured content height (Settings.app-h); the sub-tab bar above it is 44 px.
     let app = ui.global::<Settings>().get_app_h();
-    let raw_h: f32 = if app > 0.0 { 44.0 + app + 8.0 } else if custom { 836.0 } else { 432.0 };
+    let raw_h: f32 = if app > 0.0 {
+        44.0 + app + 8.0
+    } else if custom {
+        836.0
+    } else {
+        432.0
+    };
     let h = raw_h.min(shell.max_page_h());
     let old = page_h();
     if (h - old).abs() > 0.5 {
@@ -211,7 +259,10 @@ mod tests {
         let c = parse("open_on_hover = false\nhover_delay = 2\nonboarded = true\naccent = 3\n");
         assert!(!c.open_on_hover && c.onboarded);
         assert_eq!((c.hover_delay, c.accent), (2, 3));
-        assert_eq!(c.appearance.radius, -1, "radius unset so the old 3-step corners migrate");
+        assert_eq!(
+            c.appearance.radius, -1,
+            "radius unset so the old 3-step corners migrate"
+        );
         assert_eq!(c.appearance.width_scale, 100);
         assert_eq!(c.pages, [true; 7]);
     }

@@ -138,7 +138,10 @@ pub fn local_hhmm() -> String {
     }
     #[cfg(not(windows))]
     {
-        let secs = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let secs = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
         format!("{:02}:{:02}", (secs / 3600) % 24, (secs / 60) % 60)
     }
 }
@@ -146,7 +149,13 @@ pub fn local_hhmm() -> String {
 /// Parse an RFC3339 UTC timestamp (`YYYY-MM-DDTHH:MM:SSZ`) into Unix epoch seconds.
 fn parse_iso_utc_epoch(s: &str) -> Option<i64> {
     let b = s.as_bytes();
-    if b.len() < 19 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || b[13] != b':' || b[16] != b':' {
+    if b.len() < 19
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || b[10] != b'T'
+        || b[13] != b':'
+        || b[16] != b':'
+    {
         return None;
     }
     let y: i64 = s[0..4].parse().ok()?;
@@ -196,7 +205,10 @@ fn format_reset_iso_at(s: &str, now_epoch: i64) -> String {
 }
 
 fn format_reset_epoch(sec: i64) -> String {
-    let now_sec = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let now_sec = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
     format_reset_delta(sec - now_sec)
 }
 
@@ -256,12 +268,18 @@ pub struct ParsedAgyGroup {
 
 /// Parse `agy usage --json` output into per-group used percentages (0..100) and reset hints.
 pub fn parse_agy_usage_groups(raw: &str, now_epoch: i64) -> Vec<ParsedAgyGroup> {
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) else { return Vec::new() };
-    let Some(groups) = v.pointer("/command/data/groups").and_then(|g| g.as_array()) else { return Vec::new() };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return Vec::new();
+    };
+    let Some(groups) = v.pointer("/command/data/groups").and_then(|g| g.as_array()) else {
+        return Vec::new();
+    };
 
     let mut out = Vec::new();
     for g in groups {
-        let Some(buckets) = g.get("buckets").and_then(|b| b.as_array()) else { continue };
+        let Some(buckets) = g.get("buckets").and_then(|b| b.as_array()) else {
+            continue;
+        };
         let raw_name = g.get("name").and_then(|n| n.as_str()).unwrap_or("");
         let lower = raw_name.to_ascii_lowercase();
         let (id, name) = if lower.contains("gemini") {
@@ -295,7 +313,14 @@ pub fn parse_agy_usage_groups(raw: &str, now_epoch: i64) -> Vec<ParsedAgyGroup> 
             }
         }
         if h5 >= 0.0 || wk >= 0.0 {
-            out.push(ParsedAgyGroup { id, name, h5_pct: h5, wk_pct: wk, reset_5h: r5, reset_wk: rwk });
+            out.push(ParsedAgyGroup {
+                id,
+                name,
+                h5_pct: h5,
+                wk_pct: wk,
+                reset_5h: r5,
+                reset_wk: rwk,
+            });
         }
     }
     out
@@ -304,48 +329,60 @@ pub fn parse_agy_usage_groups(raw: &str, now_epoch: i64) -> Vec<ParsedAgyGroup> 
 struct AntigravityProvider;
 
 impl AgentProvider for AntigravityProvider {
-    fn id(&self) -> &'static str { "antigravity" }
-    fn name(&self) -> &'static str { "Antigravity" }
-    fn mode(&self) -> LimitMode { LimitMode::QuotaPct }
+    fn id(&self) -> &'static str {
+        "antigravity"
+    }
+    fn name(&self) -> &'static str {
+        "Antigravity"
+    }
+    fn mode(&self) -> LimitMode {
+        LimitMode::QuotaPct
+    }
     fn is_installed(&self) -> bool {
         find_bin(&["agy.exe", "agy.cmd", "agy"]).is_some() || has_any_dir(&["agy"])
     }
     fn fetch(&self) -> ProviderSnapshot {
-        self.fetch_all().into_iter().next().unwrap_or(ProviderSnapshot {
-            id: self.id(),
-            name: self.name(),
-            mode: self.mode(),
-            h5_pct: -1.0,
-            wk_pct: -1.0,
-            usage_5h: String::new(),
-            usage_wk: String::new(),
-            reset_5h: String::new(),
-            reset_wk: String::new(),
-            bar1_label: "5h",
-            bar2_label: "7d",
-            updated_at: local_hhmm(),
-        })
+        self.fetch_all()
+            .into_iter()
+            .next()
+            .unwrap_or(ProviderSnapshot {
+                id: self.id(),
+                name: self.name(),
+                mode: self.mode(),
+                h5_pct: -1.0,
+                wk_pct: -1.0,
+                usage_5h: String::new(),
+                usage_wk: String::new(),
+                reset_5h: String::new(),
+                reset_wk: String::new(),
+                bar1_label: "5h",
+                bar2_label: "7d",
+                updated_at: local_hhmm(),
+            })
     }
     fn fetch_all(&self) -> Vec<ProviderSnapshot> {
         let updated = local_hhmm();
-        let fallback = || vec![ProviderSnapshot {
-            id: self.id(),
-            name: self.name(),
-            mode: self.mode(),
-            h5_pct: -1.0,
-            wk_pct: -1.0,
-            usage_5h: String::new(),
-            usage_wk: String::new(),
-            reset_5h: String::new(),
-            reset_wk: String::new(),
-            bar1_label: "5h",
-            bar2_label: "7d",
-            updated_at: updated.clone(),
-        }];
+        let fallback = || {
+            vec![ProviderSnapshot {
+                id: self.id(),
+                name: self.name(),
+                mode: self.mode(),
+                h5_pct: -1.0,
+                wk_pct: -1.0,
+                usage_5h: String::new(),
+                usage_wk: String::new(),
+                reset_5h: String::new(),
+                reset_wk: String::new(),
+                bar1_label: "5h",
+                bar2_label: "7d",
+                updated_at: updated.clone(),
+            }]
+        };
         let Some(bin) = find_bin(&["agy.exe", "agy.cmd", "agy"]) else {
             return fallback();
         };
-        let Some(raw) = run_with_timeout(&bin, &["usage", "--json"], Duration::from_secs(15)) else {
+        let Some(raw) = run_with_timeout(&bin, &["usage", "--json"], Duration::from_secs(15))
+        else {
             return fallback();
         };
         let now_epoch = SystemTime::now()
@@ -378,7 +415,10 @@ impl AgentProvider for AntigravityProvider {
 
 struct CopilotProvider;
 
-fn parse_copilot_quota(raw: &str, now_epoch: i64) -> Option<(f32, f32, String, String, &'static str, &'static str)> {
+fn parse_copilot_quota(
+    raw: &str,
+    now_epoch: i64,
+) -> Option<(f32, f32, String, String, &'static str, &'static str)> {
     let v = serde_json::from_str::<serde_json::Value>(raw).ok()?;
     let qs = v.get("quota_snapshots")?.as_object()?;
     let reset_global = v
@@ -391,10 +431,18 @@ fn parse_copilot_quota(raw: &str, now_epoch: i64) -> Option<(f32, f32, String, S
         if obj.get("has_quota").and_then(|q| q.as_bool()) == Some(false) {
             return None;
         }
-        if obj.get("entitlement").and_then(|e| e.as_f64()).is_some_and(|e| e <= 0.0) {
+        if obj
+            .get("entitlement")
+            .and_then(|e| e.as_f64())
+            .is_some_and(|e| e <= 0.0)
+        {
             return None;
         }
-        if obj.get("unlimited").and_then(|u| u.as_bool()).unwrap_or(false) {
+        if obj
+            .get("unlimited")
+            .and_then(|u| u.as_bool())
+            .unwrap_or(false)
+        {
             return None;
         }
         let reset = obj
@@ -424,11 +472,25 @@ fn parse_copilot_quota(raw: &str, now_epoch: i64) -> Option<(f32, f32, String, S
 }
 
 impl AgentProvider for CopilotProvider {
-    fn id(&self) -> &'static str { "copilot" }
-    fn name(&self) -> &'static str { "GitHub Copilot" }
-    fn mode(&self) -> LimitMode { LimitMode::QuotaPct }
+    fn id(&self) -> &'static str {
+        "copilot"
+    }
+    fn name(&self) -> &'static str {
+        "GitHub Copilot"
+    }
+    fn mode(&self) -> LimitMode {
+        LimitMode::QuotaPct
+    }
     fn is_installed(&self) -> bool {
-        find_bin(&["gh.exe", "gh.cmd", "gh", "copilot.cmd", "copilot.exe", "github-copilot-cli"]).is_some()
+        find_bin(&[
+            "gh.exe",
+            "gh.cmd",
+            "gh",
+            "copilot.cmd",
+            "copilot.exe",
+            "github-copilot-cli",
+        ])
+        .is_some()
             || has_any_dir(&[".copilot"])
     }
     fn fetch(&self) -> ProviderSnapshot {
@@ -446,8 +508,14 @@ impl AgentProvider for CopilotProvider {
             bar2_label: "Chat",
             updated_at: local_hhmm(),
         };
-        let Some(gh) = find_bin(&["gh.exe", "gh.cmd", "gh"]) else { return snap };
-        let Some(raw) = run_with_timeout(&gh, &["api", "/copilot_internal/user"], Duration::from_secs(8)) else {
+        let Some(gh) = find_bin(&["gh.exe", "gh.cmd", "gh"]) else {
+            return snap;
+        };
+        let Some(raw) = run_with_timeout(
+            &gh,
+            &["api", "/copilot_internal/user"],
+            Duration::from_secs(8),
+        ) else {
             return snap;
         };
         let now_epoch = SystemTime::now()
@@ -470,9 +538,15 @@ impl AgentProvider for CopilotProvider {
 struct CodexProvider;
 
 impl AgentProvider for CodexProvider {
-    fn id(&self) -> &'static str { "codex" }
-    fn name(&self) -> &'static str { "Codex CLI" }
-    fn mode(&self) -> LimitMode { LimitMode::QuotaPct }
+    fn id(&self) -> &'static str {
+        "codex"
+    }
+    fn name(&self) -> &'static str {
+        "Codex CLI"
+    }
+    fn mode(&self) -> LimitMode {
+        LimitMode::QuotaPct
+    }
     fn is_installed(&self) -> bool {
         find_bin(&["codex.cmd", "codex.exe", "codex"]).is_some() || has_any_dir(&[".codex"])
     }
@@ -503,8 +577,12 @@ impl AgentProvider for CodexProvider {
         for (_, path) in files.into_iter().take(8) {
             if let Some(tail) = read_tail(&path, 128 * 1024) {
                 for line in tail.lines().rev() {
-                    let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { continue };
-                    let Some(rl) = v.pointer("/payload/rate_limits") else { continue };
+                    let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+                        continue;
+                    };
+                    let Some(rl) = v.pointer("/payload/rate_limits") else {
+                        continue;
+                    };
                     if rl.is_null() {
                         continue;
                     }
@@ -556,22 +634,44 @@ fn fetch_claude_oauth_quota(home: &Path, now_epoch: i64) -> Option<(f32, f32, St
         .body_mut()
         .read_json()
         .ok()?;
-    let h5 = resp.pointer("/five_hour/utilization").and_then(|x| x.as_f64()).map(|x| x.clamp(0.0, 100.0) as f32).unwrap_or(-1.0);
-    let wk = resp.pointer("/seven_day/utilization").and_then(|x| x.as_f64()).map(|x| x.clamp(0.0, 100.0) as f32).unwrap_or(-1.0);
+    let h5 = resp
+        .pointer("/five_hour/utilization")
+        .and_then(|x| x.as_f64())
+        .map(|x| x.clamp(0.0, 100.0) as f32)
+        .unwrap_or(-1.0);
+    let wk = resp
+        .pointer("/seven_day/utilization")
+        .and_then(|x| x.as_f64())
+        .map(|x| x.clamp(0.0, 100.0) as f32)
+        .unwrap_or(-1.0);
     if h5 < 0.0 && wk < 0.0 {
         return None;
     }
-    let r5 = resp.pointer("/five_hour/resets_at").and_then(|x| x.as_str()).map(|s| format_reset_iso_at(s, now_epoch)).unwrap_or_default();
-    let rwk = resp.pointer("/seven_day/resets_at").and_then(|x| x.as_str()).map(|s| format_reset_iso_at(s, now_epoch)).unwrap_or_default();
+    let r5 = resp
+        .pointer("/five_hour/resets_at")
+        .and_then(|x| x.as_str())
+        .map(|s| format_reset_iso_at(s, now_epoch))
+        .unwrap_or_default();
+    let rwk = resp
+        .pointer("/seven_day/resets_at")
+        .and_then(|x| x.as_str())
+        .map(|s| format_reset_iso_at(s, now_epoch))
+        .unwrap_or_default();
     Some((h5, wk, r5, rwk))
 }
 
 struct ClaudeProvider;
 
 impl AgentProvider for ClaudeProvider {
-    fn id(&self) -> &'static str { "claude" }
-    fn name(&self) -> &'static str { "Claude Code" }
-    fn mode(&self) -> LimitMode { LimitMode::LocalUsage }
+    fn id(&self) -> &'static str {
+        "claude"
+    }
+    fn name(&self) -> &'static str {
+        "Claude Code"
+    }
+    fn mode(&self) -> LimitMode {
+        LimitMode::LocalUsage
+    }
     fn is_installed(&self) -> bool {
         find_bin(&["claude.cmd", "claude.exe", "claude"]).is_some() || has_any_dir(&[".claude"])
     }
@@ -610,8 +710,12 @@ impl AgentProvider for ClaudeProvider {
             return snap;
         }
         let now = SystemTime::now();
-        let cutoff_5h = now.checked_sub(Duration::from_secs(5 * 3600)).unwrap_or(now);
-        let cutoff_7d = now.checked_sub(Duration::from_secs(7 * 86400)).unwrap_or(now);
+        let cutoff_5h = now
+            .checked_sub(Duration::from_secs(5 * 3600))
+            .unwrap_or(now);
+        let cutoff_7d = now
+            .checked_sub(Duration::from_secs(7 * 86400))
+            .unwrap_or(now);
 
         let mut files: Vec<(SystemTime, PathBuf)> = Vec::new();
         collect_jsonl(&projects, &mut files);
@@ -624,7 +728,9 @@ impl AgentProvider for ClaudeProvider {
                 continue;
             }
             let in_5h = mtime >= cutoff_5h;
-            let Ok(file) = File::open(&path) else { continue };
+            let Ok(file) = File::open(&path) else {
+                continue;
+            };
             let mut reader = BufReader::new(file);
             let mut line = String::new();
             loop {
@@ -637,8 +743,12 @@ impl AgentProvider for ClaudeProvider {
                 if !line.contains("\"usage\"") || !line.contains("\"input_tokens\"") {
                     continue;
                 }
-                let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
-                let Some(usage) = v.pointer("/message/usage") else { continue };
+                let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) else {
+                    continue;
+                };
+                let Some(usage) = v.pointer("/message/usage") else {
+                    continue;
+                };
                 let dedup_key = v
                     .get("requestId")
                     .and_then(|r| r.as_str())
@@ -649,9 +759,18 @@ impl AgentProvider for ClaudeProvider {
                         continue;
                     }
                 }
-                let input = usage.get("input_tokens").and_then(|x| x.as_u64()).unwrap_or(0);
-                let output = usage.get("output_tokens").and_then(|x| x.as_u64()).unwrap_or(0);
-                let cache_r = usage.get("cache_read_input_tokens").and_then(|x| x.as_u64()).unwrap_or(0);
+                let input = usage
+                    .get("input_tokens")
+                    .and_then(|x| x.as_u64())
+                    .unwrap_or(0);
+                let output = usage
+                    .get("output_tokens")
+                    .and_then(|x| x.as_u64())
+                    .unwrap_or(0);
+                let cache_r = usage
+                    .get("cache_read_input_tokens")
+                    .and_then(|x| x.as_u64())
+                    .unwrap_or(0);
                 let total = input + output + cache_r;
                 tok_7d += total;
                 if in_5h {
@@ -668,9 +787,15 @@ impl AgentProvider for ClaudeProvider {
 struct OpenCodeProvider;
 
 impl AgentProvider for OpenCodeProvider {
-    fn id(&self) -> &'static str { "opencode" }
-    fn name(&self) -> &'static str { "OpenCode" }
-    fn mode(&self) -> LimitMode { LimitMode::LocalUsage }
+    fn id(&self) -> &'static str {
+        "opencode"
+    }
+    fn name(&self) -> &'static str {
+        "OpenCode"
+    }
+    fn mode(&self) -> LimitMode {
+        LimitMode::LocalUsage
+    }
     fn is_installed(&self) -> bool {
         find_bin(&["opencode.cmd", "opencode.exe", "opencode"]).is_some()
             || has_any_dir(&[".local/share/opencode", ".opencode"])
@@ -696,11 +821,18 @@ impl AgentProvider for OpenCodeProvider {
 struct AiderProvider;
 
 impl AgentProvider for AiderProvider {
-    fn id(&self) -> &'static str { "aider" }
-    fn name(&self) -> &'static str { "Aider" }
-    fn mode(&self) -> LimitMode { LimitMode::LocalUsage }
+    fn id(&self) -> &'static str {
+        "aider"
+    }
+    fn name(&self) -> &'static str {
+        "Aider"
+    }
+    fn mode(&self) -> LimitMode {
+        LimitMode::LocalUsage
+    }
     fn is_installed(&self) -> bool {
-        find_bin(&["aider.cmd", "aider.exe", "aider"]).is_some() || has_any_dir(&[".aider.conf.yml", ".aider"])
+        find_bin(&["aider.cmd", "aider.exe", "aider"]).is_some()
+            || has_any_dir(&[".aider.conf.yml", ".aider"])
     }
     fn fetch(&self) -> ProviderSnapshot {
         ProviderSnapshot {
@@ -728,9 +860,15 @@ struct UnsupportedProvider {
 }
 
 impl AgentProvider for UnsupportedProvider {
-    fn id(&self) -> &'static str { self.id }
-    fn name(&self) -> &'static str { self.name }
-    fn mode(&self) -> LimitMode { LimitMode::Unsupported }
+    fn id(&self) -> &'static str {
+        self.id
+    }
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn mode(&self) -> LimitMode {
+        LimitMode::Unsupported
+    }
     fn is_installed(&self) -> bool {
         find_bin(self.bins).is_some() || has_any_dir(self.dirs)
     }
@@ -753,13 +891,18 @@ impl AgentProvider for UnsupportedProvider {
 }
 
 fn collect_jsonl(dir: &Path, out: &mut Vec<(SystemTime, PathBuf)>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in rd.flatten() {
         let p = entry.path();
         if p.is_dir() {
             collect_jsonl(&p, out);
         } else if p.extension().and_then(|e| e.to_str()) == Some("jsonl") {
-            let mtime = entry.metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
+            let mtime = entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .unwrap_or(SystemTime::UNIX_EPOCH);
             out.push((mtime, p));
         }
     }
@@ -837,7 +980,8 @@ mod tests {
             }
         }"#;
         let now = parse_iso_utc_epoch("2026-12-13T00:00:00Z").unwrap();
-        let (b1, b2, r1, r2, l1, l2) = parse_copilot_quota(json, now).expect("should parse active free buckets");
+        let (b1, b2, r1, r2, l1, l2) =
+            parse_copilot_quota(json, now).expect("should parse active free buckets");
         assert_eq!(l1, "Chat");
         assert!((b1 - 7.9).abs() < 0.05);
         assert_eq!(l2, "Compl.");
@@ -857,7 +1001,8 @@ mod tests {
             }
         }"#;
         let now = parse_iso_utc_epoch("2026-12-13T00:00:00Z").unwrap();
-        let (b1, b2, _, _, l1, l2) = parse_copilot_quota(json, now).expect("should parse pro premium bucket");
+        let (b1, b2, _, _, l1, l2) =
+            parse_copilot_quota(json, now).expect("should parse pro premium bucket");
         assert_eq!(l1, "Prem");
         assert!((b1 - 35.0).abs() < 0.05);
         assert!(b2 < 0.0);

@@ -247,7 +247,17 @@ fn apply_cached(ui: &MainWindow) {
     let g = ui.global::<AgentsState>();
     g.set_hidden_count(hidden_count);
     g.set_agents(ModelRc::new(VecModel::from(visible_items)));
-    g.set_summary_5h(max_h5.map(|p| format!("{:.0}%", p)).unwrap_or_default().into());
-    g.set_summary_wk(max_wk.map(|p| format!("{:.0}%", p)).unwrap_or_default().into());
+    g.set_summary_5h(
+        max_h5
+            .map(|p| format!("{:.0}%", p))
+            .unwrap_or_default()
+            .into(),
+    );
+    g.set_summary_wk(
+        max_wk
+            .map(|p| format!("{:.0}%", p))
+            .unwrap_or_default()
+            .into(),
+    );
     g.set_last_sync(providers::local_hhmm().into());
 }

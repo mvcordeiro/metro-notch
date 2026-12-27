@@ -259,10 +259,7 @@ fn start_eyedropper(ui: &MainWindow) {
                     sync_ui(&u, &ctx.data);
                     ctx.data.format_color(rgb)
                 });
-                let toast = format!(
-                    "{}: {formatted}",
-                    crate::settings::t("Copied", "Copiado")
-                );
+                let toast = format!("{}: {formatted}", crate::settings::t("Copied", "Copiado"));
                 crate::shelf::copy_text_with_feedback(&formatted, Some(&toast));
             } else {
                 CTX.with(|c| {
@@ -384,7 +381,11 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
         g.on_add_snippet(move |label, text| {
             CTX.with(|c| {
                 if let Some(ctx) = c.borrow_mut().as_mut() {
-                    if ctx.data.add_snippet(label.as_str(), text.as_str()).is_some() {
+                    if ctx
+                        .data
+                        .add_snippet(label.as_str(), text.as_str())
+                        .is_some()
+                    {
                         persist(&ctx.data);
                         if let Some(u) = weak.upgrade() {
                             sync_ui(&u, &ctx.data);

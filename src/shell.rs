@@ -69,9 +69,9 @@ struct Inner {
     hover_t: Timer,
     close_t: Timer,
     shrink_t: Timer,
-    poll_t: Timer,      // while open: re-checks the cursor, because the OS sends one single leave message
+    poll_t: Timer, // while open: re-checks the cursor, because the OS sends one single leave message
     fullscreen_t: Timer, // while hidden for fullscreen: re-checks so exiting fullscreen in-place restores Notch
-    sticky: bool,       // opened from the tray / hotkey with the cursor elsewhere: stay open until it has been hovered once
+    sticky: bool, // opened from the tray / hotkey with the cursor elsewhere: stay open until it has been hovered once
     resize_grace_until: Option<Instant>,
     listeners: Vec<Rc<dyn Fn(&MainWindow)>>,
     act: Option<(f32, f32)>, // live-activity pill (HUD / charging) window size while closed
@@ -96,7 +96,11 @@ impl Shell {
             text_focus: false,
             pinned: std::env::var_os("NOTCH_PIN").is_some(),
             dragging: false,
-            cfg: Cfg { open_on_hover: true, hover_delay_ms: 150, close_after_ms: Some(500) },
+            cfg: Cfg {
+                open_on_hover: true,
+                hover_delay_ms: 150,
+                close_after_ms: Some(500),
+            },
             geo: Default::default(),
             hover_t: Timer::default(),
             close_t: Timer::default(),
@@ -182,7 +186,14 @@ impl Shell {
             let i = self.0.borrow();
             (i.hwnd, i.geo)
         };
-        win::place_at(hwnd, (w * s).round() as i32, (h * s).round() as i32, g.h_align, (g.h_offset as f32 * s).round() as i32, (g.top() * s).round() as i32);
+        win::place_at(
+            hwnd,
+            (w * s).round() as i32,
+            (h * s).round() as i32,
+            g.h_align,
+            (g.h_offset as f32 * s).round() as i32,
+            (g.top() * s).round() as i32,
+        );
     }
 
     /// OS window size for the closed state.
@@ -192,7 +203,10 @@ impl Shell {
         }
         let g = self.0.borrow().geo;
         let (mut w, mut h) = match g.closed_body() {
-            Some((bw, bh)) => (bw + if g.mode == 1 { 2.0 * FLARE } else { 0.0 } + 4.0, bh + 2.0),
+            Some((bw, bh)) => (
+                bw + if g.mode == 1 { 2.0 * FLARE } else { 0.0 } + 4.0,
+                bh + 2.0,
+            ),
             None => LINE_WIN,
         };
         let flares = if g.mode == 1 { 2.0 * FLARE } else { 0.0 }; // Notch mode draws flares around closed activities
@@ -213,7 +227,11 @@ impl Shell {
     pub fn set_closed_extra(&self, slot: usize, size: Option<(f32, f32)>) {
         {
             let mut i = self.0.borrow_mut();
-            let cell = match slot { 0 => &mut i.act, 2 => &mut i.ev, _ => &mut i.np };
+            let cell = match slot {
+                0 => &mut i.act,
+                2 => &mut i.ev,
+                _ => &mut i.np,
+            };
             if *cell == size {
                 return;
             }
@@ -249,14 +267,19 @@ impl Shell {
             use windows::Win32::Foundation::{POINT, RECT};
             use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
             let (mut pt, mut r) = (POINT::default(), RECT::default());
-            GetCursorPos(&mut pt).is_ok() && GetWindowRect(hwnd, &mut r).is_ok() && pt.y - r.top < (52.0 * self.scale()) as i32
+            GetCursorPos(&mut pt).is_ok()
+                && GetWindowRect(hwnd, &mut r).is_ok()
+                && pt.y - r.top < (52.0 * self.scale()) as i32
         };
         if !horizontal && !over_tabs {
             return false;
         }
         thread_local!(static LAST: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) });
         let now = std::time::Instant::now();
-        if LAST.with(|l| l.get()).is_some_and(|t| now.duration_since(t) < Duration::from_millis(250)) {
+        if LAST
+            .with(|l| l.get())
+            .is_some_and(|t| now.duration_since(t) < Duration::from_millis(250))
+        {
             return true;
         }
         let Some(ui) = self.ui() else { return false };
@@ -265,14 +288,30 @@ impl Shell {
         if cur == 8 {
             return false;
         }
-        let order: Vec<i32> = [(0, n.get_show_home()), (1, n.get_show_music()), (2, n.get_show_timer()), (3, n.get_show_reminders()), (4, n.get_show_shelf()), (6, n.get_show_agenda()), (7, n.get_show_controls()), (9, true), (5, true)]
-            .into_iter()
-            .filter(|(_, v)| *v)
-            .map(|(i, _)| i)
-            .collect();
-        let Some(pos) = order.iter().position(|&p| p == cur) else { return false };
+        let order: Vec<i32> = [
+            (0, n.get_show_home()),
+            (1, n.get_show_music()),
+            (2, n.get_show_timer()),
+            (3, n.get_show_reminders()),
+            (4, n.get_show_shelf()),
+            (6, n.get_show_agenda()),
+            (7, n.get_show_controls()),
+            (9, true),
+            (5, true),
+        ]
+        .into_iter()
+        .filter(|(_, v)| *v)
+        .map(|(i, _)| i)
+        .collect();
+        let Some(pos) = order.iter().position(|&p| p == cur) else {
+            return false;
+        };
         let forward = if horizontal { delta > 0 } else { delta < 0 };
-        let np = if forward { pos + 1 } else { pos.wrapping_sub(1) };
+        let np = if forward {
+            pos + 1
+        } else {
+            pos.wrapping_sub(1)
+        };
         if let Some(&page) = order.get(np) {
             LAST.with(|l| l.set(Some(now)));
             self.navigate(page as usize);
@@ -281,7 +320,10 @@ impl Shell {
     }
 
     fn current_page_size(&self) -> (f32, f32) {
-        let p = self.ui().map(|u| u.global::<Nav>().get_page() as usize).unwrap_or(0);
+        let p = self
+            .ui()
+            .map(|u| u.global::<Nav>().get_page() as usize)
+            .unwrap_or(0);
         let (w, mut h) = PAGES.get(p).copied().unwrap_or(PAGES[0]);
         if p == 0 {
             h = crate::home_layout::page_h(); // Home grows to fit a third row
@@ -292,10 +334,17 @@ impl Shell {
         }
         if p == 7 {
             if let Some(ui) = self.ui() {
-                h = ui.global::<crate::ControlsState>().get_target_height().min(self.max_page_h());
+                h = ui
+                    .global::<crate::ControlsState>()
+                    .get_target_height()
+                    .min(self.max_page_h());
             }
         }
-        if p != 8 && self.ui().is_some_and(|ui| ui.global::<crate::MeetingState>().get_show()) {
+        if p != 8
+            && self
+                .ui()
+                .is_some_and(|ui| ui.global::<crate::MeetingState>().get_show())
+        {
             h += crate::meeting::HUD_HEIGHT;
         }
         (w * self.0.borrow().geo.scale, h)
@@ -421,11 +470,15 @@ impl Shell {
         if watch_fs {
             if !self.0.borrow().fullscreen_t.running() {
                 let me = self.clone();
-                self.0.borrow().fullscreen_t.start(TimerMode::Repeated, Duration::from_secs(2), move || {
-                    if !win::other_app_fullscreen() {
-                        me.refresh_visibility(true);
-                    }
-                });
+                self.0.borrow().fullscreen_t.start(
+                    TimerMode::Repeated,
+                    Duration::from_secs(2),
+                    move || {
+                        if !win::other_app_fullscreen() {
+                            me.refresh_visibility(true);
+                        }
+                    },
+                );
             }
         } else {
             self.0.borrow().fullscreen_t.stop();
@@ -458,7 +511,11 @@ impl Shell {
             if self.in_resize_grace() {
                 return;
             }
-            if self.ui().map(|u| u.global::<Nav>().get_page() == 8).unwrap_or(false) {
+            if self
+                .ui()
+                .map(|u| u.global::<Nav>().get_page() == 8)
+                .unwrap_or(false)
+            {
                 return; // keep the welcome tour open
             }
             if self.open_hit() {
@@ -468,7 +525,12 @@ impl Shell {
         let (open, open_on_hover, delay, close_after) = {
             let mut i = self.0.borrow_mut();
             i.hover = inside;
-            (i.open, i.cfg.open_on_hover, i.cfg.hover_delay_ms, i.cfg.close_after_ms)
+            (
+                i.open,
+                i.cfg.open_on_hover,
+                i.cfg.hover_delay_ms,
+                i.cfg.close_after_ms,
+            )
         };
         let weak = self.clone();
         if inside {
@@ -478,22 +540,30 @@ impl Shell {
                 if delay == 0 {
                     self.open(None);
                 } else {
-                    self.0.borrow().hover_t.start(TimerMode::SingleShot, Duration::from_millis(delay), move || {
-                        if weak.0.borrow().hover {
-                            weak.open(None);
-                        }
-                    });
+                    self.0.borrow().hover_t.start(
+                        TimerMode::SingleShot,
+                        Duration::from_millis(delay),
+                        move || {
+                            if weak.0.borrow().hover {
+                                weak.open(None);
+                            }
+                        },
+                    );
                 }
             }
         } else {
             self.0.borrow().hover_t.stop();
             if open {
                 if let Some(ms) = close_after {
-                    self.0.borrow().close_t.start(TimerMode::SingleShot, Duration::from_millis(ms), move || {
-                        if !weak.0.borrow().hover {
-                            weak.close();
-                        }
-                    });
+                    self.0.borrow().close_t.start(
+                        TimerMode::SingleShot,
+                        Duration::from_millis(ms),
+                        move || {
+                            if !weak.0.borrow().hover {
+                                weak.close();
+                            }
+                        },
+                    );
                 }
             }
         }
@@ -503,7 +573,10 @@ impl Shell {
     fn closed_shapes(&self) -> Vec<(f32, f32)> {
         let (g, ex) = {
             let i = self.0.borrow();
-            (i.geo, [(i.act, EXTRA_PAD), (i.np, EXTRA_PAD), (i.ev, EXTRA_PAD)])
+            (
+                i.geo,
+                [(i.act, EXTRA_PAD), (i.np, EXTRA_PAD), (i.ev, EXTRA_PAD)],
+            )
         };
         let mut v = vec![match g.closed_body() {
             Some((bw, bh)) => (bw + if g.mode == 1 { 2.0 * FLARE } else { 0.0 }, bh),
@@ -511,7 +584,10 @@ impl Shell {
         }];
         for (sz, pad) in ex {
             if let Some((w, h)) = sz {
-                v.push((w - pad + if g.mode == 1 { 2.0 * FLARE } else { 0.0 }, h - 2.0));
+                v.push((
+                    w - pad + if g.mode == 1 { 2.0 * FLARE } else { 0.0 },
+                    h - 2.0,
+                ));
             }
         }
         v
@@ -527,14 +603,20 @@ impl Shell {
     /// True when the cursor is on the visible closed shape (edge line, closed notch/island body or
     /// a live activity), with a few px of tolerance. The invisible rest of the window does not count.
     fn closed_hit(&self) -> bool {
-        let Some((x, y, ww)) = self.cursor_logical() else { return false };
+        let Some((x, y, ww)) = self.cursor_logical() else {
+            return false;
+        };
         let dx = (x - ww / 2.0).abs();
-        self.closed_shapes().into_iter().any(|(w, h)| dx <= w / 2.0 + TOL_X && y >= 0.0 && y <= h + TOL_Y)
+        self.closed_shapes()
+            .into_iter()
+            .any(|(w, h)| dx <= w / 2.0 + TOL_X && y >= 0.0 && y <= h + TOL_Y)
     }
 
     /// True when the cursor is on the open island (its page size, not the surrounding spring slack).
     fn open_hit(&self) -> bool {
-        let Some((x, y, ww)) = self.cursor_logical() else { return false };
+        let Some((x, y, ww)) = self.cursor_logical() else {
+            return false;
+        };
         let (w, h) = self.current_page_size();
         (x - ww / 2.0).abs() <= w / 2.0 + OPEN_TOL && y <= h + OPEN_TOL
     }
@@ -547,7 +629,11 @@ impl Shell {
         if paused {
             return;
         }
-        let inside = if open { self.open_hit() } else { self.closed_hit() };
+        let inside = if open {
+            self.open_hit()
+        } else {
+            self.closed_hit()
+        };
         if inside != hover {
             self.hover_changed(inside);
         }
@@ -556,16 +642,22 @@ impl Shell {
     /// Resize the OS window for the open island. `prev` = previous page size to keep large during a transition.
     fn layout_open(&self, prev: Option<(f32, f32)>) {
         let (w, h) = self.current_page_size();
-        let (mw, mh) = prev.map(|(pw, ph)| (w.max(pw), h.max(ph))).unwrap_or((w, h));
+        let (mw, mh) = prev
+            .map(|(pw, ph)| (w.max(pw), h.max(ph)))
+            .unwrap_or((w, h));
         self.place(mw + 2.0 * SLACK, mh + SLACK);
         if prev.is_some() {
             let me = self.clone();
-            self.0.borrow().shrink_t.start(TimerMode::SingleShot, Duration::from_millis(750), move || {
-                if me.0.borrow().open {
-                    let (w, h) = me.current_page_size();
-                    me.place(w + 2.0 * SLACK, h + SLACK);
-                }
-            });
+            self.0.borrow().shrink_t.start(
+                TimerMode::SingleShot,
+                Duration::from_millis(750),
+                move || {
+                    if me.0.borrow().open {
+                        let (w, h) = me.current_page_size();
+                        me.place(w + 2.0 * SLACK, h + SLACK);
+                    }
+                },
+            );
         }
     }
 
@@ -625,22 +717,25 @@ impl Shell {
     /// report is ignored when the cursor is still inside the tolerance band, so without this the island could stay open.
     fn start_poll(&self) {
         let me = self.clone();
-        self.0.borrow().poll_t.start(TimerMode::Repeated, Duration::from_millis(100), move || {
-            let (open, hover, paused, dragging) = {
-                let i = me.0.borrow();
-                (i.open, i.hover, i.paused, i.dragging)
-            };
-            if !open {
-                me.0.borrow().poll_t.stop();
-            } else if dragging && !win::left_button_down() {
-                me.set_dragging(false);
-                if let Some(ui) = me.ui() {
-                    ui.global::<crate::HomeLayout>().invoke_commit();
+        self.0
+            .borrow()
+            .poll_t
+            .start(TimerMode::Repeated, Duration::from_millis(100), move || {
+                let (open, hover, paused, dragging) = {
+                    let i = me.0.borrow();
+                    (i.open, i.hover, i.paused, i.dragging)
+                };
+                if !open {
+                    me.0.borrow().poll_t.stop();
+                } else if dragging && !win::left_button_down() {
+                    me.set_dragging(false);
+                    if let Some(ui) = me.ui() {
+                        ui.global::<crate::HomeLayout>().invoke_commit();
+                    }
+                } else if hover && !paused && !dragging && !me.open_hit() {
+                    me.hover_changed(false);
                 }
-            } else if hover && !paused && !dragging && !me.open_hit() {
-                me.hover_changed(false);
-            }
-        });
+            });
     }
 
     /// Tray click / hotkey: toggles, and an island opened this way stays until the pointer has visited it.
@@ -671,12 +766,21 @@ impl Shell {
         self.apply_targets(false);
         let me = self.clone();
         // Keep the big OS window until the close animation has finished, then shrink it once.
-        let ms = self.ui().map(|u| u.global::<crate::Appearance>().get_close_ms() as u64).unwrap_or(400).min(1500) + 120;
-        self.0.borrow().shrink_t.start(TimerMode::SingleShot, Duration::from_millis(ms), move || {
-            if !me.0.borrow().open {
-                me.sync_closed_window();
-            }
-        });
+        let ms = self
+            .ui()
+            .map(|u| u.global::<crate::Appearance>().get_close_ms() as u64)
+            .unwrap_or(400)
+            .min(1500)
+            + 120;
+        self.0.borrow().shrink_t.start(
+            TimerMode::SingleShot,
+            Duration::from_millis(ms),
+            move || {
+                if !me.0.borrow().open {
+                    me.sync_closed_window();
+                }
+            },
+        );
     }
 
     pub fn navigate(&self, page: usize) {
@@ -757,9 +861,15 @@ mod tests {
         assert!(!resize_grace_active(None, now));
         let deadline = now + RESIZE_GRACE;
         assert!(resize_grace_active(Some(deadline), now));
-        assert!(resize_grace_active(Some(deadline), now + Duration::from_millis(800)));
+        assert!(resize_grace_active(
+            Some(deadline),
+            now + Duration::from_millis(800)
+        ));
         assert!(!resize_grace_active(Some(deadline), deadline));
-        assert!(!resize_grace_active(Some(deadline), deadline + Duration::from_millis(1)));
+        assert!(!resize_grace_active(
+            Some(deadline),
+            deadline + Duration::from_millis(1)
+        ));
     }
 
     #[test]

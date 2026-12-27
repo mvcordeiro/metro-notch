@@ -37,7 +37,22 @@ pub struct Cfg {
 
 impl Default for Cfg {
     fn default() -> Self {
-        Cfg { hud: true, charging: true, now_playing: true, wheel_pages: true, wheel_volume: false, bluetooth: true, wifi: true, usb: true, replace_osd: true, hide_edge: false, np_left: 1, np_center: 2, np_right: 3, np_weather: 0 }
+        Cfg {
+            hud: true,
+            charging: true,
+            now_playing: true,
+            wheel_pages: true,
+            wheel_volume: false,
+            bluetooth: true,
+            wifi: true,
+            usb: true,
+            replace_osd: true,
+            hide_edge: false,
+            np_left: 1,
+            np_center: 2,
+            np_right: 3,
+            np_weather: 0,
+        }
     }
 }
 
@@ -52,7 +67,9 @@ struct Audio {
 }
 impl Drop for Audio {
     fn drop(&mut self) {
-        unsafe { let _ = self.ep.UnregisterControlChangeNotify(&self.cb); }
+        unsafe {
+            let _ = self.ep.UnregisterControlChangeNotify(&self.cb);
+        }
     }
 }
 
@@ -87,7 +104,8 @@ thread_local! {
 fn open_audio(weak: Weak<MainWindow>) -> Option<Audio> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+        let en: IMMDeviceEnumerator =
+            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
         let dev = en.GetDefaultAudioEndpoint(eRender, eMultimedia).ok()?;
         let ep: IAudioEndpointVolume = dev.Activate(CLSCTX_ALL, None).ok()?;
         let cb: IAudioEndpointVolumeCallback = VolCb(weak).into();
@@ -123,7 +141,22 @@ pub fn push(ui: &MainWindow, c: &Cfg) {
 
 pub fn read(ui: &MainWindow) -> Cfg {
     let e = ui.global::<Extras>();
-    Cfg { hud: e.get_hud(), charging: e.get_charging(), now_playing: e.get_now_playing(), wheel_pages: e.get_wheel_pages(), wheel_volume: e.get_wheel_volume(), bluetooth: e.get_bluetooth(), wifi: e.get_wifi(), usb: e.get_usb(), replace_osd: e.get_replace_osd(), hide_edge: e.get_hide_edge(), np_left: e.get_np_left(), np_center: e.get_np_center(), np_right: e.get_np_right(), np_weather: e.get_np_weather() }
+    Cfg {
+        hud: e.get_hud(),
+        charging: e.get_charging(),
+        now_playing: e.get_now_playing(),
+        wheel_pages: e.get_wheel_pages(),
+        wheel_volume: e.get_wheel_volume(),
+        bluetooth: e.get_bluetooth(),
+        wifi: e.get_wifi(),
+        usb: e.get_usb(),
+        replace_osd: e.get_replace_osd(),
+        hide_edge: e.get_hide_edge(),
+        np_left: e.get_np_left(),
+        np_center: e.get_np_center(),
+        np_right: e.get_np_right(),
+        np_weather: e.get_np_weather(),
+    }
 }
 
 /// Apply settings: (un)register the volume callback only while it is needed.
@@ -172,13 +205,21 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
                 ui.global::<Activity>().set_live(false);
             }
             let sh = sh.clone();
-            NP_T.with(|t| t.start(TimerMode::SingleShot, Duration::from_millis(450), move || sh.set_closed_extra(1, None)));
+            NP_T.with(|t| {
+                t.start(
+                    TimerMode::SingleShot,
+                    Duration::from_millis(450),
+                    move || sh.set_closed_extra(1, None),
+                )
+            });
         }
     });
 }
 
 fn show(ui: &MainWindow, kind: i32, value: f32, text: String, bar: bool, ms: u64) {
-    let Some(sh) = SHELL.with(|s| s.borrow().clone()) else { return };
+    let Some(sh) = SHELL.with(|s| s.borrow().clone()) else {
+        return;
+    };
     let w = if bar { 230.0 } else { 196.0 };
     let a = ui.global::<Activity>();
     a.set_kind(kind);
@@ -193,16 +234,22 @@ fn show(ui: &MainWindow, kind: i32, value: f32, text: String, bar: bool, ms: u64
     }
     let weak = ui.as_weak();
     HIDE_T.with(|h| {
-        h.start(TimerMode::SingleShot, Duration::from_millis(ms), move || {
-            if let Some(ui) = weak.upgrade() {
-                ui.global::<Activity>().set_show(false);
-            }
-            SHRINK_T.with(|s| s.start(TimerMode::SingleShot, Duration::from_millis(450), || {
-                if let Some(sh) = SHELL.with(|s| s.borrow().clone()) {
-                    sh.set_closed_extra(0, None);
+        h.start(
+            TimerMode::SingleShot,
+            Duration::from_millis(ms),
+            move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.global::<Activity>().set_show(false);
                 }
-            }));
-        })
+                SHRINK_T.with(|s| {
+                    s.start(TimerMode::SingleShot, Duration::from_millis(450), || {
+                        if let Some(sh) = SHELL.with(|s| s.borrow().clone()) {
+                            sh.set_closed_extra(0, None);
+                        }
+                    })
+                });
+            },
+        )
     });
 }
 
@@ -211,19 +258,37 @@ fn on_volume(ui: &MainWindow, v: f32, muted: bool) {
     if LAST_VOL.with(|l| l.replace((pct, muted))) == (pct, muted) || ui.global::<Nav>().get_open() {
         return;
     }
-    show(ui, if muted { 1 } else { 0 }, if muted { 0.0 } else { v }, if muted { "0".into() } else { pct.to_string() }, true, 1500);
+    show(
+        ui,
+        if muted { 1 } else { 0 },
+        if muted { 0.0 } else { v },
+        if muted { "0".into() } else { pct.to_string() },
+        true,
+        1500,
+    );
 }
 
 pub fn on_brightness(shell: &Shell, pct: u32) {
     // Registration delivers an initial notification: ignore the first seconds.
-    if START.with(|s| s.get()).map_or(true, |s| s.elapsed() < Duration::from_secs(3)) || !HUD_ON.load(Relaxed) {
+    if START
+        .with(|s| s.get())
+        .map_or(true, |s| s.elapsed() < Duration::from_secs(3))
+        || !HUD_ON.load(Relaxed)
+    {
         return;
     }
     let Some(ui) = shell.ui_handle() else { return };
     if ui.global::<Nav>().get_open() {
         return;
     }
-    show(&ui, 2, pct.min(100) as f32 / 100.0, pct.min(100).to_string(), true, 1500);
+    show(
+        &ui,
+        2,
+        pct.min(100) as f32 / 100.0,
+        pct.min(100).to_string(),
+        true,
+        1500,
+    );
 }
 
 pub fn on_power(shell: &Shell) {
@@ -238,7 +303,9 @@ pub fn on_power(shell: &Shell) {
         LOW_SHOWN.with(|l| l.set(false));
         if ac {
             let (kind, text) = match pct {
-                Some(p) if p < 100 || charging => (3, format!("{} {p}%", t("Charging", "Carregando"))),
+                Some(p) if p < 100 || charging => {
+                    (3, format!("{} {p}%", t("Charging", "Carregando")))
+                }
                 _ => (4, t("Plugged in", "Carregador conectado").to_string()),
             };
             show(&ui, kind, p as f32 / 100.0, text, false, 3000);
@@ -247,7 +314,14 @@ pub fn on_power(shell: &Shell) {
     }
     if !ac && pct.is_some() {
         if p <= 20 && !LOW_SHOWN.with(|l| l.replace(true)) {
-            show(&ui, 5, p as f32 / 100.0, format!("{} {p}%", t("Battery low", "Bateria fraca")), false, 3000);
+            show(
+                &ui,
+                5,
+                p as f32 / 100.0,
+                format!("{} {p}%", t("Battery low", "Bateria fraca")),
+                false,
+                3000,
+            );
         } else if p > 20 {
             LOW_SHOWN.with(|l| l.set(false));
         }
@@ -308,5 +382,6 @@ fn sync_idle_clock(ui: &MainWindow) {
 /// Local clock text for the closed now-playing notch (refreshed every 20 s while it is visible).
 fn update_np_time(ui: &MainWindow) {
     let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-    ui.global::<Activity>().set_np_time(crate::home::fmt_clock(t.wHour, t.wMinute).into());
+    ui.global::<Activity>()
+        .set_np_time(crate::home::fmt_clock(t.wHour, t.wMinute).into());
 }

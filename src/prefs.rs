@@ -30,7 +30,21 @@ struct File {
 
 impl Default for File {
     fn default() -> Self {
-        File { home_weather: true, home_next: true, home_music: true, show_lyrics: true, shelf_cols: 4, stat_style: 0, timer_presets: vec![], remind_presets: vec![15, 60, 180], home_layout: None, home_edit_seen: false, hidden_agents: vec![], claude_quota_opt_in: false, agents_show_remaining: false }
+        File {
+            home_weather: true,
+            home_next: true,
+            home_music: true,
+            show_lyrics: true,
+            shelf_cols: 4,
+            stat_style: 0,
+            timer_presets: vec![],
+            remind_presets: vec![15, 60, 180],
+            home_layout: None,
+            home_edit_seen: false,
+            hidden_agents: vec![],
+            claude_quota_opt_in: false,
+            agents_show_remaining: false,
+        }
     }
 }
 
@@ -45,7 +59,8 @@ fn clamp_cols(v: i32) -> i32 {
 static LYRICS: AtomicBool = AtomicBool::new(true);
 static COLS: AtomicI32 = AtomicI32::new(4);
 static HIDDEN_AGENTS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-static CLAUDE_QUOTA_OPT_IN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static CLAUDE_QUOTA_OPT_IN: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 static AGENTS_SHOW_REMAINING: AtomicBool = AtomicBool::new(false);
 
 pub fn agents_show_remaining() -> bool {
@@ -88,7 +103,10 @@ fn path() -> std::path::PathBuf {
 }
 
 pub fn init(ui: &MainWindow) {
-    let f: File = std::fs::read_to_string(path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    let f: File = std::fs::read_to_string(path())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
     if let Ok(mut g) = HIDDEN_AGENTS.lock() {
         *g = f.hidden_agents.clone();
     }
@@ -99,7 +117,17 @@ pub fn init(ui: &MainWindow) {
         if f.home_weather && f.home_next && f.home_music {
             return None;
         }
-        Some(crate::home_layout::default_items().into_iter().filter(|i| match i.kind { 1 => f.home_weather, 2 => f.home_next, 3 => f.home_music, _ => true }).collect())
+        Some(
+            crate::home_layout::default_items()
+                .into_iter()
+                .filter(|i| match i.kind {
+                    1 => f.home_weather,
+                    2 => f.home_next,
+                    3 => f.home_music,
+                    _ => true,
+                })
+                .collect(),
+        )
     });
     crate::home_layout::preload(layout, f.home_edit_seen);
     let g = ui.global::<Prefs>();
@@ -111,7 +139,12 @@ pub fn init(ui: &MainWindow) {
     g.set_stat_style(clamp_stat_style(f.stat_style));
     LYRICS.store(f.show_lyrics, Ordering::Relaxed);
     COLS.store(clamp_cols(f.shelf_cols), Ordering::Relaxed);
-    let tp = Rc::new(VecModel::from(f.timer_presets.iter().map(|&(a, b)| TimerPreset { focus: a, brk: b }).collect::<Vec<_>>()));
+    let tp = Rc::new(VecModel::from(
+        f.timer_presets
+            .iter()
+            .map(|&(a, b)| TimerPreset { focus: a, brk: b })
+            .collect::<Vec<_>>(),
+    ));
     let rp = Rc::new(VecModel::from(f.remind_presets.clone()));
     g.set_timer_presets(ModelRc::from(tp.clone()));
     g.set_remind_presets(ModelRc::from(rp.clone()));
@@ -149,12 +182,16 @@ pub fn init(ui: &MainWindow) {
         })
     };
 
-
-    { let s = save.clone(); g.on_changed(move || s()); }
+    {
+        let s = save.clone();
+        g.on_changed(move || s());
+    }
     {
         let (s, tp) = (save.clone(), tp.clone());
         g.on_add_timer_preset(move |a, b| {
-            if tp.iter().any(|p| p.focus == a && p.brk == b) || tp.row_count() >= 4 { return; }
+            if tp.iter().any(|p| p.focus == a && p.brk == b) || tp.row_count() >= 4 {
+                return;
+            }
             tp.push(TimerPreset { focus: a, brk: b });
             s();
         });
@@ -162,13 +199,18 @@ pub fn init(ui: &MainWindow) {
     {
         let (s, tp) = (save.clone(), tp.clone());
         g.on_remove_timer_preset(move |i| {
-            if (i as usize) < tp.row_count() { tp.remove(i as usize); s(); }
+            if (i as usize) < tp.row_count() {
+                tp.remove(i as usize);
+                s();
+            }
         });
     }
     {
         let (s, rp) = (save.clone(), rp.clone());
         g.on_add_remind_preset(move |m| {
-            if m <= 0 || m > 1440 || rp.iter().any(|x| x == m) || rp.row_count() >= 5 { return; }
+            if m <= 0 || m > 1440 || rp.iter().any(|x| x == m) || rp.row_count() >= 5 {
+                return;
+            }
             // keep ascending order
             let pos = rp.iter().position(|x| x > m).unwrap_or(rp.row_count());
             rp.insert(pos, m);
@@ -178,7 +220,10 @@ pub fn init(ui: &MainWindow) {
     {
         let (s, rp) = (save, rp);
         g.on_remove_remind_preset(move |i| {
-            if (i as usize) < rp.row_count() { rp.remove(i as usize); s(); }
+            if (i as usize) < rp.row_count() {
+                rp.remove(i as usize);
+                s();
+            }
         });
     }
 }
@@ -202,7 +247,8 @@ mod tests {
     #[test]
     fn old_prefs_file_gets_defaults() {
         // A file written before the Home grid, stat styles and presets existed.
-        let f: File = serde_json::from_str(r#"{"home_weather":false,"show_lyrics":false}"#).unwrap();
+        let f: File =
+            serde_json::from_str(r#"{"home_weather":false,"show_lyrics":false}"#).unwrap();
         assert!(!f.home_weather && !f.show_lyrics);
         assert!(f.home_music && f.home_next);
         assert_eq!((f.shelf_cols, f.stat_style), (4, 0));
