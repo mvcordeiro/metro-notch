@@ -65,7 +65,10 @@ fn liked_path() -> std::path::PathBuf {
     crate::settings::data_dir().join("liked.json")
 }
 fn load_liked() -> std::collections::BTreeSet<String> {
-    std::fs::read_to_string(liked_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    std::fs::read_to_string(liked_path())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
 }
 
 pub fn init(ui: &MainWindow, shell: &Shell) {
@@ -74,7 +77,9 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
     macro_rules! cmd {
         ($f:ident, $m:expr) => {{
             let t = tx.clone();
-            st.$f(move || { let _ = t.send($m); });
+            st.$f(move || {
+                let _ = t.send($m);
+            });
         }};
     }
     cmd!(on_play_pause, Msg::PlayPause);
@@ -86,11 +91,21 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
         st.on_toggle_like(move || {
             let Some(ui) = weak.upgrade() else { return };
             let key = LOCAL.with(|l| l.borrow().key.clone());
-            if key.is_empty() { return; }
+            if key.is_empty() {
+                return;
+            }
             let on = LIKED.with(|s| {
                 let mut s = s.borrow_mut();
-                let on = if s.contains(&key) { s.remove(&key); false } else { s.insert(key); true };
-                if let Ok(j) = serde_json::to_string(&*s) { let _ = std::fs::write(liked_path(), j); }
+                let on = if s.contains(&key) {
+                    s.remove(&key);
+                    false
+                } else {
+                    s.insert(key);
+                    true
+                };
+                if let Ok(j) = serde_json::to_string(&*s) {
+                    let _ = std::fs::write(liked_path(), j);
+                }
                 on
             });
             ui.global::<MusicState>().set_liked(on);
@@ -108,7 +123,9 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
                 l.pos_ms = (l.dur_ms as f64 * f as f64) as u64;
                 l.at = Some(Instant::now());
             });
-            if let Some(ui) = weak.upgrade() { render(&ui); }
+            if let Some(ui) = weak.upgrade() {
+                render(&ui);
+            }
             let _ = t.send(Msg::Seek(f));
         });
     }
@@ -147,18 +164,31 @@ fn demo(ui: &MainWindow) {
 }
 
 /// Start or stop the progress ticker according to visibility and playback state.
-fn sync_tick(ui: &MainWindow) {
+pub fn sync_tick(ui: &MainWindow) {
     let nav = ui.global::<Nav>();
-    let want = nav.get_open() && (nav.get_page() == 0 || nav.get_page() == 1) && LOCAL.with(|l| l.borrow().playing);
+    let page = nav.get_open() && (nav.get_page() == 0 || nav.get_page() == 1);
+    // The rail's ring moves by a hair every few seconds; a page or a bubble shows the running time.
+    let every = if page || ui.global::<crate::Rail>().get_glance() {
+        250
+    } else {
+        5000
+    };
+    let want = (page || crate::rail::wants_music(ui)) && LOCAL.with(|l| l.borrow().playing);
     TICK.with(|t| {
         if !want {
             t.stop();
-        } else if !t.running() {
+        } else if !t.running() || t.interval() != Duration::from_millis(every) {
             render(ui);
             let weak = ui.as_weak();
-            t.start(slint::TimerMode::Repeated, Duration::from_millis(250), move || {
-                if let Some(ui) = weak.upgrade() { render(&ui); }
-            });
+            t.start(
+                slint::TimerMode::Repeated,
+                Duration::from_millis(every),
+                move || {
+                    if let Some(ui) = weak.upgrade() {
+                        render(&ui);
+                    }
+                },
+            );
         }
     });
 }
@@ -173,18 +203,35 @@ fn render(ui: &MainWindow) {
                 pos += (at.elapsed().as_millis() as f64 * l.rate) as u64;
             }
         }
-        if l.dur_ms > 0 { pos = pos.min(l.dur_ms); }
-        let prog = if l.dur_ms > 0 { pos as f32 / l.dur_ms as f32 } else { 0.0 };
+        if l.dur_ms > 0 {
+            pos = pos.min(l.dur_ms);
+        }
+        let prog = if l.dur_ms > 0 {
+            pos as f32 / l.dur_ms as f32
+        } else {
+            0.0
+        };
         st.set_progress(prog);
         st.set_elapsed_text(fmt(pos).into());
         st.set_remaining_text(format!("-{}", fmt(l.dur_ms.saturating_sub(pos))).into());
         let has = !l.lyrics.is_empty();
         st.set_has_lyrics(has);
-        let [p, c, n, n2] = if has { lyrics::lines_at(&l.lyrics, pos) } else { Default::default() };
+        let [p, c, n, n2] = if has {
+            lyrics::lines_at(&l.lyrics, pos)
+        } else {
+            Default::default()
+        };
         let cur = st.get_lyrics();
-        if cur.prev != p.as_str() || cur.cur != c.as_str() || cur.next != n.as_str() || cur.next2 != n2.as_str() {
+        if cur.prev != p.as_str()
+            || cur.cur != c.as_str()
+            || cur.next != n.as_str()
+            || cur.next2 != n2.as_str()
+        {
             st.set_lyrics(LyricLines {
-                prev: p.into(), cur: c.into(), next: n.into(), next2: n2.into(),
+                prev: p.into(),
+                cur: c.into(),
+                next: n.into(),
+                next2: n2.into(),
             });
         }
     });
@@ -214,21 +261,22 @@ fn apply(ui: &MainWindow, snap: Snapshot) {
         st.set_app_name(SharedString::new());
         st.set_has_art(false);
         st.set_art(Default::default());
-        crate::chameleon::set_music_art(None);
         LOCAL.with(|l| *l.borrow_mut() = Local::default());
     } else {
         if let Some(p) = snap.props {
-            st.set_title(if p.title.is_empty() { crate::settings::t("Unknown title", "Título desconhecido").into() } else { p.title.clone().into() });
+            st.set_title(if p.title.is_empty() {
+                crate::settings::t("Unknown title", "Título desconhecido").into()
+            } else {
+                p.title.clone().into()
+            });
             st.set_artist(p.artist.clone().into());
             st.set_app_name(p.app.into());
             match p.art {
                 Some(buf) => {
-                    crate::chameleon::set_music_art(Some((buf.as_bytes(), buf.width(), buf.height())));
                     st.set_art(slint::Image::from_rgba8(buf));
                     st.set_has_art(true);
                 }
                 None => {
-                    crate::chameleon::set_music_art(None);
                     st.set_art(Default::default());
                     st.set_has_art(false);
                 }
@@ -240,7 +288,9 @@ fn apply(ui: &MainWindow, snap: Snapshot) {
                 if l.key != key {
                     l.key = key.clone();
                     l.lyrics.clear();
-                    if !p.title.is_empty() && crate::prefs::lyrics_on() { fetch = Some((key, p.title, p.artist, snap.dur_ms / 1000)); }
+                    if !p.title.is_empty() && crate::prefs::lyrics_on() {
+                        fetch = Some((key, p.title, p.artist, snap.dur_ms / 1000));
+                    }
                 }
             });
         }
@@ -263,7 +313,9 @@ fn apply(ui: &MainWindow, snap: Snapshot) {
                 let Some(ui) = weak.upgrade() else { return };
                 LOCAL.with(|l| {
                     let mut l = l.borrow_mut();
-                    if l.key == key { l.lyrics = res.unwrap_or_default(); }
+                    if l.key == key {
+                        l.lyrics = res.unwrap_or_default();
+                    }
                 });
                 render(&ui);
             });
@@ -288,7 +340,9 @@ fn read_props(s: &Session) -> Option<Props> {
     let art = (|| -> Option<SharedPixelBuffer<Rgba8Pixel>> {
         let stream = p.Thumbnail().ok()?.OpenReadAsync().ok()?.join().ok()?;
         let size = stream.Size().ok()? as u32;
-        if size == 0 || size > 20_000_000 { return None; }
+        if size == 0 || size > 20_000_000 {
+            return None;
+        }
         let reader = DataReader::CreateDataReader(&stream).ok()?;
         reader.LoadAsync(size).ok()?.join().ok()?;
         let mut buf = vec![0u8; size as usize];
@@ -301,18 +355,28 @@ fn read_props(s: &Session) -> Option<Props> {
             let sq = image::imageops::crop_imm(&img, x, y, side, side).to_image();
             img = image::imageops::resize(&sq, 512, 512, image::imageops::FilterType::Lanczos3);
         }
-        Some(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(img.as_raw(), img.width(), img.height()))
+        Some(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+            img.as_raw(),
+            img.width(),
+            img.height(),
+        ))
     })();
     Some(Props {
         title: p.Title().map(|t| t.to_string()).unwrap_or_default(),
         artist: p.Artist().map(|t| t.to_string()).unwrap_or_default(),
-        app: pretty_app(&s.SourceAppUserModelId().map(|t| t.to_string()).unwrap_or_default()),
+        app: pretty_app(
+            &s.SourceAppUserModelId()
+                .map(|t| t.to_string())
+                .unwrap_or_default(),
+        ),
         art,
     })
 }
 
 fn filetime_now_100ns() -> i64 {
-    let d = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let d = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
     // 1601 -> 1970 offset in 100ns units
     d.as_nanos() as i64 / 100 + 116_444_736_000_000_000
 }
@@ -336,7 +400,8 @@ fn read_playback(s: &Session) -> (bool, u64, u64, f64) {
         // Timeline position is as of LastUpdatedTime; bring it to now.
         if playing {
             if let Ok(u) = t.LastUpdatedTime() {
-                let age = (filetime_now_100ns() - u.UniversalTime).clamp(0, 6 * 3_600 * 10_000_000) / 10_000;
+                let age = (filetime_now_100ns() - u.UniversalTime).clamp(0, 6 * 3_600 * 10_000_000)
+                    / 10_000;
                 p_ms += (age as f64 * rate) as u64;
             }
         }
@@ -348,9 +413,20 @@ fn read_playback(s: &Session) -> (bool, u64, u64, f64) {
 /// Skip a track. Browsers (YouTube Music) sometimes accept the request and then just stop: when the call fails, or one and a
 /// half seconds later the same title is still there and nothing is playing, press the global media key instead.
 fn skip(s: &Session, next: bool) {
-    let title = |s: &Session| s.TryGetMediaPropertiesAsync().ok().and_then(|o| o.join().ok()).and_then(|p| p.Title().ok()).map(|t| t.to_string()).unwrap_or_default();
+    let title = |s: &Session| {
+        s.TryGetMediaPropertiesAsync()
+            .ok()
+            .and_then(|o| o.join().ok())
+            .and_then(|p| p.Title().ok())
+            .map(|t| t.to_string())
+            .unwrap_or_default()
+    };
     let before = title(s);
-    let op = if next { s.TrySkipNextAsync() } else { s.TrySkipPreviousAsync() };
+    let op = if next {
+        s.TrySkipNextAsync()
+    } else {
+        s.TrySkipPreviousAsync()
+    };
     if !op.and_then(|o| o.join()).unwrap_or(false) {
         like::media_key(next);
         return;
@@ -358,7 +434,11 @@ fn skip(s: &Session, next: bool) {
     let s = s.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(1500));
-        let playing = s.GetPlaybackInfo().ok().and_then(|i| i.PlaybackStatus().ok()) == Some(Status::Playing);
+        let playing = s
+            .GetPlaybackInfo()
+            .ok()
+            .and_then(|i| i.PlaybackStatus().ok())
+            == Some(Status::Playing);
         if !playing && title(&s) == before {
             like::media_key(next);
         }
@@ -372,10 +452,28 @@ struct Subs {
 
 fn subscribe(s: &Session, tx: &Sender<Msg>) -> Option<Subs> {
     let (a, b, c) = (tx.clone(), tx.clone(), tx.clone());
-    let t0 = s.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| { let _ = a.send(Msg::Props); Ok(()) })).ok()?;
-    let t1 = s.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| { let _ = b.send(Msg::Playback); Ok(()) })).ok()?;
-    let t2 = s.TimelinePropertiesChanged(&TypedEventHandler::new(move |_, _| { let _ = c.send(Msg::Playback); Ok(()) })).ok()?;
-    Some(Subs { session: s.clone(), tokens: [t0, t1, t2] })
+    let t0 = s
+        .MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| {
+            let _ = a.send(Msg::Props);
+            Ok(())
+        }))
+        .ok()?;
+    let t1 = s
+        .PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| {
+            let _ = b.send(Msg::Playback);
+            Ok(())
+        }))
+        .ok()?;
+    let t2 = s
+        .TimelinePropertiesChanged(&TypedEventHandler::new(move |_, _| {
+            let _ = c.send(Msg::Playback);
+            Ok(())
+        }))
+        .ok()?;
+    Some(Subs {
+        session: s.clone(),
+        tokens: [t0, t1, t2],
+    })
 }
 
 fn unsubscribe(s: Subs) {
@@ -385,17 +483,26 @@ fn unsubscribe(s: Subs) {
 }
 
 fn worker(rx: Receiver<Msg>, tx: Sender<Msg>, weak: slint::Weak<MainWindow>) {
-    unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
-    let Some(mgr) = Manager::RequestAsync().ok().and_then(|o| o.join().ok()) else { return };
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+    }
+    let Some(mgr) = Manager::RequestAsync().ok().and_then(|o| o.join().ok()) else {
+        return;
+    };
     let t = tx.clone();
-    let _ = mgr.CurrentSessionChanged(&TypedEventHandler::new(move |_, _| { let _ = t.send(Msg::Session); Ok(()) }));
+    let _ = mgr.CurrentSessionChanged(&TypedEventHandler::new(move |_, _| {
+        let _ = t.send(Msg::Session);
+        Ok(())
+    }));
     let mut subs: Option<Subs> = None;
     let _ = tx.send(Msg::Session);
 
     while let Ok(first) = rx.recv() {
         // Coalesce bursts of events.
         let mut batch = vec![first];
-        while let Ok(m) = rx.recv_timeout(Duration::from_millis(60)) { batch.push(m); }
+        while let Ok(m) = rx.recv_timeout(Duration::from_millis(60)) {
+            batch.push(m);
+        }
         let mut resession = false;
         let mut props = false;
         let mut playback = false;
@@ -404,12 +511,29 @@ fn worker(rx: Receiver<Msg>, tx: Sender<Msg>, weak: slint::Weak<MainWindow>) {
                 Msg::Session => resession = true,
                 Msg::Props => props = true,
                 Msg::Playback => playback = true,
-                Msg::PlayPause => { if let Some(s) = &subs { let _ = s.session.TryTogglePlayPauseAsync(); } }
-                Msg::Next => { if let Some(s) = &subs { skip(&s.session, true); } }
-                Msg::Prev => { if let Some(s) = &subs { skip(&s.session, false); } }
+                Msg::PlayPause => {
+                    if let Some(s) = &subs {
+                        let _ = s.session.TryTogglePlayPauseAsync();
+                    }
+                }
+                Msg::Next => {
+                    if let Some(s) = &subs {
+                        skip(&s.session, true);
+                    }
+                }
+                Msg::Prev => {
+                    if let Some(s) = &subs {
+                        skip(&s.session, false);
+                    }
+                }
                 Msg::Like => {
                     if let Some(s) = &subs {
-                        like::send(&s.session.SourceAppUserModelId().map(|t| t.to_string()).unwrap_or_default());
+                        like::send(
+                            &s.session
+                                .SourceAppUserModelId()
+                                .map(|t| t.to_string())
+                                .unwrap_or_default(),
+                        );
                     }
                 }
                 Msg::Seek(f) => {
@@ -422,22 +546,44 @@ fn worker(rx: Receiver<Msg>, tx: Sender<Msg>, weak: slint::Weak<MainWindow>) {
             }
         }
         if resession {
-            if let Some(old) = subs.take() { unsubscribe(old); }
-            if let Ok(s) = mgr.GetCurrentSession() { subs = subscribe(&s, &tx); }
+            if let Some(old) = subs.take() {
+                unsubscribe(old);
+            }
+            if let Ok(s) = mgr.GetCurrentSession() {
+                subs = subscribe(&s, &tx);
+            }
             props = true;
         }
-        if !(resession || props || playback) { continue; }
+        if !(resession || props || playback) {
+            continue;
+        }
         let snap = match &subs {
-            None => Snapshot { has_session: false, props: None, playing: false, pos_ms: 0, dur_ms: 0, rate: 1.0 },
+            None => Snapshot {
+                has_session: false,
+                props: None,
+                playing: false,
+                pos_ms: 0,
+                dur_ms: 0,
+                rate: 1.0,
+            },
             Some(s) => {
                 let p = if props { read_props(&s.session) } else { None };
                 let (playing, pos_ms, dur_ms, rate) = read_playback(&s.session);
-                Snapshot { has_session: true, props: p, playing, pos_ms, dur_ms, rate }
+                Snapshot {
+                    has_session: true,
+                    props: p,
+                    playing,
+                    pos_ms,
+                    dur_ms,
+                    rate,
+                }
             }
         };
         let w = weak.clone();
         let _ = slint::invoke_from_event_loop(move || {
-            if let Some(ui) = w.upgrade() { apply(&ui, snap); }
+            if let Some(ui) = w.upgrade() {
+                apply(&ui, snap);
+            }
         });
     }
 }

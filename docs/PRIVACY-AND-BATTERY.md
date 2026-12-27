@@ -1,17 +1,33 @@
 # Battery and privacy
 
-Audit of what the app keeps, what it sends, and what runs while the island is closed.
+Audit of what the app keeps, what it sends, and what runs while no panel is open.
 
 ## Battery
 
-Measured on the release build (`opt-level=s`, fat LTO, `panic=abort`, stripped), 30 s windows, `Get-Process` CPU time, `NOTCH_DATA_DIR` temp, nothing playing, no timer.
+What the rail runs while no panel is open. Each entry exists only while its cell is on screen; with "When idle" set to Line or Hide, only the agents sync does.
+
+| Cell | Wake-ups |
+| --- | --- |
+| Clock | one per minute, on the minute |
+| Music | one every 5 s, only while something is playing |
+| Timer | one per second, only while a timer runs |
+| Agents | each agent every 5 min while its numbers move, stretching to 15 while they do not, also while the rail is hidden; always 15 on battery with Battery Saver on. Pointing at an agent asks that one |
+| Everything else | none: updated by Windows events or when you point at it |
+
+While a bubble is showing it refreshes once a second. The wallpaper changes when light or dark changes and never polls.
+
+The measurements below are from 2026-12-27, on the version with the rail.
+
+
+Measured on the release build (`opt-level=s`, fat LTO, `panic=abort`, stripped), over one minute, `NOTCH_DATA_DIR` temp, nothing playing, no timer.
 
 | State | Result |
 | --- | --- |
-| Closed (idle line), 150 s, release build | 625 ms CPU in total, 0.42 % of one core (0.03 % of a 16-thread CPU), a few short bursts of about 60 ms |
-| Working set, closed (after start-up settles) | about 40 MB (software renderer) |
+| Start, first agents sync included | 0.83 s CPU for Notch, 3.8 s for the agents' own programs, over in under 10 s |
+| The 45 s after it, rail on screen | no measurable CPU, and no program left running |
+| Memory, a minute after the start | 64 MB working set, 16 MB private (software renderer) |
 
-Measured on a busy dev machine with other builds running; per-thread sampling shows the CPU in sporadic short bursts (foreground-window and device events), none from timers. A quiet-machine run on battery is still needed. Open-island and running-timer samples could not be driven reliably by synthetic cursor moves.
+CPU covers Notch and every program it starts, read from a Windows job object, on a 16-thread laptop with Claude, Codex, Copilot and Antigravity signed in. The agents sync is by far the largest cost. Antigravity's program alone used about 9 s of CPU when the server it leaves behind was allowed to finish; Notch now ends that server once it has the answer. Not measured: a run on battery, an open panel, a running timer.
 
 Found and fixed:
 - `music.rs`: a 250 ms repeating timer ran for the whole process lifetime, even closed. Now it exists only while the island is open on Home or Music **and** something is playing (stopped on pause, close, page change).
@@ -30,6 +46,8 @@ Memory:
 
 ## Privacy
 
+- **Wallpaper** sync is off until you turn it on. Images you pick are copied to `%APPDATA%\Notch\wallpapers`. The wallpaper you had is saved and put back when you turn sync off.
+
 - **Camera mirror** starts only from the Camera button and stops when you leave the panel. Preview frames are processed in memory and never saved or sent.
 - **Screen OCR** captures the chosen monitor in memory after an explicit action. Windows OCR processes the selected region locally. Notch copies the extracted text to the clipboard and marks it excluded from the Notch shelf, Windows clipboard history and cloud clipboard.
 - **Wi-Fi** passes passwords for new networks to Windows WLAN in a temporary profile. Notch creates no profile file or password log.
@@ -44,7 +62,9 @@ Memory:
   - LRCLIB: track title, artist and duration of the current media session, only when the track changes.
   - Calendar link: a plain GET of exactly the URL the user pasted (https; `webcal://` is mapped to https), only while the island is open on Home or Agenda and the last copy is older than 15 minutes, or on the Refresh button. No account, token or cookie; the link itself is stored in `calendars.json` and the last ICS in `ical-cache.json` (plaintext; Google's secret address works as a password, so treat that folder as private).
   - The Gmail tile only opens https://mail.google.com in the default browser; Notch makes no request to Gmail.
+  - Agent quotas go through each agent's own program and sign-in: `agy usage`, `gh api` for Copilot and `codex app-server` for Codex. With "Claude API" on (the default; the switch is on the Agents page), Notch itself asks `api.anthropic.com` for your usage with the sign-in Claude Code saved, at most every 5 min or when a limit resets. Shortly before that sign-in runs out it starts Claude Code once with no prompt, which renews it; Notch never writes that file. If Anthropic refuses because of too many requests, it reads `claude /usage` instead until the wait is over. Neither sends a message or uses your limits.
   - Nothing else leaves the machine.
+- **Token counts** for Claude Code, Gemini CLI and OpenCode are added up from the logs those agents keep in your user folder. Only times, ids and numbers are kept, in memory.
 - **Logging**: the app writes no log files. The only `eprintln!` (language selection error) was removed; no city, clipboard text or track name is printed anywhere.
 - Local files in `%APPDATA%\Notch` (or `NOTCH_DATA_DIR`): `settings.toml`, weather cache (city, coordinates, temperatures) and reminders are plaintext JSON/TOML by design; they contain only what the user typed into those pages.
 

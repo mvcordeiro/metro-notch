@@ -47,23 +47,45 @@ fn render(ui: &MainWindow, check: bool) {
             .iter()
             .map(|(id, p)| {
                 let path = Path::new(p);
-                let meta = if check { Some(path.metadata().ok()) } else { None };
-                let is_dir = meta.as_ref().and_then(|m| m.as_ref()).map(|m| m.is_dir()).unwrap_or(false);
+                let meta = if check {
+                    Some(path.metadata().ok())
+                } else {
+                    None
+                };
+                let is_dir = meta
+                    .as_ref()
+                    .and_then(|m| m.as_ref())
+                    .map(|m| m.is_dir())
+                    .unwrap_or(false);
                 FileItem {
                     id: *id,
-                    name: path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| p.clone()).into(),
-                    dir: path.parent().map(|d| d.to_string_lossy().to_string()).unwrap_or_default().into(),
+                    name: path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_else(|| p.clone())
+                        .into(),
+                    dir: path
+                        .parent()
+                        .map(|d| d.to_string_lossy().to_string())
+                        .unwrap_or_default()
+                        .into(),
                     glyph: glyph(p, is_dir).into(),
                     missing: matches!(meta, Some(None)),
                 }
             })
             .collect()
     });
-    ui.global::<FilesState>().set_files(ModelRc::new(VecModel::from(items)));
+    ui.global::<FilesState>()
+        .set_files(ModelRc::new(VecModel::from(items)));
 }
 
 fn path_of(id: i32) -> Option<String> {
-    LIST.with(|l| l.borrow().iter().find(|(i, _)| *i == id).map(|(_, p)| p.clone()))
+    LIST.with(|l| {
+        l.borrow()
+            .iter()
+            .find(|(i, _)| *i == id)
+            .map(|(_, p)| p.clone())
+    })
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -71,7 +93,10 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 pub fn init(ui: &MainWindow, shell: &Shell) {
-    if let Some(v) = std::fs::read_to_string(file()).ok().and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok()) {
+    if let Some(v) = std::fs::read_to_string(file())
+        .ok()
+        .and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok())
+    {
         LIST.with(|l| {
             *l.borrow_mut() = v
                 .into_iter()
@@ -88,26 +113,48 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
     g.on_open(|id| {
         if let Some(p) = path_of(id) {
             let p = wide(&p);
-            unsafe { ShellExecuteW(None, w!("open"), PCWSTR(p.as_ptr()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL); }
+            unsafe {
+                ShellExecuteW(
+                    None,
+                    w!("open"),
+                    PCWSTR(p.as_ptr()),
+                    PCWSTR::null(),
+                    PCWSTR::null(),
+                    SW_SHOWNORMAL,
+                );
+            }
         }
     });
     g.on_reveal(|id| {
         if let Some(p) = path_of(id) {
             let a = wide(&format!("/select,\"{p}\""));
-            unsafe { ShellExecuteW(None, w!("open"), w!("explorer.exe"), PCWSTR(a.as_ptr()), PCWSTR::null(), SW_SHOWNORMAL); }
+            unsafe {
+                ShellExecuteW(
+                    None,
+                    w!("open"),
+                    w!("explorer.exe"),
+                    PCWSTR(a.as_ptr()),
+                    PCWSTR::null(),
+                    SW_SHOWNORMAL,
+                );
+            }
         }
     });
     let wk = ui.as_weak();
     g.on_remove(move |id| {
         LIST.with(|l| l.borrow_mut().retain(|(i, _)| *i != id));
         save();
-        if let Some(ui) = wk.upgrade() { render(&ui, true); }
+        if let Some(ui) = wk.upgrade() {
+            render(&ui, true);
+        }
     });
     let wk = ui.as_weak();
     g.on_clear(move || {
         LIST.with(|l| l.borrow_mut().clear());
         save();
-        if let Some(ui) = wk.upgrade() { render(&ui, true); }
+        if let Some(ui) = wk.upgrade() {
+            render(&ui, true);
+        }
     });
     // Check for deleted files only when the Files tab is actually on screen.
     shell.on_view_change(|ui| {

@@ -1,10 +1,9 @@
 import { Prefs } from "prefs.slint";
 import { Tokens } from "globals.slint";
-import { Motion, Slider, IconGlyph } from "widgets.slint";
+import { Motion, Slider, IconGlyph, Skin } from "widgets.slint";
 import { Theme } from "globals.slint";
-import { Appearance } from "theme.slint";
 
-// Metro-style shared widgets: flat, typographic, press scale 0.96, tokens only.
+// Tiles, fields and labelled rows. Tokens only.
 
 // Flat tile. `on` fills with the accent. Optional @children are drawn on top of the label.
 export component MTile inherits Rectangle {
@@ -20,12 +19,10 @@ export component MTile inherits Rectangle {
     border-radius: Tokens.r-md;
     border-top-left-radius: Tokens.r-md; border-top-right-radius: Tokens.r-md;
     border-bottom-left-radius: root.bl; border-bottom-right-radius: root.br;
-    background: root.on ? root.tint : (ta.has-hover ? (Theme.light-mode ? #ffffff : Theme.text.with-alpha(Tokens.a-strong)) : Theme.tile);
-    border-width: !root.on && Theme.light-mode ? 1px : 0px;
-    border-color: Theme.tile-border;
-    transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
+    background: root.on ? root.tint : (ta.has-hover ? Skin.control-hover : Skin.tile);
+    border-width: root.on ? 0px : Skin.tile-border-w;
+    border-color: Skin.tile-border;
     animate background { duration: Motion.fast; }
-    animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
     accessible-role: button;
     accessible-label: root.label;
     accessible-checkable: true;
@@ -44,40 +41,6 @@ export component MTile inherits Rectangle {
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-// Compact on/off chip (page toggles): accent fill + check when on, dim outline when off. Whole chip is the hit area.
-export component ToggleChip inherits Rectangle {
-    in property <string> label;
-    in property <bool> on: false;
-    callback clicked();
-    height: 40px;
-    border-radius: Tokens.r-md;
-    background: root.on ? Theme.accent : (ta.has-hover ? Theme.text.with-alpha(Tokens.a-fill) : transparent);
-    border-width: 1px;
-    border-color: root.on ? Theme.accent : Theme.text.with-alpha(ta.has-hover ? 0.4 : 0.22);
-    transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
-    animate background, border-color { duration: Motion.fast; }
-    animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
-    accessible-role: checkbox;
-    accessible-label: root.label;
-    accessible-checked: root.on;
-    accessible-action-default => { root.clicked(); }
-    Rectangle {
-        x: 12px; y: (parent.height - self.height) / 2; width: 16px; height: 16px; border-radius: 3px;
-        background: root.on ? Theme.on-accent.with-alpha(Tokens.a-strong) : transparent;
-        border-width: 1.5px; border-color: root.on ? Theme.on-accent : Theme.text.with-alpha(0.35);
-        if root.on : Text {
-            x: 0px; y: 0px; width: 16px; height: 16px; text: "\u{E73E}"; font-family: "Segoe Fluent Icons"; font-size: Tokens.fs-micro; color: Theme.on-accent;
-            horizontal-alignment: center; vertical-alignment: center;
-        }
-    }
-    Text {
-        x: 36px; width: parent.width - 36px - 6px; height: parent.height; text: root.label; font-size: Tokens.fs-label;
-        font-weight: root.on ? 600 : 400; overflow: elide; vertical-alignment: center;
-        color: root.on ? Theme.on-accent : Theme.dim;
-    }
-    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-}
-
 // Quiet text-only action (e.g. "Reset to defaults").
 export component TextLink inherits Rectangle {
     in property <string> label;
@@ -87,15 +50,15 @@ export component TextLink inherits Rectangle {
     accessible-label: root.label;
     t := Text {
         text: root.label; font-size: Tokens.fs-micro; vertical-alignment: center;
-        color: ta.has-hover ? Theme.accent-text : Theme.faint;
+        color: ta.has-hover ? Theme.text : Theme.dim;
         animate color { duration: Motion.fast; }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-// Section heading: Segoe UI Light, sentence case.
+// Section heading, sentence case.
 export component SectionTitle inherits Text {
-    font-size: Tokens.fs-title; font-weight: Theme.display-weight; color: Theme.text; height: 30px; vertical-alignment: center;
+    x: 0px; font-size: Tokens.fs-body; font-weight: 600; color: Theme.text; height: 30px; vertical-alignment: center;
 }
 
 export component FieldLabel inherits Text {
@@ -111,7 +74,7 @@ export component HexField inherits Rectangle {
     in property <color> swatch: Theme.accent;
     callback edited(string);
     callback focus-changed(bool);
-    height: 30px; border-radius: Tokens.r-sm; background: Theme.tile;
+    height: 32px; border-radius: Tokens.r-md; background: Skin.tile;
     border-width: ti.has-focus || Theme.light-mode ? 1px : 0px; border-color: ti.has-focus ? Theme.accent : Theme.tile-border;
     animate border-color { duration: Motion.fast; }
     accessible-role: text-input;
@@ -134,8 +97,9 @@ export component TextField inherits Rectangle {
     in property <string> placeholder;
     in property <bool> secret: false;
     callback focus-changed(bool);
+    callback edited(string);
     callback accepted();
-    height: Tokens.hit-md; border-radius: Tokens.r-sm; background: Theme.tile;
+    height: Tokens.hit-md; border-radius: Tokens.r-md; background: Skin.tile;
     border-width: ti.has-focus || Theme.light-mode ? 1px : 0px; border-color: ti.has-focus ? Theme.accent : Theme.tile-border;
     animate border-color { duration: Motion.fast; }
     accessible-role: text-input;
@@ -146,35 +110,10 @@ export component TextField inherits Rectangle {
         font-size: Tokens.fs-label; color: Theme.text; single-line: true;
         input-type: root.secret ? InputType.password : InputType.text;
         accepted => { root.accepted(); }
+        edited => { root.edited(self.text); }
         changed has-focus => { root.focus-changed(self.has-focus); }
     }
     if ti.text == "" : Text { x: 10px; text: root.placeholder; color: Theme.faint; font-size: Tokens.fs-label; vertical-alignment: center; }
-}
-
-// Theme card: miniature of an island in a theme's colours. `index` matches Appearance.theme.
-export component ThemeCard inherits Rectangle {
-    in property <string> label;
-    in property <color> bg;
-    in property <color> ink;
-    in property <color> acc;
-    in property <bool> on;
-    callback clicked();
-    border-radius: Tokens.r-md;
-    background: root.bg;
-    border-width: 2px;
-    border-color: root.on ? Theme.accent : Theme.text.with-alpha(ta.has-hover ? 0.35 : 0.14);
-    transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
-    animate border-color { duration: Motion.fast; }
-    animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
-    accessible-role: button;
-    accessible-label: root.label;
-    accessible-checkable: true;
-    accessible-checked: root.on;
-    accessible-action-default => { root.clicked(); }
-    Rectangle { x: 8px; y: 6px; width: 14px; height: 3px; border-radius: 1.5px; background: root.acc; }
-    Rectangle { x: 26px; y: 6px; width: 14px; height: 3px; border-radius: 1.5px; background: root.ink.with-alpha(0.5); }
-    Text { x: 8px; y: parent.height - self.height - 4px; width: parent.width - 16px; text: root.label; font-size: Tokens.fs-micro; color: root.ink; overflow: elide; }
-    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 // Accent colour swatch with selection ring.
@@ -184,8 +123,6 @@ export component Swatch inherits Rectangle {
     in property <string> label;
     callback clicked();
     width: 32px; height: 32px;
-    transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
-    animate transform-scale { duration: Motion.fast; }
     accessible-role: button;
     accessible-label: root.label;
     accessible-checkable: true;
@@ -199,48 +136,6 @@ export component Swatch inherits Rectangle {
     }
     Rectangle { x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 8px; border-radius: max(0px, root.r - 4px); background: root.c; }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-}
-
-// Miniature of the open island: reflects Appearance (theme, mode) + Theme (accent, corner radius).
-export component MiniIsland inherits Rectangle {
-    in property <length> radius: Theme.corner;
-    property <length> r: min(root.radius * 0.5, 22px);
-    property <length> iw: (root.width - 28px) * min(Appearance.width-scale / 100.0, 1.0);
-    background: Theme.text.with-alpha(Tokens.a-fill);
-    border-radius: Tokens.r-md;
-    clip: true;
-    isl := Rectangle {
-        x: (parent.width - self.width) / 2;
-        y: Appearance.mode == 2 ? 10px : 0px;
-        width: root.iw; height: Appearance.mode == 3 ? 0px : parent.height - 28px;
-        background: Theme.island-bg;
-        border-width: Appearance.mode == 2 ? 1px : 0px; border-color: Theme.text.with-alpha(Tokens.a-fill);
-        border-bottom-left-radius: root.r; border-bottom-right-radius: root.r;
-        border-top-left-radius: Appearance.mode == 2 ? root.r : 0px; border-top-right-radius: self.border-top-left-radius;
-        clip: true;
-        animate y, width, height { duration: Motion.slow; easing: Tokens.ease; }
-        animate border-bottom-left-radius, border-bottom-right-radius, border-top-left-radius, border-top-right-radius { duration: Motion.slow; easing: Tokens.ease; }
-        HorizontalLayout {
-            x: 14px; y: 8px; height: 16px; spacing: 10px; alignment: start;
-            for n[i] in [@tr("Home"), @tr("Music"), @tr("Timer")] : Text {
-                text: n; font-size: Tokens.fs-micro; font-weight: Theme.display-weight; vertical-alignment: center;
-                color: i == 0 ? Theme.text : Theme.text.with-alpha(0.5);
-            }
-        }
-        Rectangle { x: 14px; y: 34px; width: (parent.width - 36px) * 0.55; height: parent.height - 48px; border-radius: 3px; background: Theme.accent; }
-        Rectangle { x: 14px + (parent.width - 36px) * 0.55 + 8px; y: 34px; width: (parent.width - 36px) * 0.45; height: (parent.height - 56px) / 2; border-radius: 3px; background: Theme.tile; }
-        Rectangle { x: 14px + (parent.width - 36px) * 0.55 + 8px; y: 34px + (parent.height - 56px) / 2 + 8px; width: (parent.width - 36px) * 0.45; height: (parent.height - 56px) / 2; border-radius: 3px; background: Theme.tile; }
-    }
-    if Appearance.mode == 0 : Rectangle { x: (parent.width - 40px) / 2; y: 0; width: 40px; height: 3px; background: Theme.text.with-alpha(0.6); }
-    if Appearance.mode == 1 : Path {
-        x: isl.x - 8px; width: 8px; height: 8px; viewbox-width: 12; viewbox-height: 12;
-        commands: "M0 0 L12 0 L12 12 Q12 0 0 0 Z"; fill: Theme.island-bg;
-    }
-    if Appearance.mode == 1 : Path {
-        x: isl.x + isl.width; width: 8px; height: 8px; viewbox-width: 12; viewbox-height: 12;
-        commands: "M12 0 L0 0 L0 12 Q0 0 12 0 Z"; fill: Theme.island-bg;
-    }
-    if Appearance.mode == 3 : Text { text: @tr("Hidden until you hover the top edge"); color: Theme.dim; font-size: Tokens.fs-micro; horizontal-alignment: center; vertical-alignment: center; }
 }
 
 // The one bar used by every bar-like indicator, honouring Prefs.stat-style (0 line from the left, 1 the tile fills from the
@@ -283,8 +178,8 @@ export component StatBar inherits Rectangle {
 }
 // Card: the plain tile-coloured panel.
 export component Card inherits Rectangle {
-    border-radius: Tokens.r-md; background: Theme.tile;
-    border-width: Theme.light-mode ? 1px : 0px; border-color: Theme.tile-border;
+    border-radius: Tokens.r-md; background: Skin.tile;
+    border-width: Skin.tile-border-w; border-color: Skin.tile-border;
 }
 
 // Slider with a label and a live integer value. `committed` fires on release; `shown` is the live value while dragging.
@@ -324,11 +219,9 @@ export component ToolTile inherits Rectangle {
     border-radius: Tokens.r-md;
     border-top-left-radius: Tokens.r-md; border-top-right-radius: Tokens.r-md;
     border-bottom-left-radius: root.bl; border-bottom-right-radius: root.br;
-    background: ta.has-hover ? (Theme.light-mode ? #ffffff : Theme.text.with-alpha(Tokens.a-strong)) : Theme.tile;
-    border-width: Theme.light-mode ? 1px : 0px; border-color: Theme.tile-border;
-    transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
+    background: ta.has-hover ? Skin.control-hover : Skin.tile;
+    border-width: Skin.tile-border-w; border-color: Skin.tile-border;
     animate background { duration: Motion.fast; }
-    animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
@@ -353,11 +246,9 @@ export component StateTile inherits Rectangle {
     property <bool> on: root.state == 1;
     border-radius: Tokens.r-md;
     opacity: root.state < 0 && !root.unavailable-clickable && root.details-label == "" ? Tokens.a-disabled : 1;
-    background: root.on ? root.tint : (ta.has-hover && root.state >= 0 ? (Theme.light-mode ? #ffffff : Theme.text.with-alpha(Tokens.a-strong)) : Theme.tile);
-    border-width: !root.on && Theme.light-mode ? 1px : 0px; border-color: Theme.tile-border;
-    transform-scale: ta.pressed ? Tokens.press-scale : 1.0;
+    background: root.on ? root.tint : (ta.has-hover && root.state >= 0 ? Skin.control-hover : Skin.tile);
+    border-width: root.on ? 0px : Skin.tile-border-w; border-color: Skin.tile-border;
     animate background { duration: Motion.fast; }
-    animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
     accessible-role: button;
     accessible-label: root.label + ", " + (root.state < 0 ? @tr("N/A") : (root.on ? @tr("On") : @tr("Off")));
     accessible-checkable: true;
@@ -415,12 +306,12 @@ export component StatTile inherits Rectangle {
     in property <length> value-size: Tokens.fs-stat;
     in property <string> detail;
     in property <float> fraction: -1;   // < 0: no bar
-    border-radius: Tokens.r-md; background: Theme.tile;
-    border-width: Theme.light-mode ? 1px : 0px; border-color: Theme.tile-border;
+    border-radius: Tokens.r-md; background: Skin.tile;
+    border-width: Skin.tile-border-w; border-color: Skin.tile-border;
     accessible-role: text;
     accessible-label: root.label + " " + root.value + " " + root.detail;
     if root.fraction >= 0 : StatBar {
-        x: Tokens.s3; y: parent.height - 20px; width: parent.width - 2 * Tokens.s3; thick: Prefs.stat-style == 2 ? 5px : 3px; fraction: root.fraction;
+        x: Tokens.s3; y: parent.height - 9px; width: parent.width - 2 * Tokens.s3; thick: Prefs.stat-style == 2 ? 5px : 3px; fraction: root.fraction;
         tint: root.fraction > 0.9 ? Theme.pink : Theme.accent;
         tile-x: 0px; tile-y: 0px; tile-w: root.width; tile-h: root.height; tile-radius: Tokens.r-md;
     }

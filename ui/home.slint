@@ -318,14 +318,11 @@ export component HomePage inherits Rectangle {
             border-bottom-left-radius: it.col == 0 && self.on-bottom ? self.cr : Tokens.r-md;
             border-bottom-right-radius: it.col + it.w == 4 && self.on-bottom ? self.cr : Tokens.r-md;
             // era skins draw neutral tiles in the skin's panel style; the clock and user-tinted tiles keep their colour
-            background: Skin.flat || it.tint > 0 || it.kind == 0 ? HomeMeta.fill(it.kind, it.tint) : Skin.tile-of(it.kind);
+            background: Skin.flat || it.tint > 0 ? HomeMeta.fill(it.kind, it.tint) : Skin.tile-of(it.kind);
             border-width: HomeLayout.editing ? (cell.moving || cell.sizing ? 2px : 1px) : Skin.tile-border-w;
             border-color: HomeLayout.editing ? (cell.moving || cell.sizing ? Theme.accent : Theme.text.with-alpha(0.18)) : Skin.tile-border;
-            drop-shadow-blur: Skin.tile-shadow; drop-shadow-color: Skin.tile-shadow-color; drop-shadow-offset-y: Skin.tile-shadow / 3;
             x: cell.shown || Theme.reduced-motion ? 0px : 20px;
-            transform-scale: cell.clickable && cta.pressed && !HomeLayout.editing ? Tokens.press-scale : 1.0;
             animate x { duration: Motion.enter; easing: Tokens.ease; }
-            animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
             animate background { duration: Motion.base; }
 
             cta := TouchArea {
@@ -377,12 +374,12 @@ export component HomePage inherits Rectangle {
                 }
             }
             // the straight 3D edge cannot follow a rounded island corner: corner tiles get the same edge as a lit rim
-            if Skin.bevel && body.border-bottom-left-radius == 0 && body.border-bottom-right-radius == 0 : Bevel { width: parent.width; height: parent.height; thick: false; }
+            if Skin.bevel && body.border-bottom-left-radius == 0 && body.border-bottom-right-radius == 0 : Bevel { width: parent.width; height: parent.height; }
             if Skin.bevel && (body.border-bottom-left-radius > 0 || body.border-bottom-right-radius > 0) : Rectangle {
                 border-bottom-left-radius: body.border-bottom-left-radius; border-bottom-right-radius: body.border-bottom-right-radius;
                 border-width: 1px; border-color: @linear-gradient(135deg, Skin.hi 0%, Skin.hi 45%, Skin.lo 55%, Skin.lo 100%);
             }
-            if Skin.gloss : Gloss { width: parent.width; height: parent.height; r: parent.border-radius; strength: 0.6; }
+            if Skin.gloss : Gloss { width: parent.width; height: parent.height; r: parent.border-radius; }
         }
 
         // ---- edit overlay: drag anywhere to move, corners to resize, icon buttons on top ----
@@ -449,8 +446,6 @@ export component HomePage inherits Rectangle {
                             background: Tint.color(t, transparent);
                             border-width: t == 0 || it.tint == t ? 2px : 0px;
                             border-color: it.tint == t ? Theme.text : Theme.text.with-alpha(0.5);
-                            transform-scale: sta.pressed ? Tokens.press-scale : (sta.has-hover ? 1.12 : 1.0);
-                            animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
                         }
                         sta := TouchArea { mouse-cursor: pointer; clicked => { HomeLayout.set-tint(i, t); cell.pal = false; } }
                     }
@@ -554,10 +549,8 @@ export component HomePage inherits Rectangle {
                 x: 6px; y: i * 58px; width: pf.width - 12px; height: 56px; border-radius: Tokens.r-md;
                 opacity: HomeLayout.can-add ? 1 : 0.4;
                 background: pta.has-hover && HomeLayout.can-add ? Theme.text.with-alpha(Tokens.a-fill) : transparent;
-                transform-scale: pta.pressed && HomeLayout.can-add ? Tokens.press-scale : 1.0;
                 accessible-role: button; accessible-label: HomeMeta.name(k);
                 animate background { duration: Motion.fast; }
-                animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
                 // mini preview of the tile
                 Rectangle {
                     x: 8px; y: 8px; width: 64px; height: 40px; border-radius: Tokens.r-sm; clip: true;
@@ -565,7 +558,7 @@ export component HomePage inherits Rectangle {
                     IconGlyph { x: 3px; y: 2px; width: 14px; height: 14px; text: HomeMeta.glyph(k); font-size: Tokens.fs-micro; color: HomeMeta.ink(k, 0); }
                     Text {
                         x: 4px; y: 14px; width: parent.width - 8px; height: parent.height - 16px; text: HomeMeta.preview(k);
-                        color: HomeMeta.fg(k, 0); font-size: 15px; font-weight: Theme.display-weight; font-family: Theme.font-light;
+                        color: HomeMeta.fg(k, 0); font-size: Tokens.fs-body; font-weight: Theme.display-weight; font-family: Theme.font-light;
                         horizontal-alignment: center; vertical-alignment: center; overflow: elide;
                     }
                 }
@@ -600,7 +593,7 @@ export component HomePage inherits Rectangle {
         animate opacity { duration: Motion.base; easing: Tokens.ease; }
         TouchArea { }
         HorizontalLayout {
-            x: max(Skin.header-pad, 22px); y: 7px; width: parent.width - 2 * self.x - 38px;
+            x: Skin.page-pad; y: 7px; width: parent.width - 2 * self.x - 104px;
             height: 30px; spacing: Tokens.s2; alignment: start;
             Button { glyph: "\u{E710}"; label: @tr("Add widget"); enabled: HomeLayout.can-add; clicked => { root.picker-col = -1; root.picker-row = -1; root.picker = !root.picker; } }
             Button { glyph: "\u{E7A7}"; label: @tr("Reset to default"); clicked => { root.picker = false; HomeLayout.reset(); } }
@@ -613,22 +606,19 @@ export component HomePage inherits Rectangle {
 
     // ---- Edit / Done toggle: top-right corner of the island, Home only ----
     Rectangle {
-        z: 50; y: Skin.title ? -40px : -38px; height: 30px;
-        // top-right corner of the island: concentric with a rounded (Ilha) top, else the theme's small radius
-        border-radius: Skin.rounded-top ? min(self.height / 2, Skin.inner-r(root.pad, Tokens.r-sm)) : Tokens.r-sm;
-        width: 30px; x: parent.width - self.width - Skin.header-pad;
-        background: HomeLayout.editing ? (eta.has-hover ? Theme.accent.brighter(0.15) : Theme.accent) : (eta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-wash));
-        transform-scale: eta.pressed ? Tokens.press-scale : 1.0;
+        z: 50; y: Skin.title ? -38px : -34px; height: 28px;
+        border-radius: Tokens.r-md;
+        width: 28px; x: parent.width - self.width - Skin.page-pad - 64px;
+        background: HomeLayout.editing ? (eta.has-hover ? Theme.accent.brighter(0.15) : Theme.accent) : (Skin.title ? Skin.title-ink : Theme.text).with-alpha(eta.has-hover ? 0.14 : 0);
         accessible-role: button; accessible-label: HomeLayout.editing ? @tr("Done") : @tr("Customize Home");
         animate width { duration: Motion.base; easing: Tokens.ease; }
         animate background { duration: Motion.fast; }
-        animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
         if !HomeLayout.editing : Path {
-            x: 7px; y: 7px; width: 16px; height: 16px; viewbox-width: 24; viewbox-height: 24;
-            commands: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"; stroke: (Skin.title ? Skin.title-ink : Theme.text).with-alpha(0.85); stroke-width: 2px; fill: transparent; stroke-line-join: round;
+            x: 6px; y: 6px; width: 16px; height: 16px; viewbox-width: 24; viewbox-height: 24;
+            commands: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"; stroke: Skin.title ? Skin.title-ink : Theme.text; stroke-width: 1.5px; fill: transparent; stroke-line-join: round;
         }
         if HomeLayout.editing : Path {
-            x: 7px; y: 7px; width: 16px; height: 16px; viewbox-width: 24; viewbox-height: 24;
+            x: 6px; y: 6px; width: 16px; height: 16px; viewbox-width: 24; viewbox-height: 24;
             commands: "M4 12.5l5 5L20 6.5"; stroke: Theme.on-accent; stroke-width: 3px; fill: transparent; stroke-line-cap: round; stroke-line-join: round;
         }
         eta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-edit(); } }

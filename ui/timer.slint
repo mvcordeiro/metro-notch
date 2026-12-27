@@ -41,10 +41,9 @@ export component TimerPage inherits Rectangle {
 
     // Divider at 448px for a 700px page; extra width is split between the two columns.
     property <length> div-x: root.width * 0.5 + 98px;
-    // Aligns exactly with the left edge of the first tab ("Home" / "Início") in the top header.
-    property <length> left-x: Skin.header-pad + Skin.tab-pad;
+    property <length> left-x: Skin.page-pad;
 
-    // Left: timer (left-aligned to the "Home" / "Início" tab edge)
+    // Left: timer
     Enter {
         index: 0; x: root.left-x; width: max(320px, root.div-x - root.left-x - Skin.page-pad); height: parent.height - 16px;
         Segmented {

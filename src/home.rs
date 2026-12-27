@@ -7,15 +7,55 @@ use std::rc::Rc;
 use std::time::Duration;
 use windows::Win32::System::SystemInformation::GetLocalTime;
 
-const DAYS_PT: [&str; 7] = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
-const MONTHS_PT: [&str; 12] = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
-const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const DAYS_PT: [&str; 7] = [
+    "Domingo",
+    "Segunda-feira",
+    "Terça-feira",
+    "Quarta-feira",
+    "Quinta-feira",
+    "Sexta-feira",
+    "Sábado",
+];
+const MONTHS_PT: [&str; 12] = [
+    "janeiro",
+    "fevereiro",
+    "março",
+    "abril",
+    "maio",
+    "junho",
+    "julho",
+    "agosto",
+    "setembro",
+    "outubro",
+    "novembro",
+    "dezembro",
+];
+const DAYS: [&str; 7] = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+];
 const MONTHS: [&str; 12] = [
-    "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
 ];
 
 /// Returns seconds until the next minute boundary.
-fn apply(ui: &MainWindow) -> u64 {
+pub fn refresh_clock(ui: &MainWindow) -> u64 {
     let t = unsafe { GetLocalTime() };
     let greeting = match t.wHour {
         5..=11 => crate::settings::t("Good morning", "Bom dia"),
@@ -25,7 +65,10 @@ fn apply(ui: &MainWindow) -> u64 {
     let hs = ui.global::<HomeState>();
     hs.set_clock_text(fmt_clock(t.wHour, t.wMinute).into());
     hs.set_greeting(greeting.into());
-    let (di, mi) = ((t.wDayOfWeek as usize) % 7, (t.wMonth as usize).clamp(1, 12) - 1);
+    let (di, mi) = (
+        (t.wDayOfWeek as usize) % 7,
+        (t.wMonth as usize).clamp(1, 12) - 1,
+    );
     hs.set_date_text(if crate::settings::is_pt() {
         format!("{}, {} de {}", DAYS_PT[di], t.wDay, MONTHS_PT[mi]).into()
     } else {
@@ -34,9 +77,28 @@ fn apply(ui: &MainWindow) -> u64 {
     // Extras for the date/calendar widgets
     let hd = ui.global::<HomeData>();
     let pt = crate::settings::is_pt();
-    let short_d = if pt { ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"] } else { ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] };
-    let short_m = if pt { ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"] } else { ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] };
-    hd.set_date_short(if pt { format!("{}, {} {}", short_d[di], t.wDay, short_m[mi]) } else { format!("{}, {} {}", short_d[di], short_m[mi], t.wDay) }.into());
+    let short_d = if pt {
+        ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"]
+    } else {
+        ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    };
+    let short_m = if pt {
+        [
+            "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez",
+        ]
+    } else {
+        [
+            "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+        ]
+    };
+    hd.set_date_short(
+        if pt {
+            format!("{}, {} {}", short_d[di], t.wDay, short_m[mi])
+        } else {
+            format!("{}, {} {}", short_d[di], short_m[mi], t.wDay)
+        }
+        .into(),
+    );
     let mname = if pt { MONTHS_PT[mi] } else { MONTHS[mi] };
     let mut title: String = mname.into();
     if let Some(c) = title.get(0..1).map(|c| c.to_uppercase()) {
@@ -47,8 +109,17 @@ fn apply(ui: &MainWindow) -> u64 {
     hd.set_day(t.wDay as i32);
     hd.set_first_dow(first_weekday(di as i32, t.wDay as i32));
     hd.set_month_days(days_in_month(t.wYear, mi));
-    let letters: [&str; 7] = if pt { ["D", "S", "T", "Q", "Q", "S", "S"] } else { ["S", "M", "T", "W", "T", "F", "S"] };
-    hd.set_dow_letters(slint::ModelRc::new(slint::VecModel::from(letters.iter().map(|s| slint::SharedString::from(*s)).collect::<Vec<_>>())));
+    let letters: [&str; 7] = if pt {
+        ["D", "S", "T", "Q", "Q", "S", "S"]
+    } else {
+        ["S", "M", "T", "W", "T", "F", "S"]
+    };
+    hd.set_dow_letters(slint::ModelRc::new(slint::VecModel::from(
+        letters
+            .iter()
+            .map(|s| slint::SharedString::from(*s))
+            .collect::<Vec<_>>(),
+    )));
     crate::zones::refresh(ui);
     (60 - t.wSecond as u64).max(1)
 }
@@ -78,13 +149,15 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
         if !shell.is_open() {
             return; // closed: stop; the next open calls refresh() which restarts us
         }
-        let secs = apply(&ui);
+        let secs = refresh_clock(&ui);
         let t2 = timer.clone();
         let (w2, s2) = (weak.clone(), shell.clone());
         // +50ms so we land just after the boundary
-        timer.start(TimerMode::SingleShot, Duration::from_millis(secs * 1000 + 50), move || {
-            tick(t2.clone(), w2.clone(), s2.clone())
-        });
+        timer.start(
+            TimerMode::SingleShot,
+            Duration::from_millis(secs * 1000 + 50),
+            move || tick(t2.clone(), w2.clone(), s2.clone()),
+        );
     }
 
     {
@@ -102,7 +175,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
             }
         });
     }
-    apply(ui);
+    refresh_clock(ui);
 }
 
 /// 24-hour in Portuguese, 12-hour (no am/pm) in English.
@@ -122,7 +195,20 @@ fn clock_text(h: u16, m: u16, pt: bool) -> String {
 
 fn days_in_month(year: u16, month0: usize) -> i32 {
     let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-    [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month0.min(11)]
+    [
+        31,
+        if leap { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ][month0.min(11)]
 }
 
 /// Weekday column (0 = Sunday) of the 1st of a month, given today's weekday and day of month.

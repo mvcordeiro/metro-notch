@@ -215,11 +215,18 @@ mod tests {
             entry.dot11Ssid.ucSSID[..name.len()].copy_from_slice(name);
             entry.dwFlags = flags;
             entry.wlanSignalQuality = signal;
-            Network { interface: GUID::zeroed(), entry }
+            Network {
+                interface: GUID::zeroed(),
+                entry,
+            }
         };
         let rows = dedup_networks(vec![
             mk(b"OfficeWiFi", 0, 95),
-            mk(b"OfficeWiFi", WLAN_AVAILABLE_NETWORK_CONNECTED | WLAN_AVAILABLE_NETWORK_HAS_PROFILE, 88),
+            mk(
+                b"OfficeWiFi",
+                WLAN_AVAILABLE_NETWORK_CONNECTED | WLAN_AVAILABLE_NETWORK_HAS_PROFILE,
+                88,
+            ),
             mk(b"Guest", 0, 70),
         ]);
         assert_eq!(rows.len(), 2);

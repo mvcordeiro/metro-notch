@@ -266,7 +266,10 @@ fn fetch_open_prs(pt: bool) -> FetchOutcome {
     }
 
     let stderr = String::from_utf8_lossy(&out.stderr).to_lowercase();
-    if stderr.contains("gh auth login") || stderr.contains("not logged") || stderr.contains("authentication") {
+    if stderr.contains("gh auth login")
+        || stderr.contains("not logged")
+        || stderr.contains("authentication")
+    {
         return FetchOutcome::NotAuthenticated;
     }
 

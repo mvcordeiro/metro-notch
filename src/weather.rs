@@ -52,14 +52,18 @@ thread_local! { static ST: RefCell<Cache> = RefCell::new(Cache::default()); }
 pub fn coords() -> Option<(f64, f64)> {
     ST.with(|state| {
         let cache = state.borrow();
-        (!cache.city.is_empty() && cache.lat.is_finite() && cache.lon.is_finite()).then_some((cache.lat, cache.lon))
+        (!cache.city.is_empty() && cache.lat.is_finite() && cache.lon.is_finite())
+            .then_some((cache.lat, cache.lon))
     })
 }
 
 static BUSY: AtomicBool = AtomicBool::new(false);
 
 fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 fn path() -> std::path::PathBuf {
@@ -132,8 +136,24 @@ fn render(ui: &MainWindow, c: &Cache) {
         w.set_glyph(glyph.into());
         w.set_code(c.code);
         w.set_is_day(c.is_day);
-        w.set_hi_lo(format!("{} {}°  {} {}°", crate::settings::t("H", "Máx"),  fmt_temp(c.hi_c, c.fahrenheit), crate::settings::t("L", "Mín"), fmt_temp(c.lo_c, c.fahrenheit)).into());
-        w.set_updated_hint(format!("{} {}", crate::settings::t("updated", "atualizado"), c.updated).into());
+        w.set_hi_lo(
+            format!(
+                "{} {}°  {} {}°",
+                crate::settings::t("H", "Máx"),
+                fmt_temp(c.hi_c, c.fahrenheit),
+                crate::settings::t("L", "Mín"),
+                fmt_temp(c.lo_c, c.fahrenheit)
+            )
+            .into(),
+        );
+        w.set_updated_hint(
+            format!(
+                "{} {}",
+                crate::settings::t("updated", "atualizado"),
+                c.updated
+            )
+            .into(),
+        );
         const EN: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
         const PT: [&str; 7] = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
         let fc: Vec<ForecastDay> = c
@@ -141,7 +161,16 @@ fn render(ui: &MainWindow, c: &Cache) {
             .iter()
             .take(5)
             .map(|d| ForecastDay {
-                label: weekday_of(&d.date).map(|i| if crate::settings::is_pt() { PT[i] } else { EN[i] }).unwrap_or("").into(),
+                label: weekday_of(&d.date)
+                    .map(|i| {
+                        if crate::settings::is_pt() {
+                            PT[i]
+                        } else {
+                            EN[i]
+                        }
+                    })
+                    .unwrap_or("")
+                    .into(),
                 glyph: describe(d.code, true).1.into(),
                 code: d.code,
                 hi: format!("{}°", fmt_temp(d.hi_c, c.fahrenheit)).into(),
@@ -160,11 +189,20 @@ pub(crate) fn battery_saver() -> bool {
 }
 
 fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build().into()
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(10)))
+        .build()
+        .into()
 }
 
 fn get_json(a: &ureq::Agent, url: &str) -> Option<serde_json::Value> {
-    a.get(url).header("User-Agent", concat!("Notch/", env!("CARGO_PKG_VERSION"))).call().ok()?.body_mut().read_json().ok()
+    a.get(url)
+        .header("User-Agent", concat!("Notch/", env!("CARGO_PKG_VERSION")))
+        .call()
+        .ok()?
+        .body_mut()
+        .read_json()
+        .ok()
 }
 
 fn fetch_forecast(lat: f64, lon: f64) -> Option<(f64, f64, f64, i32, bool, Vec<Day>)> {
@@ -176,7 +214,12 @@ fn fetch_forecast(lat: f64, lon: f64) -> Option<(f64, f64, f64, i32, bool, Vec<D
     let d = &v["daily"];
     let days: Vec<Day> = (1..6)
         .filter_map(|i| {
-            Some(Day { date: d["time"][i].as_str()?.to_string(), code: d["weather_code"][i].as_i64()? as i32, hi_c: d["temperature_2m_max"][i].as_f64()?, lo_c: d["temperature_2m_min"][i].as_f64()? })
+            Some(Day {
+                date: d["time"][i].as_str()?.to_string(),
+                code: d["weather_code"][i].as_i64()? as i32,
+                hi_c: d["temperature_2m_max"][i].as_f64()?,
+                lo_c: d["temperature_2m_min"][i].as_f64()?,
+            })
         })
         .collect();
     Some((
@@ -221,9 +264,15 @@ fn spawn(ui: &MainWindow, geocode: Option<String>) {
             match get_json(&agent(), &url) {
                 None => err = crate::settings::t("Offline?", "Sem conexão?").into(),
                 Some(v) => match v["results"][0].as_object() {
-                    None => err = crate::settings::t("City not found", "Cidade não encontrada").into(),
+                    None => {
+                        err = crate::settings::t("City not found", "Cidade não encontrada").into()
+                    }
                     Some(r) => {
-                        c.city = r.get("name").and_then(|x| x.as_str()).unwrap_or(&q).to_string();
+                        c.city = r
+                            .get("name")
+                            .and_then(|x| x.as_str())
+                            .unwrap_or(&q)
+                            .to_string();
                         c.lat = r.get("latitude").and_then(|x| x.as_f64()).unwrap_or(0.0);
                         c.lon = r.get("longitude").and_then(|x| x.as_f64()).unwrap_or(0.0);
                         c.has_data = false;
@@ -264,7 +313,9 @@ fn spawn(ui: &MainWindow, geocode: Option<String>) {
                 }
                 w.set_error("".into());
                 render(&ui, &c);
-            } else if ST.with(|s| s.borrow().city.is_empty()) || c.city != ST.with(|s| s.borrow().city.clone()) {
+            } else if ST.with(|s| s.borrow().city.is_empty())
+                || c.city != ST.with(|s| s.borrow().city.clone())
+            {
                 w.set_error(err.into());
             }
         });
@@ -272,7 +323,10 @@ fn spawn(ui: &MainWindow, geocode: Option<String>) {
 }
 
 pub fn init(ui: &MainWindow, shell: &Shell) {
-    let c: Cache = std::fs::read_to_string(path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    let c: Cache = std::fs::read_to_string(path())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
     ST.with(|s| *s.borrow_mut() = c.clone());
     crate::appearance::reschedule_auto_theme();
     render(ui, &c);
@@ -312,7 +366,10 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
     w.on_focus_input(move |on| shell.set_text_focus(on));
 
     // startup refresh
-    if !c.city.is_empty() && (now().saturating_sub(c.fetched) >= STALE_SECS || c.days.is_empty()) && !battery_saver() {
+    if !c.city.is_empty()
+        && (now().saturating_sub(c.fetched) >= STALE_SECS || c.days.is_empty())
+        && !battery_saver()
+    {
         spawn(ui, None);
     }
 }

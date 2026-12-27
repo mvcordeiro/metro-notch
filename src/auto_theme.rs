@@ -10,7 +10,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE,
 };
 
-use crate::appearance::Cfg;
+use crate::appearance::{Cfg, SCHEME_FIXED, SCHEME_SUN, SCHEME_SYSTEM};
 
 thread_local! {
     static SWITCH: Timer = Timer::default();
@@ -104,7 +104,7 @@ fn solar_minutes(
 }
 
 pub fn mode(cfg: &Cfg) -> Option<(bool, Duration)> {
-    if !matches!(cfg.auto_theme, 1 | 2) {
+    if !matches!(cfg.scheme, SCHEME_SUN | SCHEME_FIXED) {
         return None;
     }
     let now = unsafe { GetLocalTime() };
@@ -124,7 +124,7 @@ pub fn mode(cfg: &Cfg) -> Option<(bool, Duration)> {
         });
     let (lat, lon) = crate::weather::coords().unwrap_or((0.0, f64::from(offset) / 4.0));
     let schedule = |day, year_days| {
-        if cfg.auto_theme == 2 {
+        if cfg.scheme == SCHEME_FIXED {
             let light = cfg.auto_light_min.clamp(0, 1439);
             let dark = cfg.auto_dark_min.clamp(0, 1439);
             (
@@ -165,22 +165,21 @@ pub fn mode(cfg: &Cfg) -> Option<(bool, Duration)> {
     ))
 }
 
+/// Schedule the next switch, and bring Windows along when asked to.
 pub fn arm(cfg: &Cfg) {
     SWITCH.with(|timer| {
         timer.stop();
-        if cfg.auto_sync_notch || cfg.auto_sync_windows {
-            if let Some((light, delay)) = mode(cfg) {
-                timer.start(
-                    TimerMode::SingleShot,
-                    delay,
-                    crate::appearance::reschedule_auto_theme,
-                );
-                if cfg.auto_sync_windows {
-                    sync_windows(light);
-                }
-            }
+        if let Some((_, delay)) = mode(cfg) {
+            timer.start(
+                TimerMode::SingleShot,
+                delay,
+                crate::appearance::reschedule_auto_theme,
+            );
         }
     });
+    if cfg.sync_windows && !crate::wallpaper::is_sandbox() && cfg.scheme != SCHEME_SYSTEM {
+        sync_windows(cfg.is_light());
+    }
 }
 
 #[cfg(test)]

@@ -20,7 +20,11 @@ pub struct Event {
 
 /// Day number for an event's list grouping (all-day events are timezone-naive).
 pub fn event_day(e: &Event, offset: i64) -> i64 {
-    if e.all_day { e.start.div_euclid(86400) } else { (e.start + offset).div_euclid(86400) }
+    if e.all_day {
+        e.start.div_euclid(86400)
+    } else {
+        (e.start + offset).div_euclid(86400)
+    }
 }
 
 // ---------- content lines ----------
@@ -51,7 +55,10 @@ struct Prop {
 
 impl Prop {
     fn param(&self, k: &str) -> Option<&str> {
-        self.params.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str())
+        self.params
+            .iter()
+            .find(|(n, _)| n == k)
+            .map(|(_, v)| v.as_str())
     }
 }
 
@@ -82,9 +89,20 @@ fn parse_prop(line: &str) -> Option<Prop> {
     let mut parts = split_unquoted(head, ';').into_iter();
     let name = parts.next()?.trim().to_ascii_uppercase();
     let params = parts
-        .filter_map(|p| p.split_once('=').map(|(k, v)| (k.trim().to_ascii_uppercase(), v.trim().trim_matches('"').to_string())))
+        .filter_map(|p| {
+            p.split_once('=').map(|(k, v)| {
+                (
+                    k.trim().to_ascii_uppercase(),
+                    v.trim().trim_matches('"').to_string(),
+                )
+            })
+        })
         .collect();
-    Some(Prop { name, params, value: value.to_string() })
+    Some(Prop {
+        name,
+        params,
+        value: value.to_string(),
+    })
 }
 
 /// TEXT value: `\n` -> space (single-line UI), `\,` `\;` `\\` -> literal.
@@ -132,14 +150,21 @@ fn digits(s: &str) -> Option<i64> {
 fn parse_dt(p: &Prop) -> Option<Dt> {
     let v = p.value.trim();
     let day = |s: &str| -> Option<i64> {
-        let (y, m, d) = (digits(s.get(0..4)?)?, digits(s.get(4..6)?)?, digits(s.get(6..8)?)?);
+        let (y, m, d) = (
+            digits(s.get(0..4)?)?,
+            digits(s.get(4..6)?)?,
+            digits(s.get(6..8)?)?,
+        );
         if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
             return None;
         }
         Some(days_from_civil(y, m, d))
     };
     if v.len() == 8 {
-        return Some(Dt { secs: day(v)? * 86400, kind: Kind::Date });
+        return Some(Dt {
+            secs: day(v)? * 86400,
+            kind: Kind::Date,
+        });
     }
     if v.len() < 15 || v.as_bytes()[8] != b'T' {
         return None;
@@ -224,10 +249,20 @@ struct Rule {
 }
 
 fn parse_rule(v: &str, tz_ctx: Option<&str>) -> Option<Rule> {
-    let mut r = Rule { freq: Freq::Daily, interval: 1, count: None, until: None, byday: vec![], bymonth: vec![], bymonthday: vec![] };
+    let mut r = Rule {
+        freq: Freq::Daily,
+        interval: 1,
+        count: None,
+        until: None,
+        byday: vec![],
+        bymonth: vec![],
+        bymonthday: vec![],
+    };
     let mut have_freq = false;
     for part in v.split(';') {
-        let Some((k, val)) = part.split_once('=') else { continue };
+        let Some((k, val)) = part.split_once('=') else {
+            continue;
+        };
         match k.trim().to_ascii_uppercase().as_str() {
             "FREQ" => {
                 have_freq = true;
@@ -242,7 +277,13 @@ fn parse_rule(v: &str, tz_ctx: Option<&str>) -> Option<Rule> {
             "INTERVAL" => r.interval = digits(val)?.max(1),
             "COUNT" => r.count = Some(digits(val)?),
             "UNTIL" => {
-                let p = Prop { name: "UNTIL".into(), params: tz_ctx.map(|t| vec![("TZID".to_string(), t.to_string())]).unwrap_or_default(), value: val.into() };
+                let p = Prop {
+                    name: "UNTIL".into(),
+                    params: tz_ctx
+                        .map(|t| vec![("TZID".to_string(), t.to_string())])
+                        .unwrap_or_default(),
+                    value: val.into(),
+                };
                 r.until = parse_dt(&p);
             }
             "BYDAY" => {
@@ -252,13 +293,29 @@ fn parse_rule(v: &str, tz_ctx: Option<&str>) -> Option<Rule> {
                         continue;
                     }
                     let (ord, wd) = d.split_at(d.len() - 2);
-                    let w = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"].iter().position(|x| x.eq_ignore_ascii_case(wd))?;
-                    let ord = if ord.is_empty() { 0 } else { ord.trim_start_matches('+').parse().ok()? };
+                    let w = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
+                        .iter()
+                        .position(|x| x.eq_ignore_ascii_case(wd))?;
+                    let ord = if ord.is_empty() {
+                        0
+                    } else {
+                        ord.trim_start_matches('+').parse().ok()?
+                    };
                     r.byday.push((ord, w));
                 }
             }
-            "BYMONTH" => r.bymonth = val.split(',').filter_map(|x| x.trim().parse().ok()).collect(),
-            "BYMONTHDAY" => r.bymonthday = val.split(',').filter_map(|x| x.trim().parse().ok()).collect(),
+            "BYMONTH" => {
+                r.bymonth = val
+                    .split(',')
+                    .filter_map(|x| x.trim().parse().ok())
+                    .collect()
+            }
+            "BYMONTHDAY" => {
+                r.bymonthday = val
+                    .split(',')
+                    .filter_map(|x| x.trim().parse().ok())
+                    .collect()
+            }
             _ => {}
         }
     }
@@ -266,7 +323,11 @@ fn parse_rule(v: &str, tz_ctx: Option<&str>) -> Option<Rule> {
 }
 
 fn days_in_month(y: i64, m: i64) -> i64 {
-    days_from_civil(if m == 12 { y + 1 } else { y }, if m == 12 { 1 } else { m + 1 }, 1) - days_from_civil(y, m, 1)
+    days_from_civil(
+        if m == 12 { y + 1 } else { y },
+        if m == 12 { 1 } else { m + 1 },
+        1,
+    ) - days_from_civil(y, m, 1)
 }
 
 /// Day numbers of month `m` of year `y` selected by the rule (BYMONTHDAY / BYDAY / the start's day of month).
@@ -285,11 +346,17 @@ fn month_days(y: i64, m: i64, r: &Rule, dom0: i64) -> Vec<i64> {
         }
     } else if !r.byday.is_empty() {
         for &(ord, wd) in &r.byday {
-            let days: Vec<i64> = (first..first + dim).filter(|&dn| weekday(dn) == wd).collect();
+            let days: Vec<i64> = (first..first + dim)
+                .filter(|&dn| weekday(dn) == wd)
+                .collect();
             if ord == 0 {
                 out.extend(days);
             } else {
-                let idx = if ord > 0 { ord - 1 } else { days.len() as i64 + ord };
+                let idx = if ord > 0 {
+                    ord - 1
+                } else {
+                    days.len() as i64 + ord
+                };
                 if idx >= 0 && (idx as usize) < days.len() {
                     out.push(days[idx as usize]);
                 }
@@ -318,7 +385,13 @@ fn rule_days(r: &Rule, d0: i64, skip_to: i64, limit: i64, mut emit: impl FnMut(i
         }
         emit(dn)
     };
-    let jump = |per: i64| if r.count.is_some() { 0 } else { ((skip_to - d0) / per - 1).max(0) };
+    let jump = |per: i64| {
+        if r.count.is_some() {
+            0
+        } else {
+            ((skip_to - d0) / per - 1).max(0)
+        }
+    };
     let (y0, m0, dom0) = civil_from_days(d0);
     match r.freq {
         Freq::Daily => {
@@ -370,7 +443,16 @@ fn rule_days(r: &Rule, d0: i64, skip_to: i64, limit: i64, mut emit: impl FnMut(i
                     }
                     (idx.div_euclid(12), vec![m])
                 } else {
-                    (y0 + k * r.interval, if r.bymonth.is_empty() { vec![m0] } else { let mut b = r.bymonth.clone(); b.sort_unstable(); b })
+                    (
+                        y0 + k * r.interval,
+                        if r.bymonth.is_empty() {
+                            vec![m0]
+                        } else {
+                            let mut b = r.bymonth.clone();
+                            b.sort_unstable();
+                            b
+                        },
+                    )
                 };
                 if days_from_civil(y, months[0].clamp(1, 12), 1) > limit {
                     return;
@@ -425,7 +507,11 @@ impl Tz {
                         if y < sy {
                             continue;
                         }
-                        let ms: Vec<i64> = if r.bymonth.is_empty() { vec![sm] } else { r.bymonth.clone() };
+                        let ms: Vec<i64> = if r.bymonth.is_empty() {
+                            vec![sm]
+                        } else {
+                            r.bymonth.clone()
+                        };
                         for m in ms.into_iter().filter(|m| (1..=12).contains(m)) {
                             if let Some(&dn) = month_days(y, m, r, sd).first() {
                                 cands.push(dn * 86400 + tod);
@@ -440,7 +526,9 @@ impl Tz {
                 }
             }
         }
-        best.map(|b| b.1).or_else(|| self.obs.iter().min_by_key(|o| o.start).map(|o| o.offset)).unwrap_or(0)
+        best.map(|b| b.1)
+            .or_else(|| self.obs.iter().min_by_key(|o| o.start).map(|o| o.offset))
+            .unwrap_or(0)
     }
 }
 
@@ -497,7 +585,12 @@ struct ObsBuilder {
 pub fn parse_ics(text: &str) -> Calendar {
     let mut cal = Calendar::default();
     let mut stack: Vec<String> = vec![];
-    let (mut ev, mut obs, mut tzid, mut tz) = (EvBuilder::default(), ObsBuilder::default(), String::new(), Tz::default());
+    let (mut ev, mut obs, mut tzid, mut tz) = (
+        EvBuilder::default(),
+        ObsBuilder::default(),
+        String::new(),
+        Tz::default(),
+    );
     for line in unfold(text) {
         let Some(p) = parse_prop(&line) else { continue };
         match p.name.as_str() {
@@ -505,7 +598,12 @@ pub fn parse_ics(text: &str) -> Calendar {
                 let n = p.value.trim().to_ascii_uppercase();
                 match n.as_str() {
                     "VEVENT" => ev = EvBuilder::default(),
-                    "VTODO" => ev = EvBuilder { is_todo: true, ..Default::default() },
+                    "VTODO" => {
+                        ev = EvBuilder {
+                            is_todo: true,
+                            ..Default::default()
+                        }
+                    }
                     "VTIMEZONE" => (tzid, tz) = (String::new(), Tz::default()),
                     "STANDARD" | "DAYLIGHT" => obs = ObsBuilder::default(),
                     _ => {}
@@ -523,12 +621,19 @@ pub fn parse_ics(text: &str) -> Calendar {
                     "STANDARD" | "DAYLIGHT" => {
                         let o = std::mem::take(&mut obs);
                         if let (Some(offset), Some(s)) = (o.offset, o.start) {
-                            tz.obs.push(Observance { offset, start: s.secs, rule: o.rrule.and_then(|r| parse_rule(&r, None)) });
+                            tz.obs.push(Observance {
+                                offset,
+                                start: s.secs,
+                                rule: o.rrule.and_then(|r| parse_rule(&r, None)),
+                            });
                         }
                     }
                     "VTIMEZONE" => {
                         if !tzid.is_empty() {
-                            cal.tzs.insert(tzid.trim_start_matches('/').to_string(), std::mem::take(&mut tz));
+                            cal.tzs.insert(
+                                tzid.trim_start_matches('/').to_string(),
+                                std::mem::take(&mut tz),
+                            );
                         }
                     }
                     _ => {}
@@ -545,19 +650,31 @@ pub fn parse_ics(text: &str) -> Calendar {
                 "LOCATION" => {
                     ev.place = unescape(&p.value);
                     if ev.link.is_empty() {
-                        ev.link = crate::meeting::invite_url(&ev.place).unwrap_or_default().to_string();
+                        ev.link = crate::meeting::invite_url(&ev.place)
+                            .unwrap_or_default()
+                            .to_string();
                     }
                 }
-                "URL" | "CONFERENCE" | "DESCRIPTION" | "X-GOOGLE-CONFERENCE" if ev.link.is_empty() => {
+                "URL" | "CONFERENCE" | "DESCRIPTION" | "X-GOOGLE-CONFERENCE"
+                    if ev.link.is_empty() =>
+                {
                     let value = unescape(&p.value);
-                    ev.link = crate::meeting::invite_url(&value).unwrap_or_default().to_string();
+                    ev.link = crate::meeting::invite_url(&value)
+                        .unwrap_or_default()
+                        .to_string();
                 }
                 "DTSTART" => ev.start = parse_dt(&p),
                 "DTEND" => ev.end = parse_dt(&p),
                 "DUE" => ev.due = parse_dt(&p),
                 "DURATION" => ev.duration = parse_duration(&p.value),
                 "RRULE" => ev.rrule = Some(p.value.clone()),
-                "EXDATE" => ev.exdates.extend(p.value.split(',').filter_map(|v| parse_dt(&Prop { name: p.name.clone(), params: p.params.clone(), value: v.into() }))),
+                "EXDATE" => ev.exdates.extend(p.value.split(',').filter_map(|v| {
+                    parse_dt(&Prop {
+                        name: p.name.clone(),
+                        params: p.params.clone(),
+                        value: v.into(),
+                    })
+                })),
                 "RECURRENCE-ID" => ev.rid = parse_dt(&p),
                 "STATUS" => {
                     let st = p.value.trim();
@@ -593,7 +710,14 @@ fn finish_event(cal: &mut Calendar, b: EvBuilder) {
     }
     let (start, end) = if b.is_todo {
         match (b.start, b.due) {
-            (Some(s), Some(d)) if s.kind != Kind::Date && d.kind != Kind::Date && s.secs.div_euclid(86400) == d.secs.div_euclid(86400) && d.secs > s.secs => (s, Some(d)),
+            (Some(s), Some(d))
+                if s.kind != Kind::Date
+                    && d.kind != Kind::Date
+                    && s.secs.div_euclid(86400) == d.secs.div_euclid(86400)
+                    && d.secs > s.secs =>
+            {
+                (s, Some(d))
+            }
             (_, Some(d)) => (d, None),
             (Some(s), None) => (s, None),
             (None, None) => return,
@@ -607,13 +731,44 @@ fn finish_event(cal: &mut Calendar, b: EvBuilder) {
         (Some(e), _) if all_day => (e.secs - start.secs).max(86400),
         (Some(e), _) => (e.secs - start.secs).max(0), // same-zone wall-clock difference
         (None, Some(d)) => d.max(0),
-        (None, None) => if all_day { 86400 } else if b.is_todo { 1800 } else { 0 },
+        (None, None) => {
+            if all_day {
+                86400
+            } else if b.is_todo {
+                1800
+            } else {
+                0
+            }
+        }
     };
-    let tz = if let Kind::Tz(t) = &start.kind { Some(t.as_str()) } else { None };
+    let tz = if let Kind::Tz(t) = &start.kind {
+        Some(t.as_str())
+    } else {
+        None
+    };
     let rule = b.rrule.and_then(|r| parse_rule(&r, tz));
-    let uid = if b.uid.is_empty() { format!("ev{}", cal.events.len()) } else { b.uid };
-    let title = if b.title.is_empty() { "(No title)".to_string() } else { b.title };
-    cal.events.push(VEvent { uid, title, place: b.place.lines().next().unwrap_or("").to_string(), link: b.link, start, dur, rule, exdates: b.exdates, recurrence_id: b.rid, is_task: b.is_todo });
+    let uid = if b.uid.is_empty() {
+        format!("ev{}", cal.events.len())
+    } else {
+        b.uid
+    };
+    let title = if b.title.is_empty() {
+        "(No title)".to_string()
+    } else {
+        b.title
+    };
+    cal.events.push(VEvent {
+        uid,
+        title,
+        place: b.place.lines().next().unwrap_or("").to_string(),
+        link: b.link,
+        start,
+        dur,
+        rule,
+        exdates: b.exdates,
+        recurrence_id: b.rid,
+        is_task: b.is_todo,
+    });
 }
 
 impl Calendar {
@@ -636,13 +791,25 @@ impl Calendar {
         // original start (utc or day) of overridden occurrences, by uid
         let mut overridden: HashMap<&str, Vec<i64>> = HashMap::new();
         for e in &self.events {
-            let Some(r) = e.recurrence_id.as_ref() else { continue };
-            let key = if r.kind == Kind::Date { r.secs.div_euclid(86400) } else { self.to_utc(&r.kind, r.secs, floating) };
+            let Some(r) = e.recurrence_id.as_ref() else {
+                continue;
+            };
+            let key = if r.kind == Kind::Date {
+                r.secs.div_euclid(86400)
+            } else {
+                self.to_utc(&r.kind, r.secs, floating)
+            };
             overridden.entry(e.uid.as_str()).or_default().push(key);
         }
         for e in &self.events {
             let all_day = e.start.kind == Kind::Date;
-            let key_of = |kind: &Kind, local: i64| if all_day { local.div_euclid(86400) } else { self.to_utc(kind, local, floating) };
+            let key_of = |kind: &Kind, local: i64| {
+                if all_day {
+                    local.div_euclid(86400)
+                } else {
+                    self.to_utc(kind, local, floating)
+                }
+            };
             let push = |local: i64, out: &mut Vec<Event>| {
                 let (start, end) = if all_day {
                     let d = local.div_euclid(86400);
@@ -651,11 +818,28 @@ impl Calendar {
                     let s = self.to_utc(&e.start.kind, local, floating);
                     (s, s + e.dur)
                 };
-                let hit = if e.dur == 0 && !all_day { start >= from && start < to } else { end > from && start < to };
+                let hit = if e.dur == 0 && !all_day {
+                    start >= from && start < to
+                } else {
+                    end > from && start < to
+                };
                 // all-day events are naive: compare by day with one day of slack
-                let hit = if all_day { end > from - 86400 && start < to + 86400 } else { hit };
+                let hit = if all_day {
+                    end > from - 86400 && start < to + 86400
+                } else {
+                    hit
+                };
                 if hit {
-                    out.push(Event { id: format!("{}@{}", e.uid, start), title: e.title.clone(), start, end, all_day, place: e.place.clone(), link: e.link.clone(), is_task: e.is_task });
+                    out.push(Event {
+                        id: format!("{}@{}", e.uid, start),
+                        title: e.title.clone(),
+                        start,
+                        end,
+                        all_day,
+                        place: e.place.clone(),
+                        link: e.link.clone(),
+                        is_task: e.is_task,
+                    });
                 }
             };
             match &e.rule {
@@ -664,15 +848,45 @@ impl Calendar {
                     let d0 = e.start.secs.div_euclid(86400);
                     let tod = e.start.secs.rem_euclid(86400);
                     let slack = e.dur.div_euclid(86400) + 2;
-                    let (skip_to, limit) = (from.div_euclid(86400) - slack - 1, to.div_euclid(86400) + 1);
-                    let until_key = r.until.as_ref().map(|u| if u.kind == Kind::Date || all_day { u.secs.div_euclid(86400) * 86400 + 86399 } else { self.to_utc(&u.kind, u.secs, floating) });
-                    let skips: Vec<i64> = e.exdates.iter().map(|x| key_of(&x.kind, x.secs)).chain(overridden.get(e.uid.as_str()).into_iter().flatten().copied()).collect();
+                    let (skip_to, limit) =
+                        (from.div_euclid(86400) - slack - 1, to.div_euclid(86400) + 1);
+                    let until_key = r.until.as_ref().map(|u| {
+                        if u.kind == Kind::Date || all_day {
+                            u.secs.div_euclid(86400) * 86400 + 86399
+                        } else {
+                            self.to_utc(&u.kind, u.secs, floating)
+                        }
+                    });
+                    let skips: Vec<i64> = e
+                        .exdates
+                        .iter()
+                        .map(|x| key_of(&x.kind, x.secs))
+                        .chain(
+                            overridden
+                                .get(e.uid.as_str())
+                                .into_iter()
+                                .flatten()
+                                .copied(),
+                        )
+                        .collect();
                     let mut guard = 0;
                     rule_days(r, d0, skip_to, limit, |dn| {
                         guard += 1;
                         let local = dn * 86400 + tod;
-                        let utc_or_day = if all_day { dn } else { self.to_utc(&e.start.kind, local, floating) };
-                        if guard > 5000 || until_key.is_some_and(|u| if all_day { dn * 86400 > u } else { utc_or_day > u }) {
+                        let utc_or_day = if all_day {
+                            dn
+                        } else {
+                            self.to_utc(&e.start.kind, local, floating)
+                        };
+                        if guard > 5000
+                            || until_key.is_some_and(|u| {
+                                if all_day {
+                                    dn * 86400 > u
+                                } else {
+                                    utc_or_day > u
+                                }
+                            })
+                        {
                             return false;
                         }
                         if !(e.recurrence_id.is_none() && skips.contains(&utc_or_day)) {
@@ -728,7 +942,9 @@ mod tests {
         ));
         let meetings = ev(&ics, day(2026, 12, 10), day(2026, 12, 12));
         assert_eq!(meetings.len(), 2);
-        assert!(meetings.iter().all(|event| event.link == "https://meet.google.com/abc-defg-hij"));
+        assert!(meetings
+            .iter()
+            .all(|event| event.link == "https://meet.google.com/abc-defg-hij"));
     }
 
     #[test]
@@ -744,10 +960,17 @@ mod tests {
         assert_eq!(e.len(), 4);
         let by = |t: &str| e.iter().find(|x| x.title == t).unwrap();
         assert_eq!(by("Utc").start, d * 86400 + 15 * 3600);
-        assert_eq!(by("Floating").start, d * 86400 + 12 * 3600, "09:00 in UTC-3 is 12:00Z");
+        assert_eq!(
+            by("Floating").start,
+            d * 86400 + 12 * 3600,
+            "09:00 in UTC-3 is 12:00Z"
+        );
         let trip = by("Trip");
         assert!(trip.all_day);
-        assert_eq!((trip.start, trip.end), (day(2026, 12, 11) * 86400, day(2026, 12, 13) * 86400));
+        assert_eq!(
+            (trip.start, trip.end),
+            (day(2026, 12, 11) * 86400, day(2026, 12, 13) * 86400)
+        );
         assert_eq!(by("One day").end - by("One day").start, 86400);
     }
 
@@ -761,7 +984,14 @@ mod tests {
             "{NY}BEGIN:VEVENT\r\nUID:w\r\nDTSTART;TZID=America/New_York:20260105T090000\r\nDTEND;TZID=America/New_York:20260105T100000\r\nRRULE:FREQ=WEEKLY;BYDAY=MO\r\nSUMMARY:NY\r\nEND:VEVENT\r\n"
         ));
         let e = ev(&ics, day(2026, 1, 1), day(2026, 11, 30));
-        let at = |y, m, d| e.iter().find(|x| x.start.div_euclid(86400) == day(y, m, d)).unwrap().start.rem_euclid(86400) / 3600;
+        let at = |y, m, d| {
+            e.iter()
+                .find(|x| x.start.div_euclid(86400) == day(y, m, d))
+                .unwrap()
+                .start
+                .rem_euclid(86400)
+                / 3600
+        };
         assert_eq!(at(2026, 1, 12), 14, "winter: 09:00 EST = 14:00Z");
         assert_eq!(at(2026, 3, 2), 14, "before DST starts on Mar 8");
         assert_eq!(at(2026, 3, 9), 13, "after DST: 09:00 EDT = 13:00Z");
@@ -773,7 +1003,10 @@ mod tests {
     fn rrule_daily_count_interval_exdate() {
         let ics = wrap("BEGIN:VEVENT\r\nUID:r\r\nDTSTART:20261201T120000Z\r\nDTEND:20261201T123000Z\r\nRRULE:FREQ=DAILY;INTERVAL=2;COUNT=5\r\nEXDATE:20261205T120000Z\r\nSUMMARY:R\r\nEND:VEVENT\r\n");
         let e = ev(&ics, day(2026, 12, 1), day(2026, 12, 31));
-        let days: Vec<i64> = e.iter().map(|x| x.start.div_euclid(86400) - day(2026, 12, 1)).collect();
+        let days: Vec<i64> = e
+            .iter()
+            .map(|x| x.start.div_euclid(86400) - day(2026, 12, 1))
+            .collect();
         assert_eq!(days, vec![0, 2, 6, 8], "1,3,5,7,9 minus the excluded 5th");
     }
 
@@ -781,8 +1014,15 @@ mod tests {
     fn rrule_weekly_byday_until() {
         let ics = wrap("BEGIN:VEVENT\r\nUID:w\r\nDTSTART:20261207T130000Z\r\nDTEND:20261207T140000Z\r\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;UNTIL=20261216T235959Z\r\nSUMMARY:W\r\nEND:VEVENT\r\n");
         let e = ev(&ics, day(2026, 12, 1), day(2027, 1, 31));
-        let days: Vec<i64> = e.iter().map(|x| x.start.div_euclid(86400) - day(2026, 12, 7)).collect();
-        assert_eq!(days, vec![0, 2, 4, 7, 9], "Mon 7, Wed 9, Fri 11, Mon 14, Wed 16");
+        let days: Vec<i64> = e
+            .iter()
+            .map(|x| x.start.div_euclid(86400) - day(2026, 12, 7))
+            .collect();
+        assert_eq!(
+            days,
+            vec![0, 2, 4, 7, 9],
+            "Mon 7, Wed 9, Fri 11, Mon 14, Wed 16"
+        );
     }
 
     #[test]
@@ -808,10 +1048,25 @@ mod tests {
              BEGIN:VEVENT\r\nUID:b\r\nDTSTART;VALUE=DATE:19900312\r\nRRULE:FREQ=YEARLY\r\nSUMMARY:Bday\r\nEND:VEVENT\r\n",
         );
         let e = ev(&ics, day(2026, 12, 1), day(2027, 4, 1));
-        let dates = |t: &str| -> Vec<(i64, i64, i64)> { e.iter().filter(|x| x.title == t).map(|x| civil_from_days(x.start.div_euclid(86400))).collect() };
-        assert_eq!(dates("Rent"), vec![(2026, 12, 15), (2027, 1, 15), (2027, 2, 15), (2027, 3, 15)]);
-        assert_eq!(dates("FirstTue"), vec![(2026, 12, 1), (2027, 1, 5), (2027, 2, 2), (2027, 3, 2)]);
-        assert_eq!(dates("Day31"), vec![(2026, 12, 31), (2027, 1, 31), (2027, 3, 31)], "months without a 31st are skipped");
+        let dates = |t: &str| -> Vec<(i64, i64, i64)> {
+            e.iter()
+                .filter(|x| x.title == t)
+                .map(|x| civil_from_days(x.start.div_euclid(86400)))
+                .collect()
+        };
+        assert_eq!(
+            dates("Rent"),
+            vec![(2026, 12, 15), (2027, 1, 15), (2027, 2, 15), (2027, 3, 15)]
+        );
+        assert_eq!(
+            dates("FirstTue"),
+            vec![(2026, 12, 1), (2027, 1, 5), (2027, 2, 2), (2027, 3, 2)]
+        );
+        assert_eq!(
+            dates("Day31"),
+            vec![(2026, 12, 31), (2027, 1, 31), (2027, 3, 31)],
+            "months without a 31st are skipped"
+        );
         assert_eq!(dates("Leap"), vec![]);
         assert_eq!(dates("Bday"), vec![(2027, 3, 12)]);
     }
@@ -845,7 +1100,11 @@ mod tests {
         assert_eq!(parse_duration("1H"), None);
         assert!(parse_ics("not a calendar at all\n\n:::").events.is_empty());
         let ics = wrap("BEGIN:VEVENT\r\nUID:g\r\nDTSTART:20261210T100000Z\r\nDURATION:PT45M\r\nSUMMARY:D\r\nEND:VEVENT\r\n");
-        assert_eq!(ev(&ics, day(2026, 12, 10), day(2026, 12, 11))[0].end - ev(&ics, day(2026, 12, 10), day(2026, 12, 11))[0].start, 2700);
+        assert_eq!(
+            ev(&ics, day(2026, 12, 10), day(2026, 12, 11))[0].end
+                - ev(&ics, day(2026, 12, 10), day(2026, 12, 11))[0].start,
+            2700
+        );
     }
 
     #[test]
@@ -859,7 +1118,11 @@ mod tests {
         );
         let d = day(2026, 12, 10);
         let items = ev(&ics, d, d + 3);
-        assert_eq!(items.len(), 3, "completed and cancelled VTODOs must be ignored");
+        assert_eq!(
+            items.len(),
+            3,
+            "completed and cancelled VTODOs must be ignored"
+        );
         let by = |t: &str| items.iter().find(|x| x.title == t).expect(t);
         let t1 = by("Pay invoice");
         assert!(t1.is_task);

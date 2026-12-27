@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use slint::ComponentHandle;
 
 use crate::shell::{Cfg, Shell};
-use crate::{win, MainWindow, Nav, Settings, Theme};
+use crate::{win, MainWindow, Settings, Theme};
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(default)]
@@ -15,31 +15,53 @@ pub struct Config {
     pub hover_delay: i32,
     pub close_after: i32,
     pub accent: i32,
-    pub corners: i32,
     pub motion: i32,
     pub language: i32,
-    pub pages: [bool; 7],
     pub onboarded: bool,
     pub appearance: crate::appearance::Cfg,
     pub extras: crate::hud::Cfg,
+    pub dock: Option<crate::dock::Cfg>, // None = written by a version before the rail (see `migrate`)
+    /// Read from files written before 0.7, never written again.
+    #[serde(skip_serializing)]
+    pages: [bool; 7],
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { open_on_hover: true, launch_at_startup: false, hover_delay: 1, close_after: 0, accent: 0, corners: 1, motion: 0, language: default_language(), pages: [true; 7], onboarded: false, appearance: Default::default(), extras: Default::default() }
+        Config {
+            open_on_hover: true,
+            launch_at_startup: false,
+            hover_delay: 1,
+            close_after: 0,
+            accent: 0,
+            motion: 0,
+            language: default_language(),
+            onboarded: false,
+            appearance: Default::default(),
+            extras: Default::default(),
+            dock: None,
+            pages: [true; 7],
+        }
     }
 }
 
 /// Directory for all app data. Created on demand.
 pub fn data_dir() -> PathBuf {
-    let base = std::env::var_os("NOTCH_DATA_DIR").or_else(|| std::env::var_os("APPDATA")).map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let base = std::env::var_os("NOTCH_DATA_DIR")
+        .or_else(|| std::env::var_os("APPDATA"))
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
     let d = base.join("Notch");
     let _ = std::fs::create_dir_all(&d);
     d
 }
 
 fn default_language() -> i32 {
-    if win::user_locale_is_portuguese() { 1 } else { 0 }
+    if win::user_locale_is_portuguese() {
+        1
+    } else {
+        0
+    }
 }
 
 fn path() -> PathBuf {
@@ -47,11 +69,51 @@ fn path() -> PathBuf {
 }
 
 fn parse(s: &str) -> Config {
-    toml::from_str(s).unwrap_or_default()
+    migrate(toml::from_str(s).unwrap_or_default())
+}
+
+/// Before 0.7 the notch hung from the top edge, with page toggles and four display modes.
+fn migrate(mut c: Config) -> Config {
+    use crate::dock::{Edge, Presence};
+    if c.dock.is_none() {
+        let mut d = crate::dock::Cfg::default();
+        // People who already know the notch find it where it was.
+        if c.onboarded {
+            d.edge = Edge::Top;
+            d.pos = [0.0, 0.5, 1.0][c.appearance.h_align.clamp(0, 2) as usize];
+        }
+        if c.appearance.mode == 3 || c.extras.hide_edge {
+            d.presence = Presence::Hidden;
+        }
+        for (id, on) in [
+            "home",
+            "music",
+            "timer",
+            "reminders",
+            "clipboard",
+            "agenda",
+            "controls",
+        ]
+        .iter()
+        .zip(c.pages)
+        {
+            if !on {
+                d.items.retain(|i| i != id);
+            }
+        }
+        c.dock = Some(d);
+    }
+    if c.appearance.anim == 3 {
+        c.motion = 1;
+    }
+    c.appearance = c.appearance.migrate();
+    c
 }
 
 fn load() -> Config {
-    std::fs::read_to_string(path()).map(|s| parse(&s)).unwrap_or_default()
+    std::fs::read_to_string(path())
+        .map(|s| parse(&s))
+        .unwrap_or_else(|_| migrate(Config::default()))
 }
 
 fn save(c: &Config) {
@@ -59,7 +121,6 @@ fn save(c: &Config) {
         let _ = std::fs::write(path(), s);
     }
 }
-
 
 static PT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// True when the UI language is Portuguese (Brazil).
@@ -70,7 +131,11 @@ pub fn is_pt() -> bool {
 }
 /// Pick the string for the current language.
 pub fn t<'a>(en: &'a str, pt: &'a str) -> &'a str {
-    if is_pt() { pt } else { en }
+    if is_pt() {
+        pt
+    } else {
+        en
+    }
 }
 
 fn push_to_ui(ui: &MainWindow, c: &Config) {
@@ -80,38 +145,29 @@ fn push_to_ui(ui: &MainWindow, c: &Config) {
     s.set_hover_delay(c.hover_delay);
     s.set_close_after(c.close_after);
     s.set_accent_index(c.accent);
-    s.set_corners(c.corners);
     s.set_motion(c.motion);
     s.set_language(c.language);
     s.set_onboarded(c.onboarded);
-    let n = ui.global::<Nav>();
-    n.set_show_home(c.pages[0]);
-    n.set_show_music(c.pages[1]);
-    n.set_show_timer(c.pages[2]);
-    n.set_show_reminders(c.pages[3]);
-    n.set_show_shelf(c.pages[4]);
-    n.set_show_agenda(c.pages[5]);
-    n.set_show_controls(c.pages[6]);
     crate::appearance::push(ui, &c.appearance);
     crate::hud::push(ui, &c.extras);
+    crate::rail::push(ui, &c.dock.clone().unwrap_or_default());
 }
 
 fn read_from_ui(ui: &MainWindow) -> Config {
     let s = ui.global::<Settings>();
-    let n = ui.global::<Nav>();
     Config {
         open_on_hover: s.get_open_on_hover(),
         launch_at_startup: s.get_launch_at_startup(),
         hover_delay: s.get_hover_delay(),
         close_after: s.get_close_after(),
         accent: s.get_accent_index(),
-        corners: s.get_corners(),
         motion: s.get_motion(),
         language: s.get_language(),
-        pages: [n.get_show_home(), n.get_show_music(), n.get_show_timer(), n.get_show_reminders(), n.get_show_shelf(), n.get_show_agenda(), n.get_show_controls()],
         onboarded: s.get_onboarded(),
         appearance: crate::appearance::read(ui),
         extras: crate::hud::read(ui),
+        dock: Some(crate::rail::read(ui)),
+        ..Default::default()
     }
 }
 
@@ -136,36 +192,8 @@ fn apply(ui: &MainWindow, shell: &Shell, c: &Config) {
         close_after_ms: [Some(500), Some(2000), None][c.close_after.clamp(0, 2) as usize],
     });
     crate::hud::apply(ui, &c.extras);
-    shell.sync_closed_window();
+    shell.set_dock(&c.dock.clone().unwrap_or_default());
     crate::appearance::apply(ui, shell, &crate::appearance::read(ui), c.accent);
-    // If the current page was hidden, fall back to the first visible one.
-    let n = ui.global::<Nav>();
-    let cur = n.get_page();
-    if cur < 5 && !c.pages[cur as usize] {
-        let next = c.pages.iter().position(|&v| v).map(|i| i as i32).unwrap_or(5);
-        n.invoke_navigate(next);
-    }
-}
-
-static PAGE_H: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
-/// Settings page height: fits the content of the current sub-tab.
-pub fn page_h() -> f32 {
-    let v = PAGE_H.load(std::sync::atomic::Ordering::Relaxed);
-    if v == 0 { 432.0 } else { f32::from_bits(v) }
-}
-
-fn fit_height(ui: &MainWindow, shell: &Shell) {
-    let custom = ui.global::<crate::Appearance>().get_theme() == 7;
-    // Every sub-tab reports its measured content height (Settings.app-h); the sub-tab bar above it is 44 px.
-    let app = ui.global::<Settings>().get_app_h();
-    let raw_h: f32 = if app > 0.0 { 44.0 + app + 8.0 } else if custom { 836.0 } else { 432.0 };
-    let h = raw_h.min(shell.max_page_h());
-    let old = page_h();
-    if (h - old).abs() > 0.5 {
-        PAGE_H.store(h.to_bits(), std::sync::atomic::Ordering::Relaxed);
-        shell.relayout_current(old);
-    }
 }
 
 pub fn init(ui: &MainWindow, shell: &Shell) {
@@ -179,14 +207,6 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
     }
     let weak = ui.as_weak();
     let shell = shell.clone();
-    {
-        let (w, sh) = (ui.as_weak(), shell.clone());
-        ui.global::<Settings>().on_sub_changed(move || {
-            if let Some(ui) = w.upgrade() {
-                fit_height(&ui, &sh);
-            }
-        });
-    }
     let mut last_startup = cfg.launch_at_startup;
     ui.global::<Settings>().on_changed(move || {
         let Some(ui) = weak.upgrade() else { return };
@@ -197,7 +217,6 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
             win::set_launch_at_startup(c.launch_at_startup);
         }
         apply(&ui, &shell, &c);
-        fit_height(&ui, &shell);
     });
 }
 
@@ -211,9 +230,27 @@ mod tests {
         let c = parse("open_on_hover = false\nhover_delay = 2\nonboarded = true\naccent = 3\n");
         assert!(!c.open_on_hover && c.onboarded);
         assert_eq!((c.hover_delay, c.accent), (2, 3));
-        assert_eq!(c.appearance.radius, -1, "radius unset so the old 3-step corners migrate");
         assert_eq!(c.appearance.width_scale, 100);
-        assert_eq!(c.pages, [true; 7]);
+        let d = c.dock.unwrap();
+        assert_eq!(
+            (d.edge, d.pos),
+            (crate::dock::Edge::Top, 0.5),
+            "an existing notch stays at the top"
+        );
+    }
+
+    #[test]
+    fn hidden_pages_and_modes_carry_over_to_the_rail() {
+        let c = parse("onboarded = true\npages = [true, false, true, true, true, true, true]\n[appearance]\nmode = 3\nh_align = 2\ntheme = 14\n");
+        let d = c.dock.clone().unwrap();
+        assert!(!d.items.contains(&"music".to_string()) && d.items.contains(&"home".to_string()));
+        assert_eq!((d.presence, d.pos), (crate::dock::Presence::Hidden, 1.0));
+        assert_eq!(c.appearance.skin, 7);
+        // and only once
+        let saved = toml::to_string_pretty(&c).unwrap();
+        let again = parse(&saved);
+        assert_eq!(again.dock, c.dock);
+        assert_eq!(toml::to_string_pretty(&again).unwrap(), saved);
     }
 
     #[test]
@@ -225,12 +262,15 @@ mod tests {
     #[test]
     fn config_roundtrips() {
         let mut c = Config::default();
-        c.appearance.theme = 6;
+        c.appearance.skin = 6;
         c.appearance.font_name = "Consolas".into();
-        c.pages[2] = false;
+        c.dock = Some(crate::dock::Cfg {
+            edge: crate::dock::Edge::Left,
+            ..Default::default()
+        });
         let back = parse(&toml::to_string_pretty(&c).unwrap());
-        assert_eq!(back.appearance.theme, 6);
+        assert_eq!(back.appearance.skin, 6);
         assert_eq!(back.appearance.font_name, "Consolas");
-        assert!(!back.pages[2]);
+        assert_eq!(back.dock, c.dock);
     }
 }

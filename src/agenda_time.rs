@@ -29,7 +29,11 @@ pub fn weekday(days: i64) -> usize {
 }
 
 pub fn fmt_hm(minutes: i64) -> String {
-    format!("{:02}:{:02}", minutes.div_euclid(60), minutes.rem_euclid(60))
+    format!(
+        "{:02}:{:02}",
+        minutes.div_euclid(60),
+        minutes.rem_euclid(60)
+    )
 }
 
 #[cfg(test)]

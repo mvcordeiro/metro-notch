@@ -153,16 +153,8 @@ impl FolderStore {
             "fotos",
         ];
         let comm_keys = [
-            "discord",
-            "slack",
-            "teams",
-            "whatsapp",
-            "telegram",
-            "zoom",
-            "outlook",
-            "chrome",
-            "edge",
-            "firefox",
+            "discord", "slack", "teams", "whatsapp", "telegram", "zoom", "outlook", "chrome",
+            "edge", "firefox",
         ];
 
         for app in installed {
@@ -201,9 +193,9 @@ fn app_tint(name: &str) -> Color {
         (0xf7, 0x76, 0x8e),
         (0x7a, 0xa2, 0xf7),
     ];
-    let hash: usize = name
-        .bytes()
-        .fold(17usize, |acc, b| acc.wrapping_mul(31).wrapping_add(b as usize));
+    let hash: usize = name.bytes().fold(17usize, |acc, b| {
+        acc.wrapping_mul(31).wrapping_add(b as usize)
+    });
     let (r, g, b) = TINTS[hash % TINTS.len()];
     Color::from_rgb_u8(r, g, b)
 }
@@ -387,7 +379,9 @@ fn extract_shell_icon(path: &str) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
                     0
                 };
             }
-            Some(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&rgba, w, h))
+            Some(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+                &rgba, w, h,
+            ))
         })();
 
         if !ii.hbmColor.is_invalid() {
@@ -500,11 +494,8 @@ impl Ctx {
             .cloned()
         {
             g.set_open_folder_name(open_f.name.as_str().into());
-            let open_apps: Vec<FolderAppTile> = open_f
-                .apps
-                .iter()
-                .map(|a| self.make_app_tile(a))
-                .collect();
+            let open_apps: Vec<FolderAppTile> =
+                open_f.apps.iter().map(|a| self.make_app_tile(a)).collect();
             g.set_open_apps(ModelRc::new(VecModel::from(open_apps)));
         } else {
             g.set_open_folder_name(Default::default());
@@ -530,7 +521,10 @@ impl Ctx {
         let rows: Vec<InstalledAppRow> = filtered
             .iter()
             .map(|a| {
-                let icon = self.icons.get(&a.path.to_ascii_lowercase()).and_then(|x| x.clone());
+                let icon = self
+                    .icons
+                    .get(&a.path.to_ascii_lowercase())
+                    .and_then(|x| x.clone());
                 let has_icon = icon.is_some();
                 InstalledAppRow {
                     name: a.name.as_str().into(),
@@ -772,7 +766,8 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
         g.on_launch_app(move |path| {
             launch_path(path.as_str());
             if let Some(u) = weak.upgrade() {
-                u.global::<AppFoldersState>().set_open_folder_id(Default::default());
+                u.global::<AppFoldersState>()
+                    .set_open_folder_id(Default::default());
             }
         });
     }
@@ -810,12 +805,33 @@ mod tests {
         );
 
         assert!(store.add_app(&fid, "VS Code", r"C:\Apps\Code.lnk"));
-        assert!(!store.add_app(&fid, "VS Code", r"c:\apps\code.lnk"), "duplicate path ignored");
+        assert!(
+            !store.add_app(&fid, "VS Code", r"c:\apps\code.lnk"),
+            "duplicate path ignored"
+        );
         assert!(store.add_app(&fid, "Figma", r"C:\Apps\Figma.lnk"));
-        assert_eq!(store.folders.iter().find(|f| f.id == fid).unwrap().apps.len(), 2);
+        assert_eq!(
+            store
+                .folders
+                .iter()
+                .find(|f| f.id == fid)
+                .unwrap()
+                .apps
+                .len(),
+            2
+        );
 
         assert!(store.remove_app(&fid, r"C:\Apps\Code.lnk"));
-        assert_eq!(store.folders.iter().find(|f| f.id == fid).unwrap().apps.len(), 1);
+        assert_eq!(
+            store
+                .folders
+                .iter()
+                .find(|f| f.id == fid)
+                .unwrap()
+                .apps
+                .len(),
+            1
+        );
 
         let json = serde_json::to_string(&store).unwrap();
         let back: FolderStore = serde_json::from_str(&json).unwrap();
@@ -834,9 +850,18 @@ mod tests {
         assert_eq!(app_badge("Figma"), "FI");
 
         let apps = vec![
-            AppEntry { name: "Figma".into(), path: "a.lnk".into() },
-            AppEntry { name: "Firefox".into(), path: "b.lnk".into() },
-            AppEntry { name: "Discord".into(), path: "c.lnk".into() },
+            AppEntry {
+                name: "Figma".into(),
+                path: "a.lnk".into(),
+            },
+            AppEntry {
+                name: "Firefox".into(),
+                path: "b.lnk".into(),
+            },
+            AppEntry {
+                name: "Discord".into(),
+                path: "c.lnk".into(),
+            },
         ];
         assert_eq!(filter_apps(&apps, "fi").len(), 2);
         assert_eq!(filter_apps(&apps, "disc").len(), 1);

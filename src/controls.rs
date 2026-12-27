@@ -10,9 +10,9 @@ use windows::Win32::Media::Audio::Endpoints::*;
 use windows::Win32::Media::Audio::*;
 use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::Com::*;
-use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::System::Power::*;
 use windows::Win32::System::Registry::*;
+use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -44,14 +44,17 @@ struct Audio {
 }
 impl Drop for Audio {
     fn drop(&mut self) {
-        unsafe { let _ = self.ep.UnregisterControlChangeNotify(&self.cb); }
+        unsafe {
+            let _ = self.ep.UnregisterControlChangeNotify(&self.cb);
+        }
     }
 }
 
 fn open_audio(weak: Weak<MainWindow>) -> Option<Audio> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+        let en: IMMDeviceEnumerator =
+            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
         let dev = en.GetDefaultAudioEndpoint(eRender, eMultimedia).ok()?;
         let ep: IAudioEndpointVolume = dev.Activate(CLSCTX_ALL, None).ok()?;
         let cb: IAudioEndpointVolumeCallback = VolCb(weak).into();
@@ -94,11 +97,35 @@ fn read_brightness() -> Option<f32> {
     let mut n = 0u32;
     let mut cur = DisplayBrightness::default();
     let ok = unsafe {
-        DeviceIoControl(h, IOCTL_QUERY_SUPPORTED, None, 0, Some(sup.as_mut_ptr() as *mut _), 256, Some(&mut n), None).is_ok()
-            && DeviceIoControl(h, IOCTL_QUERY_DISPLAY, None, 0, Some(&mut cur as *mut _ as *mut _), 3, Some(&mut n), None).is_ok()
+        DeviceIoControl(
+            h,
+            IOCTL_QUERY_SUPPORTED,
+            None,
+            0,
+            Some(sup.as_mut_ptr() as *mut _),
+            256,
+            Some(&mut n),
+            None,
+        )
+        .is_ok()
+            && DeviceIoControl(
+                h,
+                IOCTL_QUERY_DISPLAY,
+                None,
+                0,
+                Some(&mut cur as *mut _ as *mut _),
+                3,
+                Some(&mut n),
+                None,
+            )
+            .is_ok()
     };
-    unsafe { let _ = CloseHandle(h); }
-    if !ok { return None; }
+    unsafe {
+        let _ = CloseHandle(h);
+    }
+    if !ok {
+        return None;
+    }
     let on_ac = unsafe {
         let mut s = SYSTEM_POWER_STATUS::default();
         GetSystemPowerStatus(&mut s).is_ok() && s.ACLineStatus == 1
@@ -109,10 +136,23 @@ fn read_brightness() -> Option<f32> {
 fn write_brightness(v: f32) {
     let Some(h) = lcd() else { return };
     let p = (v.clamp(0.0, 1.0) * 100.0).round() as u8;
-    let b = DisplayBrightness { policy: 3, ac: p, dc: p };
+    let b = DisplayBrightness {
+        policy: 3,
+        ac: p,
+        dc: p,
+    };
     let mut n = 0u32;
     unsafe {
-        let _ = DeviceIoControl(h, IOCTL_SET_DISPLAY, Some(&b as *const _ as *const _), 3, None, 0, Some(&mut n), None);
+        let _ = DeviceIoControl(
+            h,
+            IOCTL_SET_DISPLAY,
+            Some(&b as *const _ as *const _),
+            3,
+            None,
+            0,
+            Some(&mut n),
+            None,
+        );
         let _ = CloseHandle(h);
     }
 }
@@ -124,7 +164,15 @@ fn is_dark() -> bool {
     let mut v = 1u32;
     let mut sz = 4u32;
     unsafe {
-        let _ = RegGetValueW(HKEY_CURRENT_USER, PERS, w!("AppsUseLightTheme"), RRF_RT_REG_DWORD, None, Some(&mut v as *mut _ as *mut _), Some(&mut sz));
+        let _ = RegGetValueW(
+            HKEY_CURRENT_USER,
+            PERS,
+            w!("AppsUseLightTheme"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some(&mut v as *mut _ as *mut _),
+            Some(&mut sz),
+        );
     }
     v == 0
 }
@@ -140,48 +188,99 @@ fn set_dark(dark: bool) {
             let _ = RegCloseKey(k);
         }
         let mut r = 0usize;
-        let _ = SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(w!("ImmersiveColorSet").as_ptr() as isize), SMTO_ABORTIFHUNG, 200, Some(&mut r));
+        let _ = SendMessageTimeoutW(
+            HWND_BROADCAST,
+            WM_SETTINGCHANGE,
+            WPARAM(0),
+            LPARAM(w!("ImmersiveColorSet").as_ptr() as isize),
+            SMTO_ABORTIFHUNG,
+            200,
+            Some(&mut r),
+        );
     }
 }
 
 fn battery() -> Option<(i32, bool)> {
     let mut s = SYSTEM_POWER_STATUS::default();
-    unsafe { GetSystemPowerStatus(&mut s).ok()?; }
+    unsafe {
+        GetSystemPowerStatus(&mut s).ok()?;
+    }
     if s.BatteryFlag & 128 != 0 || s.BatteryLifePercent == 255 {
         return None;
     }
-    Some((s.BatteryLifePercent as i32, s.ACLineStatus == 1 || s.BatteryFlag & 8 != 0))
+    Some((
+        s.BatteryLifePercent as i32,
+        s.ACLineStatus == 1 || s.BatteryFlag & 8 != 0,
+    ))
 }
 
 fn launch(target: PCWSTR) -> bool {
-    let h = unsafe { ShellExecuteW(None, w!("open"), target, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+    let h = unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            target,
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
     (h.0 as isize) > 32
 }
 
 fn key(vks: &[VIRTUAL_KEY]) {
     let mk = |vk: VIRTUAL_KEY, up: bool| INPUT {
         r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, ..Default::default() } },
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: vk,
+                dwFlags: if up {
+                    KEYEVENTF_KEYUP
+                } else {
+                    KEYBD_EVENT_FLAGS(0)
+                },
+                ..Default::default()
+            },
+        },
     };
     let mut v: Vec<INPUT> = vks.iter().map(|k| mk(*k, false)).collect();
     v.extend(vks.iter().rev().map(|k| mk(*k, true)));
-    unsafe { SendInput(&v, std::mem::size_of::<INPUT>() as i32); }
+    unsafe {
+        SendInput(&v, std::mem::size_of::<INPUT>() as i32);
+    }
 }
 
-const NIGHT_LIGHT_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current\default$windows.data.bluelightreduction.bluelightreductionstate\windows.data.bluelightreduction.bluelightreductionstate");
+const NIGHT_LIGHT_KEY: PCWSTR = w!(
+    r"Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current\default$windows.data.bluelightreduction.bluelightreductionstate\windows.data.bluelightreduction.bluelightreductionstate"
+);
 
 fn night_light(enable: Option<bool>) -> Option<bool> {
     unsafe {
         let mut key = HKEY::default();
-        let access = if enable.is_some() { KEY_QUERY_VALUE | KEY_SET_VALUE } else { KEY_QUERY_VALUE };
-        if RegOpenKeyExW(HKEY_CURRENT_USER, NIGHT_LIGHT_KEY, None, access, &mut key) != ERROR_SUCCESS {
+        let access = if enable.is_some() {
+            KEY_QUERY_VALUE | KEY_SET_VALUE
+        } else {
+            KEY_QUERY_VALUE
+        };
+        if RegOpenKeyExW(HKEY_CURRENT_USER, NIGHT_LIGHT_KEY, None, access, &mut key)
+            != ERROR_SUCCESS
+        {
             return None;
         }
         let result = (|| {
             let mut raw = [0u8; 43];
             let mut len = raw.len() as u32;
             let mut kind = REG_VALUE_TYPE::default();
-            if RegQueryValueExW(key, w!("Data"), None, Some(&mut kind), Some(raw.as_mut_ptr()), Some(&mut len)) != ERROR_SUCCESS || kind != REG_BINARY {
+            if RegQueryValueExW(
+                key,
+                w!("Data"),
+                None,
+                Some(&mut kind),
+                Some(raw.as_mut_ptr()),
+                Some(&mut len),
+            ) != ERROR_SUCCESS
+                || kind != REG_BINARY
+            {
                 return None;
             }
             let enabled = match (len, raw[18]) {
@@ -331,7 +430,10 @@ fn refresh(ui: &MainWindow, audio: &RefCell<Option<Audio>>) {
         None => g.set_has_volume(false),
     }
     match read_brightness() {
-        Some(b) => { g.set_has_brightness(true); g.set_brightness(b); }
+        Some(b) => {
+            g.set_has_brightness(true);
+            g.set_brightness(b);
+        }
         None => g.set_has_brightness(false),
     }
     match battery() {
@@ -339,7 +441,14 @@ fn refresh(ui: &MainWindow, audio: &RefCell<Option<Audio>>) {
             g.set_has_battery(true);
             g.set_battery_pct(p);
             g.set_charging(c);
-            g.set_battery_text(if c { format!("{p}% · {}", crate::settings::t("charging", "carregando")) } else { format!("{p}%") }.into());
+            g.set_battery_text(
+                if c {
+                    format!("{p}% · {}", crate::settings::t("charging", "carregando"))
+                } else {
+                    format!("{p}%")
+                }
+                .into(),
+            );
         }
         None => g.set_has_battery(false),
     }
@@ -347,8 +456,12 @@ fn refresh(ui: &MainWindow, audio: &RefCell<Option<Audio>>) {
     refresh_radios(ui.as_weak(), None);
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let states = [SystemToggle::NightLight, SystemToggle::EnergySaver, SystemToggle::Captions]
-            .map(|kind| (kind, kind.read()));
+        let states = [
+            SystemToggle::NightLight,
+            SystemToggle::EnergySaver,
+            SystemToggle::Captions,
+        ]
+        .map(|kind| (kind, kind.read()));
         let _ = weak.upgrade_in_event_loop(move |ui| {
             let controls = ui.global::<ControlsState>();
             SYSTEM_TOGGLE_BUSY.with(|busy| {
@@ -362,24 +475,35 @@ fn refresh(ui: &MainWindow, audio: &RefCell<Option<Audio>>) {
     });
 }
 
-
 // ---- user-defined quick actions (label + command/URL), stored in actions.json ----
 fn actions_path() -> std::path::PathBuf {
     crate::settings::data_dir().join("actions.json")
 }
 
 fn load_actions() -> Vec<(String, String)> {
-    std::fs::read_to_string(actions_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    std::fs::read_to_string(actions_path())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
 }
 
 fn push_actions(ui: &MainWindow, v: &[(String, String)]) {
-    let rows: Vec<CustomAction> = v.iter().map(|(l, c)| CustomAction { label: l.into(), cmd: c.into() }).collect();
-    ui.global::<ControlsState>().set_custom(slint::ModelRc::new(slint::VecModel::from(rows)));
+    let rows: Vec<CustomAction> = v
+        .iter()
+        .map(|(l, c)| CustomAction {
+            label: l.into(),
+            cmd: c.into(),
+        })
+        .collect();
+    ui.global::<ControlsState>()
+        .set_custom(slint::ModelRc::new(slint::VecModel::from(rows)));
 }
 
 fn run_action(cmd: &str) {
     let cmd = cmd.trim();
-    if cmd.is_empty() { return; }
+    if cmd.is_empty() {
+        return;
+    }
     // Split quoted executable + args, or unquoted `<exe> <args>` (keep URLs and existing paths intact).
     let (target, params) = if let Some(rest) = cmd.strip_prefix('"') {
         match rest.find('"') {
@@ -400,25 +524,49 @@ pub fn init_actions(ui: &MainWindow, shell: &Shell) {
     let g = ui.global::<ControlsState>();
     let list = std::rc::Rc::new(RefCell::new(load_actions()));
     push_actions(ui, &list.borrow());
-    { let (w, l) = (ui.as_weak(), list.clone());
-      g.on_add_custom(move |label, cmd| {
-          let (label, cmd) = (label.trim().to_string(), cmd.trim().to_string());
-          if label.is_empty() || cmd.is_empty() || l.borrow().len() >= 6 { return; }
-          l.borrow_mut().push((label, cmd));
-          if let Ok(s) = serde_json::to_string_pretty(&*l.borrow()) { let _ = std::fs::write(actions_path(), s); }
-          if let Some(ui) = w.upgrade() { push_actions(&ui, &l.borrow()); }
-      }); }
-    { let (w, l) = (ui.as_weak(), list.clone());
-      g.on_remove_custom(move |i| {
-          if (i as usize) < l.borrow().len() { l.borrow_mut().remove(i as usize); }
-          if let Ok(s) = serde_json::to_string_pretty(&*l.borrow()) { let _ = std::fs::write(actions_path(), s); }
-          if let Some(ui) = w.upgrade() { push_actions(&ui, &l.borrow()); }
-      }); }
-    { let (sh, l) = (shell.clone(), list.clone());
-      g.on_run_custom(move |i| {
-          if let Some((_, c)) = l.borrow().get(i as usize) { sh.close(); run_action(c); }
-      }); }
-    { let sh = shell.clone(); g.on_focus_input(move |on| sh.set_text_focus(on)); }
+    {
+        let (w, l) = (ui.as_weak(), list.clone());
+        g.on_add_custom(move |label, cmd| {
+            let (label, cmd) = (label.trim().to_string(), cmd.trim().to_string());
+            if label.is_empty() || cmd.is_empty() || l.borrow().len() >= 6 {
+                return;
+            }
+            l.borrow_mut().push((label, cmd));
+            if let Ok(s) = serde_json::to_string_pretty(&*l.borrow()) {
+                let _ = std::fs::write(actions_path(), s);
+            }
+            if let Some(ui) = w.upgrade() {
+                push_actions(&ui, &l.borrow());
+            }
+        });
+    }
+    {
+        let (w, l) = (ui.as_weak(), list.clone());
+        g.on_remove_custom(move |i| {
+            if (i as usize) < l.borrow().len() {
+                l.borrow_mut().remove(i as usize);
+            }
+            if let Ok(s) = serde_json::to_string_pretty(&*l.borrow()) {
+                let _ = std::fs::write(actions_path(), s);
+            }
+            if let Some(ui) = w.upgrade() {
+                push_actions(&ui, &l.borrow());
+            }
+        });
+    }
+    {
+        let (sh, l) = (shell.clone(), list.clone());
+        g.on_run_custom(move |i| {
+            if let Some((_, c)) = l.borrow().get(i as usize) {
+                sh.close();
+                run_action(c);
+            }
+        });
+    }
+    {
+        let sh = shell.clone();
+        g.on_focus_input(move |on| sh.set_text_focus(on));
+    }
 }
 
 fn apply_stats(ui: &MainWindow, s: &crate::sysinfo::Stats) {
@@ -436,7 +584,9 @@ fn apply_stats(ui: &MainWindow, s: &crate::sysinfo::Stats) {
 
 fn refresh_radios(w: Weak<MainWindow>, toggle: Option<bool>) {
     std::thread::spawn(move || {
-        if let Some(bt) = toggle { crate::sysinfo::toggle_radio(bt); }
+        if let Some(bt) = toggle {
+            crate::sysinfo::toggle_radio(bt);
+        }
         let (bt, wf) = crate::sysinfo::radio_states();
         let _ = w.upgrade_in_event_loop(move |ui| {
             let g = ui.global::<ControlsState>();
@@ -462,13 +612,24 @@ fn sync_stats(ui: &MainWindow) {
         } else if !t.running() {
             SAMPLER.with(|s| *s.borrow_mut() = Some(crate::sysinfo::Sampler::new()));
             let w = ui.as_weak();
-            t.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(1), move || {
-                let Some(ui) = w.upgrade() else { return };
-                ui.global::<ControlsState>().set_dark(is_dark());
-                if let Some(st) = SAMPLER.with(|s| s.borrow_mut().as_mut().map(|s| s.sample())) { apply_stats(&ui, &st); }
-            });
+            t.start(
+                slint::TimerMode::Repeated,
+                std::time::Duration::from_secs(1),
+                move || {
+                    let Some(ui) = w.upgrade() else { return };
+                    ui.global::<ControlsState>().set_dark(is_dark());
+                    if let Some(st) = SAMPLER.with(|s| s.borrow_mut().as_mut().map(|s| s.sample()))
+                    {
+                        apply_stats(&ui, &st);
+                    }
+                },
+            );
             // Prime so the first real sample (1 s later) has a baseline.
-            SAMPLER.with(|s| { if let Some(s) = s.borrow_mut().as_mut() { let _ = s.sample(); } });
+            SAMPLER.with(|s| {
+                if let Some(s) = s.borrow_mut().as_mut() {
+                    let _ = s.sample();
+                }
+            });
         }
     });
 }
@@ -481,15 +642,23 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
     crate::camera_mirror::init(ui, shell);
     crate::ocr::init(ui, shell);
     shell.on_view_change(sync_stats);
-    { let w = ui.as_weak();
-      ui.global::<ControlsState>().on_toggle_radio(move |bt| {
-          // Optimistic flip so the tile answers at once; the thread then re-reads the real state.
-          if let Some(ui) = w.upgrade() {
-              let g = ui.global::<ControlsState>();
-              if bt { if g.get_bt() >= 0 { g.set_bt(1 - g.get_bt()); } } else if g.get_wifi() >= 0 { g.set_wifi(1 - g.get_wifi()); }
-          }
-          refresh_radios(w.clone(), Some(bt));
-      }); }
+    {
+        let w = ui.as_weak();
+        ui.global::<ControlsState>().on_toggle_radio(move |bt| {
+            // Optimistic flip so the tile answers at once; the thread then re-reads the real state.
+            if let Some(ui) = w.upgrade() {
+                let g = ui.global::<ControlsState>();
+                if bt {
+                    if g.get_bt() >= 0 {
+                        g.set_bt(1 - g.get_bt());
+                    }
+                } else if g.get_wifi() >= 0 {
+                    g.set_wifi(1 - g.get_wifi());
+                }
+            }
+            refresh_radios(w.clone(), Some(bt));
+        });
+    }
     let g = ui.global::<ControlsState>();
     let audio: Rc<RefCell<Option<Audio>>> = Rc::new(RefCell::new(None));
     let (w, sh) = (ui.as_weak(), shell.clone());
@@ -501,57 +670,115 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
         }
     });
 
-    { let (w, a) = (ui.as_weak(), audio.clone());
-      g.on_refresh(move || if let Some(ui) = w.upgrade() { refresh(&ui, &a); }); }
-    { let a = audio.clone();
-      g.on_set_volume(move |v| if let Some(a) = a.borrow().as_ref() { unsafe {
-          let _ = a.ep.SetMasterVolumeLevelScalar(v.clamp(0.0, 1.0), std::ptr::null());
-          if v > 0.0 { let _ = a.ep.SetMute(false, std::ptr::null()); }
-      } }); }
-    { let a = audio.clone();
-      g.on_toggle_mute(move || if let Some(a) = a.borrow().as_ref() { unsafe {
-          let m = a.ep.GetMute().map(|m| m.as_bool()).unwrap_or(false);
-          let _ = a.ep.SetMute(!m, std::ptr::null());
-      } }); }
+    {
+        let (w, a) = (ui.as_weak(), audio.clone());
+        g.on_refresh(move || {
+            if let Some(ui) = w.upgrade() {
+                refresh(&ui, &a);
+            }
+        });
+    }
+    {
+        let a = audio.clone();
+        g.on_set_volume(move |v| {
+            if let Some(a) = a.borrow().as_ref() {
+                unsafe {
+                    let _ =
+                        a.ep.SetMasterVolumeLevelScalar(v.clamp(0.0, 1.0), std::ptr::null());
+                    if v > 0.0 {
+                        let _ = a.ep.SetMute(false, std::ptr::null());
+                    }
+                }
+            }
+        });
+    }
+    {
+        let a = audio.clone();
+        g.on_toggle_mute(move || {
+            if let Some(a) = a.borrow().as_ref() {
+                unsafe {
+                    let m = a.ep.GetMute().map(|m| m.as_bool()).unwrap_or(false);
+                    let _ = a.ep.SetMute(!m, std::ptr::null());
+                }
+            }
+        });
+    }
     g.on_set_brightness(write_brightness);
-    { let w = ui.as_weak();
-      g.on_toggle_dark(move || {
-          let want = !is_dark();
-          // Flip the tile first; the broadcast below can re-enter the event loop.
-          if let Some(ui) = w.upgrade() { ui.global::<ControlsState>().set_dark(want); }
-          set_dark(want);
-      }); }
-    { let w = ui.as_weak();
-      g.on_toggle_awake(move || if let Some(ui) = w.upgrade() {
-          let g = ui.global::<ControlsState>();
-          let want = !g.get_awake();
-          if crate::win_controls::set_awake(want) { g.set_awake(want); }
-      }); }
-    { let w = ui.as_weak();
-      g.on_toggle_pin(move || if let Some(ui) = w.upgrade() {
-          let g = ui.global::<ControlsState>();
-          match crate::win_controls::toggle_pin() {
-              Ok(title) => { g.set_pinned_title(title.into()); g.set_pin_error(false); }
-              Err(()) => g.set_pin_error(true),
-          }
-      }); }
-    { let sh = shell.clone();
-      g.on_tool(move |i| {
-          // Capture tools need the island out of the way first.
-          if matches!(i, 0 | 1) { sh.close(); }
-          match i {
-              0 => { let _ = launch(w!("ms-screenclip:")); }
-              1 => key(&[VK_LWIN, VK_SHIFT, VK_R]),
-              3 => unsafe { let _ = windows::Win32::System::Shutdown::LockWorkStation(); },
-              4 => { let _ = launch(w!("ms-settings:")); }
-              6 => { let _ = launch(w!("calc.exe")); }
-              8 => unsafe { let _ = PostMessageW(Some(sh.hwnd()), WM_SYSCOMMAND, WPARAM(0xF170), LPARAM(2)); },
-              9 => { let _ = launch(w!("ms-settings:network-airplanemode")); }
-              13 => { let _ = launch(w!("ms-settings:notifications")); }
-              14 => { let _ = launch(w!("ms-settings:bluetooth")); }
-              _ => {}
-          }
-      }); }
+    {
+        let w = ui.as_weak();
+        g.on_toggle_dark(move || {
+            let want = !is_dark();
+            // Flip the tile first; the broadcast below can re-enter the event loop.
+            if let Some(ui) = w.upgrade() {
+                ui.global::<ControlsState>().set_dark(want);
+            }
+            set_dark(want);
+        });
+    }
+    {
+        let w = ui.as_weak();
+        g.on_toggle_awake(move || {
+            if let Some(ui) = w.upgrade() {
+                let g = ui.global::<ControlsState>();
+                let want = !g.get_awake();
+                if crate::win_controls::set_awake(want) {
+                    g.set_awake(want);
+                }
+            }
+        });
+    }
+    {
+        let w = ui.as_weak();
+        g.on_toggle_pin(move || {
+            if let Some(ui) = w.upgrade() {
+                let g = ui.global::<ControlsState>();
+                match crate::win_controls::toggle_pin() {
+                    Ok(title) => {
+                        g.set_pinned_title(title.into());
+                        g.set_pin_error(false);
+                    }
+                    Err(()) => g.set_pin_error(true),
+                }
+            }
+        });
+    }
+    {
+        let sh = shell.clone();
+        g.on_tool(move |i| {
+            // Capture tools need the island out of the way first.
+            if matches!(i, 0 | 1) {
+                sh.close();
+            }
+            match i {
+                0 => {
+                    let _ = launch(w!("ms-screenclip:"));
+                }
+                1 => key(&[VK_LWIN, VK_SHIFT, VK_R]),
+                3 => unsafe {
+                    let _ = windows::Win32::System::Shutdown::LockWorkStation();
+                },
+                4 => {
+                    let _ = launch(w!("ms-settings:"));
+                }
+                6 => {
+                    let _ = launch(w!("calc.exe"));
+                }
+                8 => unsafe {
+                    let _ = PostMessageW(Some(sh.hwnd()), WM_SYSCOMMAND, WPARAM(0xF170), LPARAM(2));
+                },
+                9 => {
+                    let _ = launch(w!("ms-settings:network-airplanemode"));
+                }
+                13 => {
+                    let _ = launch(w!("ms-settings:notifications"));
+                }
+                14 => {
+                    let _ = launch(w!("ms-settings:bluetooth"));
+                }
+                _ => {}
+            }
+        });
+    }
 }
 
 fn init_wifi(ui: &MainWindow, shell: &Shell) {
@@ -562,7 +789,9 @@ fn init_wifi(ui: &MainWindow, shell: &Shell) {
     g.on_load_wifi(move || {
         let Some(ui) = w.upgrade() else { return };
         let g = ui.global::<ControlsState>();
-        if g.get_wifi_busy() { return; }
+        if g.get_wifi_busy() {
+            return;
+        }
         g.set_wifi_busy(true);
         g.set_wifi_error(false);
         let (w, data) = (w.clone(), data.clone());
@@ -574,13 +803,16 @@ fn init_wifi(ui: &MainWindow, shell: &Shell) {
                 g.set_wifi_error(result.is_err());
                 let mut data = data.lock().unwrap_or_else(|e| e.into_inner());
                 *data = result.unwrap_or_default();
-                let model = data.iter().map(|network| crate::WifiRow {
-                    name: network.name().into(),
-                    connected: network.connected(),
-                    signal: network.signal(),
-                    needs_password: network.needs_password(),
-                    supported: network.supported(),
-                }).collect::<Vec<_>>();
+                let model = data
+                    .iter()
+                    .map(|network| crate::WifiRow {
+                        name: network.name().into(),
+                        connected: network.connected(),
+                        signal: network.signal(),
+                        needs_password: network.needs_password(),
+                        supported: network.supported(),
+                    })
+                    .collect::<Vec<_>>();
                 g.set_networks(ModelRc::new(VecModel::from(model)));
             });
         });
@@ -589,8 +821,12 @@ fn init_wifi(ui: &MainWindow, shell: &Shell) {
     g.on_change_wifi(move |index, password| {
         let Some(ui) = w.upgrade() else { return };
         let g = ui.global::<ControlsState>();
-        if g.get_wifi_busy() { return; }
-        let Some(network) = rows.lock().unwrap().get(index as usize).cloned() else { return };
+        if g.get_wifi_busy() {
+            return;
+        }
+        let Some(network) = rows.lock().unwrap().get(index as usize).cloned() else {
+            return;
+        };
         g.set_wifi_busy(true);
         g.set_wifi_error(false);
         let w = w.clone();
@@ -625,7 +861,9 @@ fn init_bluetooth(ui: &MainWindow, shell: &Shell) {
     ui.global::<ControlsState>().on_load_bluetooth(move || {
         let Some(ui) = w.upgrade() else { return };
         let g = ui.global::<ControlsState>();
-        if g.get_bluetooth_busy() { return; }
+        if g.get_bluetooth_busy() {
+            return;
+        }
         g.set_bluetooth_busy(true);
         let w = w.clone();
         std::thread::spawn(move || {
@@ -634,12 +872,20 @@ fn init_bluetooth(ui: &MainWindow, shell: &Shell) {
                 let g = ui.global::<ControlsState>();
                 g.set_bluetooth_busy(false);
                 g.set_bluetooth_error(result.is_err());
-                let rows = result.unwrap_or_default().into_iter().map(|device| crate::BluetoothRow {
-                    name: device.name.into(),
-                    connected: device.connected,
-                    battery: device.battery.map(i32::from).unwrap_or(-1),
-                }).collect::<Vec<_>>();
-                let batteries = rows.iter().filter(|row| row.connected && row.battery >= 0).cloned().collect::<Vec<_>>();
+                let rows = result
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|device| crate::BluetoothRow {
+                        name: device.name.into(),
+                        connected: device.connected,
+                        battery: device.battery.map(i32::from).unwrap_or(-1),
+                    })
+                    .collect::<Vec<_>>();
+                let batteries = rows
+                    .iter()
+                    .filter(|row| row.connected && row.battery >= 0)
+                    .cloned()
+                    .collect::<Vec<_>>();
                 g.set_peripherals(ModelRc::new(VecModel::from(rows)));
                 g.set_peripheral_batteries(ModelRc::new(VecModel::from(batteries)));
             });

@@ -1,7 +1,7 @@
 # Theme sandbox: a live-reloading copy of Metro Notch next to the installed one.
 # - builds with Slint live preview (edits to ui/*.slint restyle the running window; Rust changes need a re-run)
 # - uses its own data folder (a copy of your settings, with launch at startup off) so your real setup is untouched
-# - opens the island on Home and keeps it open
+# - opens a panel on Home and keeps it open
 # Usage: powershell -File scripts/sandbox.ps1 [-Theme 8] [-Page 0] [-Fresh]
 param([int]$Theme = -1, [int]$Page = 0, [switch]$Fresh)
 $ErrorActionPreference = 'Stop'
@@ -20,7 +20,7 @@ $st = Join-Path $dir 'settings.toml'
 if (Test-Path $st) {
     $t = Get-Content $st -Raw
     $t = $t -replace '(?m)^launch_at_startup = true', 'launch_at_startup = false'
-    if ($Theme -ge 0) { $t = $t -replace '(?m)^theme = \d+', "theme = $Theme" }
+    if ($Theme -ge 0) { $t = $t -replace '(?m)^skin = \d+', "skin = $Theme" }
     [IO.File]::WriteAllText($st, $t)   # UTF-8 without BOM: the TOML reader rejects a BOM
 }
 

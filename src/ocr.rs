@@ -15,7 +15,7 @@ use windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTIT
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, IsWindowVisible};
 
 use crate::shell::Shell;
-use crate::{Appearance, ControlsState, MainWindow, OcrSelection};
+use crate::{ControlsState, MainWindow, OcrSelection};
 
 type Pixels = SharedPixelBuffer<Rgba8Pixel>;
 
@@ -348,10 +348,9 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
         FEEDBACK_TIMER.with(Timer::stop);
         controls.set_ocr_busy(true);
         controls.set_ocr_status(0);
-        let delay = ui.global::<Appearance>().get_close_ms().min(1500) as u64 + 140;
         sh.close();
         let (weak, shell) = (weak.clone(), sh.clone());
-        slint::Timer::single_shot(Duration::from_millis(delay), move || {
+        slint::Timer::single_shot(Duration::from_millis(320), move || {
             let hwnd = shell.hwnd();
             let was_visible = unsafe { IsWindowVisible(hwnd).as_bool() };
             crate::win::show(hwnd, false);

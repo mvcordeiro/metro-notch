@@ -107,7 +107,10 @@ fn fetch_rates_online() -> Option<CurrencyRates> {
         .user_agent(concat!("Notch/", env!("CARGO_PKG_VERSION")))
         .build()
         .new_agent();
-    let mut resp = agent.get("https://open.er-api.com/v6/latest/USD").call().ok()?;
+    let mut resp = agent
+        .get("https://open.er-api.com/v6/latest/USD")
+        .call()
+        .ok()?;
     let val: serde_json::Value = resp.body_mut().read_json().ok()?;
     let map = val.get("rates")?.as_object()?;
     let mut rates = CurrencyRates::default().rates;
@@ -606,7 +609,12 @@ fn try_math(q: &str) -> Option<CalcResult> {
                         };
                         return Some(CalcResult {
                             value: format_number(res),
-                            detail: format!("{} {} {}%", format_number(base), op, format_number(pct)),
+                            detail: format!(
+                                "{} {} {}%",
+                                format_number(base),
+                                op,
+                                format_number(pct)
+                            ),
                             kind: CalcKind::Math,
                         });
                     }
@@ -641,10 +649,7 @@ enum Tok {
 }
 
 fn tokenize(s: &str) -> Option<Vec<Tok>> {
-    let norm = s
-        .replace('×', "*")
-        .replace('÷', "/")
-        .replace("**", "^");
+    let norm = s.replace('×', "*").replace('÷', "/").replace("**", "^");
     let bytes = norm.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
@@ -785,7 +790,11 @@ impl Parser {
             self.next();
             let exp = self.parse_pow()?;
             let r = base.powf(exp);
-            if r.is_finite() { Some(r) } else { None }
+            if r.is_finite() {
+                Some(r)
+            } else {
+                None
+            }
         } else {
             Some(base)
         }
@@ -828,7 +837,13 @@ impl Parser {
                         return None;
                     }
                     let v = match name.as_str() {
-                        "sqrt" => if arg >= 0.0 { arg.sqrt() } else { return None },
+                        "sqrt" => {
+                            if arg >= 0.0 {
+                                arg.sqrt()
+                            } else {
+                                return None;
+                            }
+                        }
                         "abs" => arg.abs(),
                         "round" => arg.round(),
                         "floor" => arg.floor(),
@@ -836,11 +851,27 @@ impl Parser {
                         "sin" => arg.sin(),
                         "cos" => arg.cos(),
                         "tan" => arg.tan(),
-                        "ln" => if arg > 0.0 { arg.ln() } else { return None },
-                        "log" => if arg > 0.0 { arg.log10() } else { return None },
+                        "ln" => {
+                            if arg > 0.0 {
+                                arg.ln()
+                            } else {
+                                return None;
+                            }
+                        }
+                        "log" => {
+                            if arg > 0.0 {
+                                arg.log10()
+                            } else {
+                                return None;
+                            }
+                        }
                         _ => return None,
                     };
-                    if v.is_finite() { Some(v) } else { None }
+                    if v.is_finite() {
+                        Some(v)
+                    } else {
+                        None
+                    }
                 }
                 _ => None,
             },
