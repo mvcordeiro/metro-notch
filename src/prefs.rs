@@ -44,7 +44,7 @@ impl Default for File {
             home_layout: None,
             home_edit_seen: false,
             hidden_agents: vec![],
-            claude_quota_opt_in: false,
+            claude_quota_opt_in: true,
             agents_show_remaining: false,
             agenda_days: 1,
             clipboard_paused: false,
@@ -308,6 +308,16 @@ mod tests {
             ["codex", "antigravity"]
         );
         assert!(hidden(&["antigravity-claude"]).is_empty());
+    }
+
+    #[test]
+    fn claude_limits_are_on_unless_switched_off() {
+        let on = |json: &str| {
+            let f: File = serde_json::from_str(json).unwrap();
+            f.claude_quota_opt_in
+        };
+        assert!(File::default().claude_quota_opt_in && on("{}"));
+        assert!(!on(r#"{"claude_quota_opt_in":false}"#));
     }
 
     #[test]
