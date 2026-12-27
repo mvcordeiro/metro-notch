@@ -11,22 +11,23 @@ What the rail runs while no panel is open. Each entry exists only while its cell
 | Clock | one per minute, on the minute |
 | Music | one every 5 s, only while something is playing |
 | Timer | one per second, only while a timer runs |
-| Agents | one sync every 2 min, also while the rail is hidden; every 10 min on battery with Battery Saver on |
+| Agents | each agent every 5 min while its numbers move, stretching to 15 while they do not, also while the rail is hidden; always 15 on battery with Battery Saver on. Pointing at an agent asks that one |
 | Everything else | none: updated by Windows events or when you point at it |
 
 While a bubble is showing it refreshes once a second. The wallpaper changes when light or dark changes and never polls.
 
-The measurements below are from 0.6, before the rail; they have not been repeated.
+The measurements below are from 2026-12-27, on the version with the rail.
 
 
-Measured on the release build (`opt-level=s`, fat LTO, `panic=abort`, stripped), 30 s windows, `Get-Process` CPU time, `NOTCH_DATA_DIR` temp, nothing playing, no timer.
+Measured on the release build (`opt-level=s`, fat LTO, `panic=abort`, stripped), over one minute, `NOTCH_DATA_DIR` temp, nothing playing, no timer.
 
 | State | Result |
 | --- | --- |
-| Closed (idle line), 150 s, release build | 625 ms CPU in total, 0.42 % of one core (0.03 % of a 16-thread CPU), a few short bursts of about 60 ms |
-| Working set, closed (after start-up settles) | about 40 MB (software renderer) |
+| Start, first agents sync included | 0.83 s CPU for Notch, 3.8 s for the agents' own programs, over in under 10 s |
+| The 45 s after it, rail on screen | no measurable CPU, and no program left running |
+| Memory, a minute after the start | 64 MB working set, 16 MB private (software renderer) |
 
-Measured on a busy dev machine with other builds running; per-thread sampling shows the CPU in sporadic short bursts (foreground-window and device events), none from timers. A quiet-machine run on battery is still needed. Open-island and running-timer samples could not be driven reliably by synthetic cursor moves.
+CPU covers Notch and every program it starts, read from a Windows job object, on a 16-thread laptop with Claude, Codex, Copilot and Antigravity signed in. The agents sync is by far the largest cost. Antigravity's program alone used about 9 s of CPU when the server it leaves behind was allowed to finish; Notch now ends that server once it has the answer. Not measured: a run on battery, an open panel, a running timer.
 
 Found and fixed:
 - `music.rs`: a 250 ms repeating timer ran for the whole process lifetime, even closed. Now it exists only while the island is open on Home or Music **and** something is playing (stopped on pause, close, page change).

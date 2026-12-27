@@ -35,9 +35,9 @@ const CATALOG: [(&str, i32); 11] = [
     ("controls", 7),
     ("battery", BATTERY),
 ];
-/// One ring per coding agent, as long as the rail stays a reasonable length.
-/// The agents sync in the background this often, whether the rail is showing or not, so it never comes out with old numbers.
-const AGENTS_EVERY: Duration = Duration::from_secs(120);
+/// How often to see whether an agent is due for its background sync (`agents::background_sync` decides), whether the rail
+/// is showing or not, so it never comes out with old numbers.
+const AGENTS_EVERY: Duration = Duration::from_secs(60);
 
 thread_local! {
     static ITEMS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
@@ -46,6 +46,10 @@ thread_local! {
     static CLOCK_T: Timer = Timer::default();
     static AGENTS_T: Timer = Timer::default();
     static LAST_LEN: Cell<usize> = const { Cell::new(0) };
+}
+
+pub fn agent_off(id: &str) -> bool {
+    AGENTS_OFF.with(|o| o.borrow().iter().any(|a| a == id))
 }
 
 fn kind_of(id: &str) -> Option<i32> {
@@ -673,7 +677,7 @@ pub fn glance(ui: &MainWindow, cell: &RailCell) -> Glance {
 pub fn prepare(ui: &MainWindow, cell: &RailCell) {
     match cell.kind {
         7 | BATTERY => ui.global::<ControlsState>().invoke_refresh(),
-        AGENTS => crate::agents::refresh_if_stale(ui),
+        AGENTS => crate::agents::look(ui, Some(cell.id.as_str()).filter(|id| *id != "agents")),
         6 => ui.global::<AgendaState>().invoke_opened(),
         WEATHER => ui.global::<WeatherState>().invoke_refresh(),
         CLOCK | 0 => {

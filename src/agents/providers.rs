@@ -239,6 +239,34 @@ fn run_with_timeout(bin: &Path, args: &[&str], timeout: Duration) -> Option<Stri
     run_command(cmd, timeout)
 }
 
+/// A program and everything it starts, ended together when this is dropped.
+struct Family {
+    _job: windows::core::Owned<windows::Win32::Foundation::HANDLE>,
+}
+
+impl Family {
+    fn of(child: &std::process::Child) -> Option<Self> {
+        use std::os::windows::io::AsRawHandle;
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::System::JobObjects::*;
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        // SAFETY: the job is ours and closed on drop; the child's handle is open for as long as `child` lives.
+        unsafe {
+            let job = windows::core::Owned::new(CreateJobObjectW(None, None).ok()?);
+            SetInformationJobObject(
+                *job,
+                JobObjectExtendedLimitInformation,
+                std::ptr::from_ref(&limits).cast(),
+                size_of_val(&limits) as u32,
+            )
+            .ok()?;
+            AssignProcessToJobObject(*job, HANDLE(child.as_raw_handle())).ok()?;
+            Some(Self { _job: job })
+        }
+    }
+}
+
 /// What a program prints, with nothing to read and no window. None when it fails or takes too long.
 pub(super) fn run_command(mut cmd: Command, timeout: Duration) -> Option<String> {
     cmd.stdin(Stdio::null())
@@ -248,6 +276,9 @@ pub(super) fn run_command(mut cmd: Command, timeout: Duration) -> Option<String>
     cmd.creation_flags(CREATE_NO_WINDOW);
 
     let mut child = cmd.spawn().ok()?;
+    // Antigravity leaves a server behind that works on for as long as the answer took, and holds the output open.
+    // Whatever this command started ends with it; a server that was already running is not touched.
+    let family = Family::of(&child);
     // Drain stdout on a dedicated thread so a full OS pipe buffer can never deadlock try_wait().
     let stdout = child.stdout.take()?;
     let reader = std::thread::spawn(move || {
@@ -261,6 +292,7 @@ pub(super) fn run_command(mut cmd: Command, timeout: Duration) -> Option<String>
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
+                drop(family);
                 let text = reader.join().unwrap_or_default();
                 return if status.success() { Some(text) } else { None };
             }
@@ -268,6 +300,7 @@ pub(super) fn run_command(mut cmd: Command, timeout: Duration) -> Option<String>
                 if start.elapsed() >= timeout {
                     let _ = child.kill();
                     let _ = child.wait();
+                    drop(family);
                     let _ = reader.join();
                     return None;
                 }
@@ -275,6 +308,7 @@ pub(super) fn run_command(mut cmd: Command, timeout: Duration) -> Option<String>
             }
             Err(_) => {
                 let _ = child.kill();
+                drop(family);
                 let _ = reader.join();
                 return None;
             }
@@ -1087,6 +1121,17 @@ mod tests {
         assert_eq!((other.name, other.h5_pct), ("Claude/GPT", 90.0));
         let alone = merge_agy_groups(vec![gemini], blank);
         assert!(alone.other.is_none() && alone.group.is_empty());
+    }
+
+    #[test]
+    fn nothing_a_command_started_outlives_it() {
+        // The second ping would hold the output open for half a minute.
+        let mut cmd = Command::new("cmd");
+        cmd.args(["/c", "echo done& start /b ping -n 30 127.0.0.1"]);
+        let start = Instant::now();
+        let said = run_command(cmd, Duration::from_secs(20)).unwrap_or_default();
+        assert!(said.contains("done"));
+        assert!(start.elapsed() < Duration::from_secs(10));
     }
 
     #[test]

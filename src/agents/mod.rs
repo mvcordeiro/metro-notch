@@ -12,15 +12,16 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 use crate::{AgentItem, AgentsState, MainWindow};
 use providers::{all_providers, LimitMode, ProviderSnapshot};
 
-/// Numbers younger than this are fresh enough when you point at an agent or the next sync comes round.
-const CACHE_TTL: Duration = Duration::from_secs(60);
-/// How often the background sync runs on battery with Battery Saver on.
-const SAVER_EVERY: Duration = Duration::from_secs(600);
+/// Asking most agents means starting their own program, which costs seconds of processor time. So each one is asked every
+/// `ACTIVE` while its numbers move, and ever less often, down to `IDLE`, while they do not.
+const ACTIVE: Duration = Duration::from_secs(5 * 60);
+const IDLE: Duration = Duration::from_secs(15 * 60);
+/// Numbers younger than this are fresh enough when you point at an agent.
+const FRESH: Duration = Duration::from_secs(60);
 /// How long the last known quota stays when an agent stops answering.
 const KEEP: Duration = Duration::from_secs(30 * 60);
 
 struct AgentsCtx {
-    last_fetch: Cell<Option<Instant>>,
     in_flight: Cell<bool>,
     generation: Cell<u64>,
     cached: RefCell<Vec<ProviderSnapshot>>,
@@ -32,7 +33,6 @@ thread_local! {
 
 pub fn init(ui: &MainWindow) {
     let ctx = Rc::new(AgentsCtx {
-        last_fetch: Cell::new(None),
         in_flight: Cell::new(false),
         generation: Cell::new(0),
         cached: RefCell::new(Vec::new()),
@@ -57,7 +57,7 @@ pub fn init(ui: &MainWindow) {
             let next = !crate::prefs::claude_quota_opt_in();
             crate::prefs::set_claude_quota_opt_in(next, &u);
             u.global::<AgentsState>().set_claude_quota_opt_in(next);
-            trigger_refresh(&u, true);
+            trigger_refresh(&u, Why::Asked);
         });
     }
     {
@@ -79,13 +79,14 @@ pub fn init(ui: &MainWindow) {
             let Some(u) = weak.upgrade() else { return };
             crate::prefs::set_hidden_agents(Vec::new(), &u);
             apply_cached(&u);
+            look(&u, None);
         });
     }
     {
         let weak = ui.as_weak();
         g.on_refresh_now(move || {
             if let Some(u) = weak.upgrade() {
-                trigger_refresh(&u, true);
+                trigger_refresh(&u, Why::Asked);
             }
         });
     }
@@ -106,54 +107,105 @@ pub fn init(ui: &MainWindow) {
     }
 
     // Initial fetch on startup
-    trigger_refresh(ui, true);
+    trigger_refresh(ui, Why::Asked);
+}
+
+/// Why agents are being asked.
+enum Why<'a> {
+    /// The refresh button, or the start of the app.
+    Asked,
+    /// You are looking at one agent, or at all of them.
+    Looking(Option<&'a str>),
+    Background,
+}
+
+/// When an agent was last asked, and how long to leave it alone.
+#[derive(Clone, Copy)]
+struct Pace {
+    asked: Instant,
+    every: Duration,
+}
+
+static PACES: Mutex<Vec<(&str, Pace)>> = Mutex::new(Vec::new());
+
+impl Why<'_> {
+    fn due(&self, id: &str, age: Option<(Duration, Duration)>, saving: bool) -> bool {
+        match self {
+            Why::Asked => true,
+            Why::Looking(Some(one)) if *one != id => false,
+            Why::Looking(_) => age.is_none_or(|(age, _)| age >= FRESH),
+            Why::Background => {
+                age.is_none_or(|(age, every)| age >= if saving { IDLE } else { every })
+            }
+        }
+    }
+}
+
+fn next_pace(before: Option<Duration>, moved: bool) -> Duration {
+    match before {
+        Some(every) if !moved => (every * 2).min(IDLE),
+        _ => ACTIVE,
+    }
+}
+
+fn set_pace(id: &'static str, moved: bool, installed: bool) {
+    let mut paces = PACES.lock().unwrap_or_else(|e| e.into_inner());
+    let before = paces.iter().find(|(p, _)| *p == id).map(|(_, p)| p.every);
+    paces.retain(|(p, _)| *p != id);
+    let every = if installed {
+        next_pace(before, moved)
+    } else {
+        IDLE
+    };
+    paces.push((
+        id,
+        Pace {
+            asked: Instant::now(),
+            every,
+        },
+    ));
 }
 
 /// The background sync. It slows down on battery with Battery Saver on, and never stops: Windows also reports the saver
 /// as on while plugged in, where it says nothing about saving a battery.
 pub fn background_sync(ui: &MainWindow) {
-    let age = CTX.with(|c| {
-        let ctx = c.borrow();
-        ctx.as_ref()
-            .and_then(|x| x.last_fetch.get())
-            .map(|t| t.elapsed())
-    });
-    if sync_due(
-        age,
-        crate::weather::battery_saver() && !crate::win::plugged_in(),
-    ) {
-        refresh_if_stale(ui);
+    trigger_refresh(ui, Why::Background);
+}
+
+/// You are looking at an agent (its id), or at all of them.
+pub fn look(ui: &MainWindow, id: Option<&str>) {
+    trigger_refresh(ui, Why::Looking(id));
+}
+
+fn trigger_refresh(ui: &MainWindow, why: Why) {
+    let saving = crate::weather::battery_saver() && !crate::win::plugged_in();
+    let hidden = crate::prefs::hidden_agents();
+    let background = matches!(why, Why::Background);
+    let due: Vec<&'static str> = {
+        let paces = PACES.lock().unwrap_or_else(|e| e.into_inner());
+        all_providers()
+            .iter()
+            .map(|p| p.id())
+            // nobody sees the numbers of an agent that is off the rail until the Agents page opens
+            .filter(|id| !hidden.iter().any(|h| h == id))
+            .filter(|id| !(background && crate::rail::agent_off(id)))
+            .filter(|id| {
+                let pace = paces.iter().find(|(p, _)| p == id).map(|(_, p)| *p);
+                why.due(id, pace.map(|p| (p.asked.elapsed(), p.every)), saving)
+            })
+            .collect()
+    };
+    if due.is_empty() {
+        return;
     }
-}
-
-fn sync_due(age: Option<Duration>, saving: bool) -> bool {
-    age.is_none_or(|a| !saving || a >= SAVER_EVERY)
-}
-
-pub fn refresh_if_stale(ui: &MainWindow) {
-    trigger_refresh(ui, false);
-}
-
-fn trigger_refresh(ui: &MainWindow, force: bool) {
     let gen_opt = CTX.with(|c| {
         let b = c.borrow();
-        let Some(ctx) = b.as_ref() else { return None };
-        if ctx.in_flight.get() {
+        let ctx = b.as_ref()?;
+        if ctx.in_flight.replace(true) {
             return None;
         }
-        let stale = ctx
-            .last_fetch
-            .get()
-            .map(|t| t.elapsed() >= CACHE_TTL)
-            .unwrap_or(true);
-        if force || stale {
-            ctx.in_flight.set(true);
-            let next_gen = ctx.generation.get().wrapping_add(1);
-            ctx.generation.set(next_gen);
-            Some(next_gen)
-        } else {
-            None
-        }
+        ctx.generation.set(ctx.generation.get().wrapping_add(1));
+        Some(ctx.generation.get())
     });
 
     let Some(gen) = gen_opt else { return };
@@ -173,14 +225,23 @@ fn trigger_refresh(ui: &MainWindow, force: bool) {
     std::thread::spawn(move || {
         let installed: Vec<_> = all_providers()
             .into_iter()
-            .filter(|p| p.is_installed())
+            .filter(|p| {
+                if !due.contains(&p.id()) {
+                    return known.iter().any(|s| s.id == p.id());
+                }
+                let here = p.is_installed();
+                if !here {
+                    set_pace(p.id(), false, false);
+                }
+                here
+            })
             .collect();
         // Every agent has its place from the start; the answers only fill in the numbers.
         let mut snaps = seated(&installed, known);
         show_partial(&weak, gen, &snaps);
 
         let (tx, rx) = mpsc::channel::<(&str, Vec<ProviderSnapshot>)>();
-        for provider in installed {
+        for provider in installed.into_iter().filter(|p| due.contains(&p.id())) {
             let tx = tx.clone();
             std::thread::spawn(move || {
                 let _ = tx.send((provider.id(), provider.fetch_all()));
@@ -192,8 +253,13 @@ fn trigger_refresh(ui: &MainWindow, force: bool) {
                 continue;
             };
             match answer.into_iter().next() {
-                Some(new) => snaps[at] = newest(&snaps[at], new),
+                Some(new) => {
+                    let new = newest(&snaps[at], new);
+                    set_pace(id, moved(&snaps[at], &new), true);
+                    snaps[at] = new;
+                }
                 None => {
+                    set_pace(id, false, false);
                     snaps.remove(at);
                 }
             }
@@ -276,6 +342,15 @@ fn seated(
         .collect()
 }
 
+/// Whether anything was used in between.
+fn moved(old: &ProviderSnapshot, new: &ProviderSnapshot) -> bool {
+    let numbers = |s: &ProviderSnapshot| {
+        let other = s.other.as_ref().map(|o| (o.h5_pct, o.wk_pct));
+        (s.h5_pct, s.wk_pct, s.usage_wk.clone(), other)
+    };
+    numbers(old) != numbers(new)
+}
+
 /// The new answer, or for a while the old quota when the agent did not answer this time.
 fn newest(old: &ProviderSnapshot, new: ProviderSnapshot) -> ProviderSnapshot {
     static GOOD: Mutex<Vec<(&str, Instant)>> = Mutex::new(Vec::new());
@@ -329,7 +404,6 @@ fn finish_refresh(weak: &slint::Weak<MainWindow>, gen: u64, snaps: Vec<ProviderS
             return false;
         }
         ctx.in_flight.set(false);
-        ctx.last_fetch.set(Some(Instant::now()));
         *ctx.cached.borrow_mut() = snaps;
         true
     });
@@ -424,10 +498,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_background_sync_slows_down_but_never_stops() {
-        let min = |m: u64| Some(Duration::from_secs(m * 60));
-        assert!(sync_due(None, true) && sync_due(min(2), false));
-        assert!(!sync_due(min(2), true) && sync_due(min(10), true));
+    fn agents_are_asked_less_while_nothing_changes() {
+        let every = next_pace(None, true);
+        assert_eq!(every, ACTIVE);
+        let slower = next_pace(Some(every), false);
+        assert_eq!(slower, ACTIVE * 2);
+        assert_eq!(next_pace(Some(slower), false), IDLE, "never stops");
+        assert_eq!(
+            next_pace(Some(IDLE), true),
+            ACTIVE,
+            "back as soon as something moves"
+        );
+        let age = |m: u64| Some((Duration::from_secs(m * 60), ACTIVE));
+        let bg = Why::Background;
+        assert!(
+            bg.due("a", None, true) && bg.due("a", age(5), false) && !bg.due("a", age(4), false)
+        );
+        assert!(!bg.due("a", age(14), true) && bg.due("a", age(15), true));
+        let look = Why::Looking(Some("a"));
+        assert!(look.due("a", age(1), true) && !look.due("a", age(0), false));
+        assert!(!look.due("b", age(9), false) && Why::Looking(None).due("b", age(9), false));
     }
 
     #[test]

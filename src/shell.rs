@@ -1062,7 +1062,7 @@ impl Shell {
         }
         nav.set_page(page as i32);
         if page == 9 && !same {
-            crate::agents::refresh_if_stale(&ui);
+            crate::agents::look(&ui, None);
         }
         self.sync_current(&ui);
         self.layout();
