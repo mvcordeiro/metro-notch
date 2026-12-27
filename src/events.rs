@@ -1,6 +1,6 @@
-//! System-event pills in the closed notch (Bluetooth, Wi-Fi, USB drives) plus hiding the native volume /
+//! System-event messages beside the rail (Bluetooth, Wi-Fi, USB drives) plus hiding the native volume /
 //! brightness flyout. Everything is event driven: WinRT watchers and WM_DEVICECHANGE wake the app; timers
-//! only exist while a pill (or a short native-flyout sweep) is active.
+//! only exist while a message (or a short native-flyout sweep) is active.
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -20,7 +20,7 @@ use windows_collections::{IIterable, IMapView};
 
 use crate::settings::t;
 use crate::shell::Shell;
-use crate::{Appearance, EventPill, MainWindow};
+use crate::{MainWindow, Toast};
 
 pub static BT_ON: AtomicBool = AtomicBool::new(true);
 pub static WIFI_ON: AtomicBool = AtomicBool::new(true);
@@ -29,7 +29,7 @@ pub static REPLACE_OSD: AtomicBool = AtomicBool::new(true);
 
 #[derive(Clone)]
 struct Ev {
-    icon: i32,
+    glyph: &'static str,
     off: bool,
     title: String,
     status: String,
@@ -40,8 +40,7 @@ thread_local! {
     static SHELL: RefCell<Option<Shell>> = const { RefCell::new(None) };
     static QUEUE: RefCell<VecDeque<Ev>> = const { RefCell::new(VecDeque::new()) };
     static BUSY: Cell<bool> = const { Cell::new(false) };
-    static HIDE_T: Timer = Timer::default();
-    static GAP_T: Timer = Timer::default();
+    static NEXT_T: Timer = Timer::default();
     static TEST_T: Timer = Timer::default();
     static OSD_T: Vec<Timer> = (0..9).map(|_| Timer::default()).collect();
     static BT: RefCell<Option<(DeviceWatcher, Arc<AtomicBool>)>> = const { RefCell::new(None) };
@@ -52,7 +51,7 @@ thread_local! {
 pub fn init(ui: &MainWindow, shell: &Shell) {
     SHELL.with(|s| *s.borrow_mut() = Some(shell.clone()));
     let sh = shell.clone();
-    // Dev/screenshot aid: NOTCH_TEST_EVENT=<0|1|2> shows that sample pill shortly after start-up.
+    // Dev/screenshot aid: NOTCH_TEST_EVENT=<0|1|2> shows that sample message shortly after start-up.
     if let Some(k) = std::env::var("NOTCH_TEST_EVENT")
         .ok()
         .and_then(|v| v.parse::<i32>().ok())
@@ -60,12 +59,12 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
         let u = ui.as_weak();
         Timer::single_shot(Duration::from_millis(2500), move || {
             if let Some(u) = u.upgrade() {
-                u.global::<EventPill>().invoke_test(k);
+                u.global::<Toast>().invoke_test(k);
             }
         });
     }
-    ui.global::<EventPill>().on_test(move |kind| {
-        // The pill lives on the closed notch: close the island first so the test is visible.
+    ui.global::<Toast>().on_test(move |kind| {
+        // An open panel covers the place where messages appear.
         if sh.is_open() {
             sh.close();
         }
@@ -79,7 +78,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
                         1 => wifi_event("Home Wi-Fi"),
                         _ => usb_event('E', "USB DISK", true),
                     };
-                    enqueue(ev, true);
+                    enqueue(ev);
                 },
             )
         });
@@ -115,17 +114,7 @@ pub fn apply(ui: &MainWindow, c: &crate::hud::Cfg) {
 
 // ---------- queue / presentation ----------
 
-fn enqueue(ev: Ev, force: bool) {
-    let Some(sh) = SHELL.with(|s| s.borrow().clone()) else {
-        return;
-    };
-    if !force {
-        // Hidden display mode: nothing to draw on.
-        let Some(ui) = sh.ui_handle() else { return };
-        if ui.global::<Appearance>().get_mode() == 3 {
-            return;
-        }
-    }
+fn enqueue(ev: Ev) {
     QUEUE.with(|q| {
         let mut q = q.borrow_mut();
         if q.len() >= 3 {
@@ -148,42 +137,31 @@ fn next() {
     };
     let Some(ui) = sh.ui_handle() else { return };
     BUSY.with(|b| b.set(true));
-    let w = (76.0
-        + ev.title.chars().count() as f32 * 8.4
-        + ev.status.chars().count() as f32 * 7.6
-        + 12.0)
-        .clamp(220.0, 440.0);
-    let p = ui.global::<EventPill>();
-    p.set_icon(ev.icon);
-    p.set_off(ev.off);
-    p.set_title(ev.title.into());
-    p.set_status(ev.status.into());
-    p.set_pill_w(w);
-    sh.set_closed_extra(2, Some((w + 8.0, 36.0)));
-    p.set_show(true);
-    let weak = ui.as_weak();
-    HIDE_T.with(|h| {
-        h.start(
+    let tone = if ev.off { 0 } else { 1 };
+    crate::hud::toast(
+        &ui,
+        crate::hud::Message {
+            glyph: ev.glyph,
+            title: ev.title,
+            detail: ev.status,
+            value: -1.0,
+            tone,
+        },
+        ev.ms,
+    );
+    NEXT_T.with(|t| {
+        t.start(
             TimerMode::SingleShot,
-            Duration::from_millis(ev.ms),
-            move || {
-                if let Some(ui) = weak.upgrade() {
-                    ui.global::<EventPill>().set_show(false);
-                }
-                GAP_T.with(|g| {
-                    g.start(TimerMode::SingleShot, Duration::from_millis(450), || {
-                        if let Some(sh) = SHELL.with(|s| s.borrow().clone()) {
-                            sh.set_closed_extra(2, None);
-                        }
-                        next();
-                    })
-                });
-            },
+            Duration::from_millis(ev.ms + 500),
+            next,
         )
     });
 }
 
 // ---------- Bluetooth ----------
+
+/// Headphones, speaker, mouse, keyboard, any other device.
+const GLYPHS: [&str; 5] = ["\u{E7F6}", "\u{E7F5}", "\u{E962}", "\u{E92E}", "\u{E702}"];
 
 fn bt_event(name: &str, icon: i32, connected: bool, battery: Option<u8>) -> Ev {
     let mut status = if connected {
@@ -195,7 +173,7 @@ fn bt_event(name: &str, icon: i32, connected: bool, battery: Option<u8>) -> Ev {
         status = format!("{status} · {b}%");
     }
     Ev {
-        icon,
+        glyph: GLYPHS[icon as usize],
         off: !connected,
         title: name.to_string(),
         status,
@@ -352,7 +330,7 @@ fn start_bt(weak: Weak<MainWindow>) -> Option<(DeviceWatcher, Arc<AtomicBool>)> 
             drop(g);
             let _ = wk.upgrade_in_event_loop(move |_| {
                 if BT_ON.load(Relaxed) {
-                    enqueue(bt_event(&name, icon, conn, batt), false);
+                    enqueue(bt_event(&name, icon, conn, batt));
                 }
             });
             Ok(())
@@ -392,7 +370,7 @@ fn start_bt(weak: Weak<MainWindow>) -> Option<(DeviceWatcher, Arc<AtomicBool>)> 
 
 fn wifi_event(ssid: &str) -> Ev {
     Ev {
-        icon: 5,
+        glyph: "\u{E701}",
         off: false,
         title: ssid.to_string(),
         status: t("Connected", "Conectado").to_string(),
@@ -421,7 +399,7 @@ fn start_net(weak: Weak<MainWindow>) -> Option<(NetworkStatusChangedEventHandler
             if let Some(s) = now {
                 let _ = weak.upgrade_in_event_loop(move |_| {
                     if WIFI_ON.load(Relaxed) {
-                        enqueue(wifi_event(&s), false);
+                        enqueue(wifi_event(&s));
                     }
                 });
             }
@@ -441,7 +419,7 @@ fn usb_event(letter: char, label: &str, arrived: bool) -> Ev {
         label.to_string()
     };
     Ev {
-        icon: 6,
+        glyph: "\u{E88E}",
         off: !arrived,
         title: format!("{name} ({letter}:)"),
         status: if arrived {
@@ -496,7 +474,7 @@ pub fn on_volume(mask: u32, arrived: bool) {
                 .with(|m| m.borrow_mut().remove(&i))
                 .unwrap_or_default()
         };
-        enqueue(usb_event(letter, &label, arrived), false);
+        enqueue(usb_event(letter, &label, arrived));
     }
 }
 

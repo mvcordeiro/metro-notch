@@ -1,261 +1,367 @@
-import { NavIcon } from "nav_icon.slint";
-import { Tokens } from "globals.slint";
-import { Motion, Button, Skin } from "widgets.slint";
-import { Theme, Settings, Nav } from "globals.slint";
+import { Theme, Tokens, Settings, Nav } from "globals.slint";
 import { Appearance } from "theme.slint";
-import { Switch, Segmented } from "widgets.slint";
-import { ToggleChip, TextLink, SectionTitle, FieldLabel, TextField } from "widgets2.slint";
-import { AppearanceTab } from "appearance.slint";
+import { Prefs } from "prefs.slint";
+import { Motion, Button, Skin, Switch, Segmented, Slider, IconGlyph, IconButton, Bevel } from "widgets.slint";
+import { SectionTitle, TextField, HexField, Swatch, Card } from "widgets2.slint";
+import { EdgePicker, ItemRow, AgentRows, ThemeGrid, Themes } from "setup.slint";
+import { Rail } from "rail.slint";
+import { Extras, Toast } from "toast.slint";
 import { ControlsState } from "controls.slint";
-import { ExtrasTab, Extras } from "hud.slint";
 import { AgendaState } from "agenda.slint";
+
+// ---- building blocks: a section is a title over one card, a card holds rows, a row is label and control
+
+component Section inherits VerticalLayout {
+    in property <string> title;
+    spacing: Tokens.s2;
+    if root.title != "" : SectionTitle { text: root.title; height: 20px; }
+    Card {
+        border-radius: Tokens.r-lg;
+        VerticalLayout { padding-left: Tokens.s4; padding-right: Tokens.s4; @children }
+    }
+}
 
 component Row inherits Rectangle {
     in property <string> label;
-    height: 34px;
-    Text { x: 0; width: parent.width - 52px; text: root.label; color: Theme.text; font-size: Tokens.fs-body; vertical-alignment: center; overflow: elide; }
-    @children
-}
-
-component Group inherits Rectangle {
-    // Section: light heading, content below, optional reset link in the header.
-    in property <string> title;
-    in property <bool> resettable: true;
-    callback reset();
-    SectionTitle { x: 0; y: 0; text: root.title; }
-    if root.resettable : TextLink { x: parent.width - self.width; y: 3px; label: @tr("Reset"); clicked => { root.reset(); } }
-}
-
-// URL + optional name + Add, for the Calendar tab.
-component LinkAdd inherits Rectangle {
-    function add() {
-        AgendaState.add-link(curl.text, cname.text);
-        if (AgendaState.link-error == "") { curl.text = ""; cname.text = ""; }
-    }
+    in property <string> hint;
+    in property <bool> first;
+    preferred-height: root.hint != "" ? 64px : 48px; vertical-stretch: 0;
+    if !root.first : Rectangle { y: 0; height: 1px; background: Theme.text.with-alpha(Tokens.a-fill); }
     HorizontalLayout {
+        spacing: Tokens.s4;
+        VerticalLayout {
+            alignment: center; horizontal-stretch: 1; min-width: 0px;
+            Text { text: root.label; font-size: Tokens.fs-body; color: Theme.text; height: 20px; vertical-alignment: center; overflow: elide; }
+            if root.hint != "" : Text { text: root.hint; font-size: Tokens.fs-caption; color: Theme.dim; height: 16px; vertical-alignment: center; overflow: elide; }
+        }
+        HorizontalLayout { alignment: end; horizontal-stretch: 0; spacing: Tokens.s2; VerticalLayout { alignment: center; @children } }
+    }
+}
+
+component SwitchRow inherits Row {
+    in property <bool> checked;
+    callback toggled(bool);
+    Switch { label: root.label; checked: root.checked; toggled(c) => { root.toggled(c); } }
+}
+
+component SliderRow inherits Row {
+    in property <int> min;
+    in property <int> max;
+    in property <int> value;
+    in property <string> suffix;
+    in property <bool> clock;
+    callback committed(int);
+    property <int> drag;
+    property <int> shown: sl.pressed ? root.drag : root.value;
+    function at(f: float) -> int { return clamp(round(root.min + (root.max - root.min) * f), root.min, root.max); }
+    HorizontalLayout {
+        spacing: Tokens.s3;
+        sl := Slider {
+            width: 200px; label: root.label; tint: Theme.text;
+            value: (root.shown - root.min) / (root.max - root.min);
+            moved(f) => { root.drag = root.at(f); }
+            released(f) => { root.committed(root.at(f)); }
+        }
+        Text {
+            width: 48px; font-size: Tokens.fs-body; color: Theme.dim; horizontal-alignment: right; vertical-alignment: center;
+            text: root.clock ? (floor(root.shown / 60) < 10 ? "0" : "") + floor(root.shown / 60) + ":" + (mod(root.shown, 60) < 10 ? "0" : "") + mod(root.shown, 60) : root.shown + root.suffix;
+        }
+    }
+}
+
+// Where the open section is scrolled to; every section starts at its top.
+export global SettingsScroll { in-out property <length> y; }
+
+component Page inherits Flickable {
+    init => { SettingsScroll.y = 0px; }
+    content-y <=> SettingsScroll.y;
+    content-width: self.width;
+    content-height: max(self.height, col.preferred-height);
+    col := VerticalLayout { width: root.width; padding-right: Skin.page-pad; padding-bottom: 20px; spacing: 20px; alignment: start; @children }
+}
+
+component NavRow inherits Rectangle {
+    in property <int> index;
+    in property <string> label;
+    in property <string> glyph;
+    property <bool> on: Settings.sub-tab == root.index;
+    height: 36px; border-radius: Tokens.r-md;
+    background: root.on ? Theme.text.with-alpha(Tokens.a-fill) : Theme.text.with-alpha(ta.has-hover ? Tokens.a-wash : 0);
+    animate background { duration: Motion.fast; }
+    accessible-role: tab; accessible-label: root.label; accessible-checked: root.on;
+    accessible-action-default => { Settings.sub-tab = root.index; }
+    IconGlyph { x: 10px; width: 20px; height: 100%; text: root.glyph; font-size: 16px; color: root.on ? Theme.text : Theme.dim; }
+    Text { x: 40px; width: parent.width - 48px; height: 100%; text: root.label; font-size: Tokens.fs-body; font-weight: root.on ? 600 : 400; color: root.on ? Theme.text : Theme.dim; vertical-alignment: center; overflow: elide; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Settings.sub-tab = root.index; } }
+}
+
+// ---- pages
+
+component RailTab inherits Page {
+    Section {
+        title: @tr("Position");
+        HorizontalLayout {
+            padding-top: Tokens.s4; padding-bottom: Tokens.s4; spacing: 20px;
+            EdgePicker { width: 224px; height: 128px; }
+            VerticalLayout {
+                alignment: center; spacing: Tokens.s1; horizontal-stretch: 1;
+                Text { text: @tr("Pick an edge"); font-size: Tokens.fs-body; font-weight: 500; color: Theme.text; }
+                Text { text: @tr("Or drag the rail itself to any edge, and slide it along to where you want it."); font-size: Tokens.fs-body; color: Theme.dim; wrap: word-wrap; }
+            }
+        }
+        SliderRow { label: @tr("Place along the edge"); min: 0; max: 100; value: round(Rail.pos * 100); suffix: " %"; committed(v) => { Rail.pos = v / 100; Settings.changed(); } }
+        SliderRow { label: @tr("Size"); min: 70; max: 140; value: Rail.size; suffix: " %"; committed(v) => { Rail.size = v; Settings.changed(); } }
+    }
+    Section {
+        title: @tr("Look");
+        Row {
+            first: true; label: @tr("When idle"); hint: [@tr("The rail is always on screen"), @tr("A thin line; point at it to bring the rail back"), @tr("Nothing; touch the edge to bring the rail back")][Rail.presence];
+            Segmented { width: 264px; options: [@tr("Show"), @tr("Line"), @tr("Hide")]; current: Rail.presence; picked(i) => { Rail.presence = i; Settings.changed(); } }
+        }
+        SwitchRow { label: @tr("Float off the edge"); checked: Rail.floating; toggled(c) => { Rail.floating = c; Settings.changed(); } }
+        SwitchRow { label: @tr("Labels"); checked: Rail.labels; toggled(c) => { Rail.labels = c; Settings.changed(); } }
+        SwitchRow { label: @tr("Use the theme's colours"); hint: @tr("Otherwise the rail and its bubbles are black"); checked: Appearance.rail-themed; toggled(c) => { Appearance.rail-themed = c; Settings.changed(); } }
+    }
+    Section {
+        title: @tr("Items");
+        for it[i] in Rail.items : VerticalLayout {
+            ItemRow { item: it; first: i == 0; last: i + 1 >= Rail.items.length || !Rail.items[i + 1].on; }
+            if it.id == "agents" && it.on : AgentRows { }
+        }
+    }
+    HorizontalLayout { alignment: start; Button { ghost: true; label: @tr("Reset the rail"); clicked => { Rail.reset(); } } }
+}
+
+component WallpaperSlot inherits VerticalLayout {
+    in property <bool> light;
+    in property <string> label;
+    in property <image> preview;
+    in property <bool> own;
+    spacing: Tokens.s2; horizontal-stretch: 1;
+    Rectangle {
+        height: 128px; border-radius: Tokens.r-md; clip: true; background: Theme.text.with-alpha(Tokens.a-wash);
+        Image { width: 100%; height: 100%; source: root.preview; image-fit: cover; accessible-label: root.label; }
+    }
+    Text { text: root.own ? root.label : @tr("{0}, from Windows", root.label); font-size: Tokens.fs-caption; color: Theme.dim; }
+    HorizontalLayout {
+        alignment: start; spacing: Tokens.s2;
+        Button { label: @tr("Choose image"); clicked => { Appearance.pick-wallpaper(root.light); } }
+        if root.own : Button { ghost: true; label: @tr("Remove"); clicked => { Appearance.clear-wallpaper(root.light); } }
+    }
+}
+
+component FontRow inherits VerticalLayout {
+    property <bool> expanded;
+    Row {
+        first: true; label: @tr("Font");
+        Button { label: Appearance.font-name == "Segoe UI" ? @tr("The theme's own") : Appearance.font-name; clicked => { root.expanded = !root.expanded; Appearance.filter-fonts(""); } }
+    }
+    if root.expanded : VerticalLayout {
+        spacing: Tokens.s2; padding-bottom: Tokens.s4;
+        HorizontalLayout {
+            spacing: Tokens.s2;
+            q := TextField { placeholder: @tr("Search fonts"); horizontal-stretch: 1; focus-changed(f) => { Appearance.focus-input(f); } edited(t) => { Appearance.filter-fonts(t); } }
+            Button { ghost: true; label: @tr("Use the theme's own"); clicked => { Appearance.font-name = "Segoe UI"; Settings.changed(); root.expanded = false; } }
+        }
+        Flickable {
+            height: 200px; content-width: self.width; content-height: Appearance.fonts.length * 36px;
+            for f[i] in Appearance.fonts : Rectangle {
+                y: i * 36px; height: 36px; width: parent.width; border-radius: Tokens.r-md;
+                background: Theme.text.with-alpha(f == Appearance.font-name ? Tokens.a-fill : (fa.has-hover ? Tokens.a-wash : 0));
+                accessible-role: button; accessible-label: f;
+                Text { x: 12px; width: parent.width - 24px; height: 100%; text: f; font-family: f; font-size: Tokens.fs-body; vertical-alignment: center; overflow: elide; color: Theme.text; }
+                fa := TouchArea { mouse-cursor: pointer; clicked => { Appearance.font-name = f; Settings.changed(); root.expanded = false; } }
+            }
+        }
+    }
+}
+
+component AppearanceTab inherits Page {
+    init => { if (Appearance.sync-wallpaper) { Appearance.load-previews(); } }
+    VerticalLayout {
         spacing: Tokens.s2;
-        curl := TextField { placeholder: @tr("Calendar link (https:// or webcal://)"); horizontal-stretch: 1; focus-changed(f) => { AgendaState.focus-input(f); }
-            accepted => { root.add(); } }
-        cname := TextField { width: 150px; placeholder: @tr("Name (optional)"); focus-changed(f) => { AgendaState.focus-input(f); }
-            accepted => { root.add(); } }
-        Button { label: @tr("Add"); primary: true; y: 0; clicked => { root.add(); } }
+        SectionTitle { text: @tr("Theme"); height: 20px; }
+        ThemeGrid { }
+    }
+    Section {
+        title: @tr("Light and dark");
+        Row {
+            first: true; label: @tr("Mode");
+            Segmented { width: 424px; options: [@tr("System"), @tr("Light"), @tr("Dark"), @tr("Sun"), @tr("Hours")]; current: Appearance.scheme; picked(i) => { Appearance.scheme = i; Settings.changed(); } }
+        }
+        if Appearance.scheme == 4 : SliderRow { label: @tr("Light at"); min: 0; max: 1439; clock: true; value: Appearance.auto-light-min; committed(v) => { Appearance.auto-light-min = v; Settings.changed(); } }
+        if Appearance.scheme == 4 : SliderRow { label: @tr("Dark at"); min: 0; max: 1439; clock: true; value: Appearance.auto-dark-min; committed(v) => { Appearance.auto-dark-min = v; Settings.changed(); } }
+        if Appearance.scheme != 0 : SwitchRow { label: @tr("Switch Windows too"); checked: Appearance.sync-windows; toggled(c) => { Appearance.sync-windows = c; Settings.changed(); } }
+        SwitchRow {
+            label: @tr("Change the desktop wallpaper too"); hint: @tr("Turn it off to get your current wallpaper back");
+            checked: Appearance.sync-wallpaper; toggled(c) => { Appearance.sync-wallpaper = c; Settings.changed(); if (c) { Appearance.load-previews(); } }
+        }
+        if Appearance.sync-wallpaper : HorizontalLayout {
+            spacing: Tokens.s4; padding-bottom: Tokens.s4;
+            WallpaperSlot { light: true; label: @tr("Light"); preview: Appearance.preview-light; own: Appearance.wallpaper-light != ""; }
+            WallpaperSlot { light: false; label: @tr("Dark"); preview: Appearance.preview-dark; own: Appearance.wallpaper-dark != ""; }
+        }
+    }
+    Section {
+        title: @tr("Accent");
+        Row {
+            first: true; label: @tr("Colour");
+            HorizontalLayout {
+                spacing: Tokens.s2;
+                for c[i] in [Themes.all[Appearance.theme].ac, #188a4c, #c26a00, #d6367a, #7a5ae6] : Swatch {
+                    c: c; label: i == 0 ? @tr("The theme's own") : @tr("Colour {0}", i + 1);
+                    on: Appearance.accent-hex == "" && Settings.accent-index == i;
+                    clicked => { Appearance.accent-hex = ""; Settings.accent-index = i; Settings.changed(); }
+                }
+                HexField { width: 128px; label: @tr("Your own colour (hex)"); text: Appearance.accent-hex; edited(s) => { Appearance.accent-hex = s; Settings.changed(); } focus-changed(f) => { Appearance.focus-input(f); } }
+            }
+        }
+    }
+    Section {
+        title: @tr("Panels");
+        SliderRow { first: true; label: @tr("Width"); min: 100; max: 140; value: Appearance.width-scale; suffix: " %"; committed(v) => { Appearance.width-scale = v; Settings.changed(); } }
+        SliderRow { label: @tr("Corner radius"); min: 0; max: 40; value: Theme.corner / 1px; suffix: " px"; committed(v) => { Appearance.radius = v; Settings.changed(); } }
+        Row {
+            label: @tr("Percent bars");
+            Segmented { width: 264px; options: [@tr("Line"), @tr("Fill"), @tr("Segments")]; current: Prefs.stat-style; picked(i) => { Prefs.stat-style = i; Prefs.changed(); } }
+        }
+        Rectangle { height: 1px; background: Theme.text.with-alpha(Tokens.a-fill); }
+        FontRow { }
+    }
+}
+
+component GeneralTab inherits Page {
+    in property <string> version;
+    Section {
+        title: @tr("Opening");
+        SwitchRow { first: true; label: @tr("Show details on hover"); hint: @tr("Point at an item for a quick look, click it to open the page"); checked: Settings.open-on-hover; toggled(c) => { Settings.open-on-hover = c; Settings.changed(); } }
+        if Settings.open-on-hover : Row {
+            label: @tr("Hover delay");
+            Segmented { width: 264px; options: [@tr("Instant"), @tr("Short"), @tr("Long")]; current: Settings.hover-delay; picked(i) => { Settings.hover-delay = i; Settings.changed(); } }
+        }
+        Row {
+            label: @tr("Close panels after leaving");
+            Segmented { width: 264px; options: ["0.5 s", "2 s", @tr("Never")]; current: Settings.close-after; picked(i) => { Settings.close-after = i; Settings.changed(); } }
+        }
+        SwitchRow { label: @tr("Launch at startup"); checked: Settings.launch-at-startup; toggled(c) => { Settings.launch-at-startup = c; Settings.changed(); } }
+    }
+    Section {
+        title: @tr("Personal");
+        Row {
+            first: true; label: @tr("Language");
+            Segmented { width: 264px; options: ["English", "Português"]; current: Settings.language; picked(i) => { Settings.language = i; Settings.changed(); } }
+        }
+        SwitchRow { label: @tr("Reduce motion"); checked: Settings.motion == 1; toggled(c) => { Settings.motion = c ? 1 : 0; Settings.changed(); } }
+    }
+    Section {
+        title: @tr("Updates");
+        Row {
+            first: true; label: "Metro Notch " + root.version; hint: Settings.update-status;
+            Button {
+                label: Settings.update-version != "" ? @tr("Install v") + Settings.update-version : @tr("Check for updates");
+                primary: Settings.update-version != ""; enabled: !Settings.update-busy;
+                clicked => { if (Settings.update-version != "") { Settings.install-update(); } else { Settings.check-update(); } }
+            }
+        }
+    }
+}
+
+component EventRow inherits Row {
+    in property <bool> checked;
+    in property <int> sample;
+    callback toggled(bool);
+    HorizontalLayout {
+        spacing: Tokens.s3;
+        Button { ghost: true; label: @tr("Test"); clicked => { Toast.test(root.sample); } }
+        VerticalLayout { alignment: center; Switch { label: root.label; checked: root.checked; toggled(c) => { root.toggled(c); } } }
+    }
+}
+
+component MessagesTab inherits Page {
+    Section {
+        title: @tr("Show beside the rail");
+        SwitchRow { first: true; label: @tr("Volume and brightness"); checked: Extras.hud; toggled(c) => { Extras.hud = c; Settings.changed(); } }
+        if Extras.hud : SwitchRow { label: @tr("Hide the Windows volume popup"); checked: Extras.replace-osd; toggled(c) => { Extras.replace-osd = c; Settings.changed(); } }
+        SwitchRow { label: @tr("Charging and low battery"); checked: Extras.charging; toggled(c) => { Extras.charging = c; Settings.changed(); } }
+        EventRow { label: @tr("Bluetooth devices"); sample: 0; checked: Extras.bluetooth; toggled(c) => { Extras.bluetooth = c; Settings.changed(); } }
+        EventRow { label: @tr("Wi-Fi connected"); sample: 1; checked: Extras.wifi; toggled(c) => { Extras.wifi = c; Settings.changed(); } }
+        EventRow { label: @tr("USB drives"); sample: 2; checked: Extras.usb; toggled(c) => { Extras.usb = c; Settings.changed(); } }
+    }
+    Section {
+        title: @tr("Mouse on the rail");
+        SwitchRow { first: true; label: @tr("Scroll to change the volume"); checked: Extras.wheel-volume; toggled(c) => { Extras.wheel-volume = c; Settings.changed(); } }
+        if !Extras.wheel-volume : SwitchRow { label: @tr("Scroll to change page"); hint: @tr("While a panel is open"); checked: Extras.wheel-pages; toggled(c) => { Extras.wheel-pages = c; Settings.changed(); } }
+        Row { label: @tr("Middle-click"); Text { text: @tr("Play or pause"); font-size: Tokens.fs-body; color: Theme.dim; } }
+    }
+}
+
+component SavedRow inherits Row {
+    callback removed();
+    IconButton { size: 28px; fill: transparent; glyph: "\u{E711}"; label: @tr("Remove {0}", root.label); clicked => { root.removed(); } }
+}
+
+component ActionsTab inherits Page {
+    function add() { ControlsState.add-custom(lbl.text, cmd.text); lbl.text = ""; cmd.text = ""; }
+    Section {
+        title: @tr("Quick actions");
+        for a[i] in ControlsState.custom : SavedRow { first: i == 0; label: a.label; hint: a.cmd; removed => { ControlsState.remove-custom(i); } }
+        if ControlsState.custom.length == 0 : Row { first: true; label: @tr("No quick actions yet"); }
+    }
+    if ControlsState.custom.length >= 6 : Text { text: @tr("Six is the most that fit on the Controls page."); font-size: Tokens.fs-caption; color: Theme.dim; }
+    VerticalLayout {
+        spacing: Tokens.s2;
+        visible: ControlsState.custom.length < 6;
+        SectionTitle { text: @tr("Add a button to the Controls page"); height: 20px; }
+        HorizontalLayout {
+            spacing: Tokens.s2;
+            lbl := TextField { width: 152px; placeholder: @tr("Label"); focus-changed(f) => { ControlsState.focus-input(f); } }
+            cmd := TextField { placeholder: @tr("Web address, file or program"); horizontal-stretch: 1; focus-changed(f) => { ControlsState.focus-input(f); } accepted => { root.add(); } }
+            Button { label: @tr("Add"); primary: true; clicked => { root.add(); } }
+        }
+    }
+}
+
+component CalendarTab inherits Page {
+    function add() {
+        AgendaState.add-link(url.text, name.text);
+        if (AgendaState.link-error == "") { url.text = ""; name.text = ""; }
+    }
+    Section {
+        title: @tr("Calendars");
+        for l[i] in AgendaState.links : SavedRow { first: i == 0; label: l.name; hint: l.host; removed => { AgendaState.remove-link(i); } }
+        if AgendaState.links.length == 0 : Row { first: true; label: @tr("No calendars yet"); }
+    }
+    VerticalLayout {
+        spacing: Tokens.s2;
+        visible: AgendaState.links.length < 3;
+        SectionTitle { text: @tr("Add a calendar by its private link"); height: 20px; }
+        HorizontalLayout {
+            spacing: Tokens.s2;
+            url := TextField { placeholder: @tr("Calendar link (https:// or webcal://)"); horizontal-stretch: 1; focus-changed(f) => { AgendaState.focus-input(f); } accepted => { root.add(); } }
+            name := TextField { width: 152px; placeholder: @tr("Name (optional)"); focus-changed(f) => { AgendaState.focus-input(f); } accepted => { root.add(); } }
+            Button { label: @tr("Add"); primary: true; clicked => { root.add(); } }
+        }
+        if AgendaState.link-error != "" : Text { text: AgendaState.link-error; font-size: Tokens.fs-caption; color: Theme.pink; wrap: word-wrap; }
+        Text { text: @tr("In Google Calendar: Settings, Integrate calendar, Secret address in iCal format."); font-size: Tokens.fs-caption; color: Theme.dim; wrap: word-wrap; }
     }
 }
 
 export component SettingsPage inherits Rectangle {
-    property <[string]> page-names: [@tr("Home"), @tr("Music"), @tr("Timer"), @tr("Reminders"), @tr("Clipboard"), @tr("Agenda"), @tr("Controls")];
-    function page-on(i: int) -> bool {
-        return i == 0 ? Nav.show-home : (i == 1 ? Nav.show-music : (i == 2 ? Nav.show-timer : (i == 3 ? Nav.show-reminders : (i == 4 ? Nav.show-shelf : (i == 5 ? Nav.show-agenda : Nav.show-controls)))));
+    in property <string> version;
+    VerticalLayout {
+        x: Skin.page-pad - 8px; y: 0px; width: 176px; alignment: start; spacing: 2px;
+        for n[i] in [
+            { l: @tr("Rail"), g: "\u{E90D}" }, { l: @tr("Appearance"), g: "\u{E790}" }, { l: @tr("General"), g: "\u{E713}" },
+            { l: @tr("Messages"), g: "\u{E8BD}" }, { l: @tr("Quick actions"), g: "\u{E945}" }, { l: @tr("Calendars"), g: "\u{E787}" }
+        ] : NavRow { index: i; label: n.l; glyph: n.g; }
     }
-    function page-toggle(i: int) {
-        if (i == 0) { Nav.show-home = !Nav.show-home; }
-        else if (i == 1) { Nav.show-music = !Nav.show-music; }
-        else if (i == 2) { Nav.show-timer = !Nav.show-timer; }
-        else if (i == 3) { Nav.show-reminders = !Nav.show-reminders; }
-        else if (i == 4) { Nav.show-shelf = !Nav.show-shelf; }
-        else if (i == 5) { Nav.show-agenda = !Nav.show-agenda; }
-        else { Nav.show-controls = !Nav.show-controls; }
-    }
-    function reset-behavior() {
-        Settings.open-on-hover = true; Settings.launch-at-startup = false; Settings.hover-delay = 1; Settings.close-after = 0; Extras.hide-edge = false;
-        Settings.changed();
-    }
-    function reset-personal() {
-        Settings.motion = 0;
-        Settings.changed();
-    }
-    function reset-pages() {
-        Nav.show-home = true; Nav.show-music = true; Nav.show-timer = true; Nav.show-reminders = true;
-        Nav.show-shelf = true; Nav.show-agenda = true; Nav.show-controls = true;
-        Settings.changed();
-    }
-
-    // Tab strip: the same tab style as the main strip for the current era (Metro pivot underline,
-    // Windows 11 accent pill, Liquid Glass selection capsule)
-    settings-tabs := HorizontalLayout {
-        property <length> tab-inset: max(6px, Skin.tab-pad);
-        padding-left: max(0px, Skin.page-pad - self.tab-inset); padding-right: Skin.page-pad; y: 0; height: 28px; spacing: 8px; alignment: start;
-        for name[i] in [@tr("General"), @tr("Appearance"), @tr("Actions"), @tr("Extras"), @tr("Calendar")] : Rectangle {
-            property <color> ink: Settings.sub-tab == i ? Theme.text : (sta.has-hover ? Theme.text.with-alpha(0.7) : Theme.text.with-alpha(0.55));
-            min-width: 28px;
-            preferred-width: max(28px, (Appearance.nav-title-mode == 1 ? 24px : st.preferred-width) + 2 * settings-tabs.tab-inset);
-            max-width: self.preferred-width;
-            height: 28px;
-            accessible-role: tab; accessible-label: name; accessible-checked: Settings.sub-tab == i;
-            if Appearance.nav-title-mode == 1 : NavIcon { x: (parent.width - 16px) / 2; y: (parent.height - 16px) / 2;
-                symbol: i + 10; ink: parent.ink;
-                solid: [
-                    "M3 4h18v16H3zM6 8v2h12V8zM6 14v2h12v-2z",
-                    "M12 2l11 6-11 6L1 8zM1 11l11 6 11-6v3l-11 6-11-6z",
-                    "M3 4h18v16H3zM6 8l4 4-4 4h3l4-4-4-4zM14 14v2h4v-2z",
-                    "M3 6h18v12H3zM5 11v2h3l2-3 3 6 2-3h4v-2h-5l-1 2-3-6-3 4z",
-                    "M3 5h18v16H3zM5 9v2h14V9zM6 14v3h3v-3zM11 14v3h3v-3z"
-                ][i];
-            }
-            st := Text {
-                visible: Appearance.nav-title-mode == 0;
-                x: settings-tabs.tab-inset; width: parent.width - 2 * settings-tabs.tab-inset; overflow: elide;
-                text: name; font-family: Skin.nothing ? Theme.font-light : Theme.font-family; font-size: Skin.flat ? 17px : Skin.tab-size; vertical-alignment: center;
-                font-weight: Skin.flat ? Theme.display-weight : (Skin.glass && Settings.sub-tab == i ? 600 : Skin.tab-weight);
-                color: parent.ink;
-                animate color { duration: Motion.base; } }
-            if Skin.tab-indicator == 0 : Rectangle { y: parent.height - 2px; height: 2px; background: Theme.accent; opacity: Settings.sub-tab == i ? 1 : 0;
-                animate opacity { duration: Motion.base; } }
-            if Skin.tab-indicator == 1 : Rectangle { y: parent.height - 3px; height: 3px; border-radius: 1.5px; background: Theme.accent;
-                width: Settings.sub-tab == i ? (Skin.nothing ? 5px : 16px) : 0px; x: (parent.width - self.width) / 2;
-                animate width { duration: Motion.base; easing: Tokens.ease; } }
-            sta := TouchArea { mouse-cursor: pointer; clicked => { Settings.sub-tab = i; Settings.sub-changed(); } }
-        }
-    }
-    if Settings.sub-tab == 3 : ExtrasTab { y: 44px; height: parent.height - 44px; }
-    if Settings.sub-tab == 1 : AppearanceTab { y: 44px; height: parent.height - 44px; }
-
-    if Settings.sub-tab == 0 : HorizontalLayout {
-        y: 44px; height: parent.height - 44px;
-        property <length> need: 40px + max(beh.preferred-height, max(per.preferred-height, ceil(root.page-names.length / 2) * 48px)) + 12px;
-        changed need => { Settings.app-h = self.need; Settings.sub-changed(); }
-        init => { Settings.app-h = self.need; Settings.sub-changed(); }
-        padding-left: Skin.page-pad; padding-right: Skin.page-pad; spacing: 20px;
-        Group {
-            title: @tr("Behavior"); horizontal-stretch: 1.05; reset => { root.reset-behavior(); }
-            beh := VerticalLayout {
-                y: 40px; spacing: Tokens.s1; alignment: start;
-                Row {
-                    label: @tr("Open on hover");
-                    Switch { x: parent.width - 44px; y: 5px; label: @tr("Open on hover"); checked: Settings.open-on-hover;
-                        toggled(c) => { Settings.open-on-hover = c; Settings.changed(); } }
-                }
-                Row {
-                    label: @tr("Launch at startup");
-                    Switch { x: parent.width - 44px; y: 5px; label: @tr("Launch at startup"); checked: Settings.launch-at-startup;
-                        toggled(c) => { Settings.launch-at-startup = c; Settings.changed(); } }
-                }
-                Row {
-                    label: @tr("Hide the edge");
-                    Switch { x: parent.width - 44px; y: 5px; label: @tr("Hide the edge, even while music or a timer is active"); checked: Extras.hide-edge;
-                        toggled(c) => { Extras.hide-edge = c; Settings.changed(); } }
-                }
-                Text { text: @tr("No line, timer or music pill while closed. Hover the top edge to open."); font-size: Tokens.fs-micro; color: Theme.faint; wrap: word-wrap; }
-                FieldLabel { text: @tr("Hover delay"); }
-                Segmented { options: [@tr("Instant"), @tr("Short"), @tr("Long")]; current: Settings.hover-delay;
-                    picked(i) => { Settings.hover-delay = i; Settings.changed(); } }
-                FieldLabel { text: @tr("Close after"); }
-                Segmented { options: ["0.5 s", "2 s", @tr("Never")]; current: Settings.close-after;
-                    picked(i) => { Settings.close-after = i; Settings.changed(); } }
-            }
-        }
-        Group {
-            title: @tr("Personal"); reset => { root.reset-personal(); }
-            per := VerticalLayout {
-                y: 40px; spacing: Tokens.s1; alignment: start;
-                FieldLabel { text: @tr("Language"); }
-                Segmented { options: ["English", "Português"]; current: Settings.language;
-                    picked(i) => { Settings.language = i; Settings.changed(); } }
-                FieldLabel { text: @tr("Motion"); }
-                Segmented { options: [@tr("Full"), @tr("Reduced")]; current: Settings.motion;
-                    picked(i) => { Settings.motion = i; Settings.changed(); } }
-                FieldLabel { text: @tr("Updates"); }
-                HorizontalLayout {
-                    spacing: Tokens.s2;
-                    alignment: start;
-                    Button {
-                        label: Settings.update-version != "" ? @tr("Install v") + Settings.update-version : @tr("Check for updates");
-                        primary: Settings.update-version != "";
-                        enabled: !Settings.update-busy;
-                        clicked => {
-                            if (Settings.update-version != "") { Settings.install-update(); }
-                            else { Settings.check-update(); }
-                        }
-                    }
-                }
-                if Settings.update-status != "" : Text {
-                    text: Settings.update-status;
-                    font-size: Tokens.fs-micro;
-                    color: Settings.update-version != "" ? Theme.accent-text : Theme.faint;
-                    wrap: word-wrap;
-                }
-            }
-        }
-        Group {
-            title: @tr("Pages"); horizontal-stretch: 1.17; reset => { root.reset-pages(); }
-            for n[i] in root.page-names : ToggleChip {
-                x: mod(i, 2) * (parent.width / 2 + 4px); y: 40px + floor(i / 2) * 48px; width: parent.width / 2 - 4px;
-                label: n; on: root.page-on(i);
-                clicked => { root.page-toggle(i); Settings.changed(); }
-            }
-        }
-    }
-
-    // Custom quick actions shown as tiles on the Controls page.
-    if Settings.sub-tab == 2 : Rectangle {
-        y: 44px; height: parent.height - 44px;
-        property <length> need: 84px + max(ControlsState.custom.length * 44px, 28px) + (ControlsState.custom.length < 6 ? 60px : 12px);
-        changed need => { Settings.app-h = self.need; Settings.sub-changed(); }
-        init => { Settings.app-h = self.need; Settings.sub-changed(); }
-        property <string> new-label;
-        property <string> new-cmd;
-        SectionTitle { x: Skin.page-pad; y: 0; text: @tr("Quick actions"); }
-        Text {
-            x: Skin.page-pad; y: 38px; width: parent.width - 2 * Skin.page-pad; height: 32px; wrap: word-wrap; font-size: Tokens.fs-caption; color: Theme.dim;
-            text: @tr("Add up to 6 buttons to the Controls page. Use a web address, a file, or a program, for example notepad or https://github.com.");
-        }
-        for a[i] in ControlsState.custom : Rectangle {
-            x: Skin.page-pad; y: 84px + i * 44px; width: parent.width - 2 * Skin.page-pad; height: 40px; border-radius: Tokens.r-md; background: Theme.tile;
-            Text { x: 14px; width: 150px; text: a.label; font-size: Tokens.fs-body; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
-            Text { x: 176px; width: parent.width - 176px - 52px; text: a.cmd; font-size: Tokens.fs-caption; color: Theme.faint; vertical-alignment: center; overflow: elide; }
-            Rectangle {
-                x: parent.width - 40px; width: 40px; height: parent.height; border-radius: Tokens.r-md;
-                background: rm.has-hover ? Theme.pink.with-alpha(0.25) : transparent;
-                accessible-role: button; accessible-label: @tr("Remove");
-                Text { text: "\u{E711}"; font-family: "Segoe Fluent Icons"; font-size: Tokens.fs-label; color: rm.has-hover ? Theme.pink : Theme.dim; horizontal-alignment: center; vertical-alignment: center; }
-                rm := TouchArea { mouse-cursor: pointer; clicked => { ControlsState.remove-custom(i); } }
-            }
-        }
-        if ControlsState.custom.length == 0 : Text {
-            x: Skin.page-pad; y: 92px; text: @tr("No quick actions yet"); font-size: Tokens.fs-label; color: Theme.faint;
-        }
-        if ControlsState.custom.length < 6 : Rectangle {
-            x: Skin.page-pad; y: parent.height - 52px; width: parent.width - 2 * Skin.page-pad; height: 34px;
-            HorizontalLayout {
-                spacing: Tokens.s2;
-                lbl := TextField { width: 150px; placeholder: @tr("Label"); focus-changed(f) => { ControlsState.focus-input(f); } }
-                cmd := TextField { placeholder: @tr("Command or URL"); horizontal-stretch: 1; focus-changed(f) => { ControlsState.focus-input(f); }
-                    accepted => { ControlsState.add-custom(lbl.text, cmd.text); lbl.text = ""; cmd.text = ""; } }
-                Button { label: @tr("Add"); primary: true; y: 0;
-                    clicked => { ControlsState.add-custom(lbl.text, cmd.text); lbl.text = ""; cmd.text = ""; } }
-            }
-        }
-    }
-
-    // Calendar links (iCal / ICS URLs), up to 3.
-    if Settings.sub-tab == 4 : Rectangle {
-        y: 44px; height: parent.height - 44px;
-        property <length> need: 84px + max(AgendaState.links.length * 44px, 28px) + 26px + (AgendaState.links.length < 3 ? 60px : 12px);
-        changed need => { Settings.app-h = self.need; Settings.sub-changed(); }
-        init => { Settings.app-h = self.need; Settings.sub-changed(); }
-        SectionTitle { x: Skin.page-pad; y: 0; text: @tr("Calendar links"); }
-        Text {
-            x: Skin.page-pad; y: 38px; width: parent.width - 2 * Skin.page-pad; height: 32px; wrap: word-wrap; font-size: Tokens.fs-caption; color: Theme.dim;
-            text: @tr("Add up to 3 calendars with their private iCal link. In Google Calendar: Settings, Integrate calendar, Secret address in iCal format.");
-        }
-        for l[i] in AgendaState.links : Rectangle {
-            x: Skin.page-pad; y: 84px + i * 44px; width: parent.width - 2 * Skin.page-pad; height: 40px; border-radius: Tokens.r-md; background: Theme.tile;
-            Text { x: 14px; width: 200px; text: l.name; font-size: Tokens.fs-body; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
-            Text { x: 226px; width: parent.width - 226px - 52px; text: l.host; font-size: Tokens.fs-caption; color: Theme.faint; vertical-alignment: center; overflow: elide; }
-            Rectangle {
-                x: parent.width - 40px; width: 40px; height: parent.height; border-radius: Tokens.r-md;
-                background: rmc.has-hover ? Theme.pink.with-alpha(0.25) : transparent;
-                accessible-role: button; accessible-label: @tr("Remove");
-                Text { text: "\u{E711}"; font-family: "Segoe Fluent Icons"; font-size: Tokens.fs-label; color: rmc.has-hover ? Theme.pink : Theme.dim; horizontal-alignment: center; vertical-alignment: center; }
-                rmc := TouchArea { mouse-cursor: pointer; clicked => { AgendaState.remove-link(i); } }
-            }
-        }
-        if AgendaState.links.length == 0 : Text {
-            x: Skin.page-pad; y: 92px; text: @tr("No calendars yet"); font-size: Tokens.fs-label; color: Theme.faint;
-        }
-        if AgendaState.links.length < 3 : LinkAdd { x: Skin.page-pad; y: parent.height - 52px; width: parent.width - 2 * Skin.page-pad; height: 34px; }
-        Text {
-            x: Skin.page-pad; y: parent.height - 74px; width: parent.width - 2 * Skin.page-pad; text: AgendaState.link-error; font-size: Tokens.fs-micro; color: Theme.pink; overflow: elide;
-        }
+    body := Rectangle {
+        x: Skin.page-pad + 192px; y: 0px; width: parent.width - self.x; height: parent.height;
+        if Settings.sub-tab == 0 : RailTab { }
+        if Settings.sub-tab == 1 : AppearanceTab { }
+        if Settings.sub-tab == 2 : GeneralTab { version: root.version; }
+        if Settings.sub-tab == 3 : MessagesTab { }
+        if Settings.sub-tab == 4 : ActionsTab { }
+        if Settings.sub-tab == 5 : CalendarTab { }
     }
 }

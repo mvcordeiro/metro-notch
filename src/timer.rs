@@ -41,6 +41,9 @@ struct Opts {
     chime_on: bool,
     chime_kind: i32,
     chime_volume: f32,
+    preset: i32, // 0 = 25/5, 1 = 30/5, 2 = custom
+    focus: i32,
+    brk: i32,
 }
 
 impl Default for Opts {
@@ -52,6 +55,9 @@ impl Default for Opts {
             chime_on: true,
             chime_kind: 0,
             chime_volume: 0.6,
+            preset: 0,
+            focus: 25,
+            brk: 5,
         }
     }
 }
@@ -61,6 +67,9 @@ impl Opts {
         self.warn_min = self.warn_min.clamp(0, 5);
         self.chime_kind = self.chime_kind.clamp(0, 2);
         self.chime_volume = self.chime_volume.clamp(0.0, 1.0);
+        self.preset = self.preset.clamp(0, 2);
+        self.focus = self.focus.clamp(5, 120);
+        self.brk = self.brk.clamp(1, 30);
         self
     }
 }
@@ -81,6 +90,14 @@ fn save_opts(o: &Opts) {
     if let Ok(s) = serde_json::to_string_pretty(o) {
         let _ = std::fs::write(opts_path(), s);
     }
+}
+
+/// Remember the chosen focus and break lengths.
+fn save_length(opts: &RefCell<Opts>, preset: i32, focus: i32, brk: i32) {
+    let mut o = opts.borrow_mut();
+    (o.preset, o.focus, o.brk) = (preset, focus, brk);
+    *o = o.clamped();
+    save_opts(&o);
 }
 
 fn push_opts(ui: &MainWindow, o: &Opts) {
@@ -120,9 +137,8 @@ fn mins(m: i32) -> Duration {
     Duration::from_secs(m.max(1) as u64 * 60)
 }
 
-fn push(ui: &MainWindow, shell: &Shell, st: &St) {
+fn push(ui: &MainWindow, st: &St) {
     let g = ui.global::<TimerState>();
-    let was = g.get_active();
     let rem = if st.running {
         st.end.saturating_duration_since(Instant::now())
     } else if st.active {
@@ -143,13 +159,16 @@ fn push(ui: &MainWindow, shell: &Shell, st: &St) {
     g.set_local_time(local_time().into());
     crate::zones::refresh(ui);
     crate::ambient::on_timer_state(ui, st.running, st.active && st.brk);
-    if was != st.active {
-        shell.sync_closed_window();
-    }
 }
 
 pub fn init(ui: &MainWindow, shell: &Shell) {
     let g = ui.global::<TimerState>();
+    let opts = Rc::new(RefCell::new(load_opts()));
+    push_opts(ui, &opts.borrow());
+    g.set_preset(opts.borrow().preset);
+    g.set_focus_min(opts.borrow().focus);
+    g.set_break_min(opts.borrow().brk);
+    fit_height(shell, opts.borrow().preset);
     let st = Rc::new(RefCell::new(St {
         active: false,
         running: false,
@@ -162,26 +181,24 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
         clock: Timer::default(),
         warned: false,
     }));
-    let opts = Rc::new(RefCell::new(load_opts()));
-    push_opts(ui, &opts.borrow());
-    push(ui, shell, &st.borrow());
+    push(ui, &st.borrow());
 
     let weak = ui.as_weak();
     // Keep the local clock fresh only while the island is open (ticker stopped when closed).
     {
-        let (w, sh, s) = (weak.clone(), shell.clone(), st.clone());
+        let (w, s) = (weak.clone(), st.clone());
         shell.on_view_change(move |ui| {
             let open = ui.global::<Nav>().get_open();
             if !open {
                 s.borrow().clock.stop();
             } else if !s.borrow().clock.running() {
-                push(ui, &sh, &s.borrow());
-                let (w, sh, s2) = (w.clone(), sh.clone(), s.clone());
+                push(ui, &s.borrow());
+                let (w, s2) = (w.clone(), s.clone());
                 s.borrow()
                     .clock
                     .start(TimerMode::Repeated, Duration::from_secs(15), move || {
                         if let Some(ui) = w.upgrade() {
-                            push(&ui, &sh, &s2.borrow());
+                            push(&ui, &s2.borrow());
                         }
                     });
             }
@@ -271,7 +288,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
                                 win::balloon(sh.hwnd(), t, body);
                             }
                         }
-                        push(&ui, &sh, &b);
+                        push(&ui, &b);
                     });
             } else {
                 b.tick.stop();
@@ -280,7 +297,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
     };
 
     let begin = {
-        let (w, sh, s, sy) = (weak.clone(), shell.clone(), st.clone(), sync_tick.clone());
+        let (w, s, sy) = (weak.clone(), st.clone(), sync_tick.clone());
         Rc::new(move |f: i32, br: i32| {
             {
                 let mut b = s.borrow_mut();
@@ -294,13 +311,13 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
             }
             sy();
             if let Some(ui) = w.upgrade() {
-                push(&ui, &sh, &s.borrow());
+                push(&ui, &s.borrow());
             }
         })
     };
 
     let reset = {
-        let (w, sh, s, sy) = (weak.clone(), shell.clone(), st.clone(), sync_tick.clone());
+        let (w, s, sy) = (weak.clone(), st.clone(), sync_tick.clone());
         Rc::new(move || {
             {
                 let mut b = s.borrow_mut();
@@ -310,7 +327,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
             }
             sy();
             if let Some(ui) = w.upgrade() {
-                push(&ui, &sh, &s.borrow());
+                push(&ui, &s.borrow());
             }
         })
     };
@@ -320,13 +337,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
         g.on_start(move |f, b| begin(f, b));
     }
     {
-        let (w, sh, s, sy, begin) = (
-            weak.clone(),
-            shell.clone(),
-            st.clone(),
-            sync_tick.clone(),
-            begin.clone(),
-        );
+        let (w, s, sy, begin) = (weak.clone(), st.clone(), sync_tick.clone(), begin.clone());
         g.on_toggle(move || {
             let (active, running) = {
                 let b = s.borrow();
@@ -352,7 +363,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
             }
             sy();
             if let Some(ui) = w.upgrade() {
-                push(&ui, &sh, &s.borrow());
+                push(&ui, &s.borrow());
             }
         });
     }
@@ -361,7 +372,13 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
         g.on_reset(move || reset());
     }
     {
-        let (w, s, reset, sh) = (weak.clone(), st.clone(), reset.clone(), shell.clone());
+        let (w, s, reset, sh, o) = (
+            weak.clone(),
+            st.clone(),
+            reset.clone(),
+            shell.clone(),
+            opts.clone(),
+        );
         g.on_set_preset(move |p| {
             let Some(ui) = w.upgrade() else { return };
             let g = ui.global::<TimerState>();
@@ -380,10 +397,17 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
             }
             reset();
             fit_height(&sh, p);
+            save_length(&o, p, f, b);
         });
     }
     {
-        let (w, s, reset, sh) = (weak.clone(), st.clone(), reset.clone(), shell.clone());
+        let (w, s, reset, sh, o) = (
+            weak.clone(),
+            st.clone(),
+            reset.clone(),
+            shell.clone(),
+            opts.clone(),
+        );
         g.on_set_custom(move |f, b| {
             let Some(ui) = w.upgrade() else { return };
             let g = ui.global::<TimerState>();
@@ -399,6 +423,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
             }
             reset();
             fit_height(&sh, 2);
+            save_length(&o, 2, f, b);
         });
     }
 

@@ -1,0 +1,58 @@
+// Messages beside the rail (volume, battery, devices) and their switches. Driven by src/hud.rs and src/events.rs.
+import { Theme, Tokens, Nav } from "globals.slint";
+import { Motion, IconGlyph } from "widgets.slint";
+import { Rail } from "rail.slint";
+
+export global Extras {
+    in-out property <bool> hud: true;
+    in-out property <bool> replace-osd: true;
+    in-out property <bool> charging: true;
+    in-out property <bool> bluetooth: true;
+    in-out property <bool> wifi: true;
+    in-out property <bool> usb: true;
+    in-out property <bool> wheel-pages: true;
+    in-out property <bool> wheel-volume: false;
+}
+
+export global Toast {
+    in-out property <bool> show;
+    in-out property <string> glyph;
+    in-out property <string> title;
+    in-out property <string> detail;
+    in-out property <float> value: -1; // 0..1 draws a bar
+    in-out property <int> tone;        // see Rail.tone
+    // Settings > Messages "Test" buttons: 0 bluetooth, 1 wi-fi, 2 usb.
+    callback test(int);
+}
+
+export component ToastView inherits Rectangle {
+    property <bool> on: Toast.show && !Nav.open;
+    property <length> off: root.on ? 0px : 8px;
+    x: Rail.toast-x + (Rail.edge == 1 ? root.off : (Rail.edge == 3 ? -root.off : 0px));
+    y: Rail.toast-y + (Rail.edge == 2 ? root.off : (Rail.edge == 0 ? -root.off : 0px));
+    width: Rail.toast-w; height: Rail.toast-h; border-radius: min(self.height / 2, 22px);
+    background: Rail.surface;
+    opacity: root.on ? 1 : 0; visible: self.opacity > 0.01;
+    animate opacity, off { duration: Motion.base; easing: Tokens.ease; }
+    accessible-role: text; accessible-label: Toast.title + " " + Toast.detail;
+    HorizontalLayout {
+        padding-left: 16px; padding-right: 16px; spacing: 12px;
+        IconGlyph { width: 20px; text: Toast.glyph; font-size: 16px; color: Rail.tone(Toast.tone); }
+        if Toast.value >= 0 : Rectangle {
+            horizontal-stretch: 1;
+            Rectangle {
+                y: (parent.height - 4px) / 2; height: 4px; border-radius: 2px; background: Rail.track;
+                Rectangle {
+                    x: 0px; width: parent.width * clamp(Toast.value, 0, 1); border-radius: 2px; background: Rail.ink;
+                    animate width { duration: Motion.fast; }
+                }
+            }
+        }
+        Text {
+            text: Toast.title; color: Rail.ink; font-size: 14px; font-weight: 500; vertical-alignment: center; overflow: elide;
+            horizontal-stretch: Toast.value >= 0 ? 0 : 1; horizontal-alignment: Toast.value >= 0 ? right : left;
+            min-width: Toast.value >= 0 ? 40px : 0px;
+        }
+        if Toast.detail != "" : Text { text: Toast.detail; color: Rail.dim; font-size: 12px; vertical-alignment: center; horizontal-stretch: 0; }
+    }
+}

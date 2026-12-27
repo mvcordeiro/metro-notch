@@ -55,7 +55,7 @@ const MONTHS: [&str; 12] = [
 ];
 
 /// Returns seconds until the next minute boundary.
-fn apply(ui: &MainWindow) -> u64 {
+pub fn refresh_clock(ui: &MainWindow) -> u64 {
     let t = unsafe { GetLocalTime() };
     let greeting = match t.wHour {
         5..=11 => crate::settings::t("Good morning", "Bom dia"),
@@ -149,7 +149,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
         if !shell.is_open() {
             return; // closed: stop; the next open calls refresh() which restarts us
         }
-        let secs = apply(&ui);
+        let secs = refresh_clock(&ui);
         let t2 = timer.clone();
         let (w2, s2) = (weak.clone(), shell.clone());
         // +50ms so we land just after the boundary
@@ -175,7 +175,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
             }
         });
     }
-    apply(ui);
+    refresh_clock(ui);
 }
 
 /// 24-hour in Portuguese, 12-hour (no am/pm) in English.

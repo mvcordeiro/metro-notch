@@ -1,9 +1,11 @@
-use std::collections::HashSet;
 use std::fs::File;
-use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
+
+use super::tokens::{self, Entry, Logs};
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -33,6 +35,19 @@ pub struct ProviderSnapshot {
     pub bar1_label: &'static str,
     pub bar2_label: &'static str,
     pub updated_at: String,
+    /// Which models the numbers above are for, when the agent counts more than one group.
+    pub group: &'static str,
+    pub other: Option<OtherGroup>,
+}
+
+/// A second set of quotas under the same agent (Antigravity counts Claude and GPT apart from Gemini).
+#[derive(Clone, Debug, PartialEq)]
+pub struct OtherGroup {
+    pub name: &'static str,
+    pub h5_pct: f32,
+    pub wk_pct: f32,
+    pub reset_5h: String,
+    pub reset_wk: String,
 }
 
 pub trait AgentProvider: Send + Sync {
@@ -44,6 +59,25 @@ pub trait AgentProvider: Send + Sync {
     fn fetch_all(&self) -> Vec<ProviderSnapshot> {
         vec![self.fetch()]
     }
+    /// Its entry before the first answer; the empty `updated_at` tells.
+    fn waiting(&self) -> ProviderSnapshot {
+        ProviderSnapshot {
+            id: self.id(),
+            name: self.name(),
+            mode: self.mode(),
+            h5_pct: -1.0,
+            wk_pct: -1.0,
+            usage_5h: String::new(),
+            usage_wk: String::new(),
+            reset_5h: String::new(),
+            reset_wk: String::new(),
+            bar1_label: "5h",
+            bar2_label: "7d",
+            updated_at: String::new(),
+            group: "",
+            other: None,
+        }
+    }
 }
 
 pub fn all_providers() -> Vec<Box<dyn AgentProvider>> {
@@ -54,23 +88,18 @@ pub fn all_providers() -> Vec<Box<dyn AgentProvider>> {
         Box::new(ClaudeProvider),
         Box::new(OpenCodeProvider),
         Box::new(AiderProvider),
-        Box::new(UnsupportedProvider {
-            id: "gemini",
-            name: "Gemini CLI",
-            bins: &["gemini.cmd", "gemini.exe", "gemini"],
-            dirs: &[".gemini"],
-        }),
+        Box::new(GeminiProvider),
         Box::new(UnsupportedProvider {
             id: "cursor",
             name: "Cursor",
             bins: &["cursor.cmd", "cursor.exe", "cursor"],
-            dirs: &[".cursor", "Cursor"],
+            dirs: &["Programs/cursor/Cursor.exe"],
         }),
         Box::new(UnsupportedProvider {
             id: "windsurf",
             name: "Windsurf",
             bins: &["windsurf.cmd", "windsurf.exe", "windsurf"],
-            dirs: &[".codeium/windsurf", "Windsurf"],
+            dirs: &["Programs/Windsurf/Windsurf.exe"],
         }),
     ]
 }
@@ -204,14 +233,6 @@ fn format_reset_iso_at(s: &str, now_epoch: i64) -> String {
     String::new()
 }
 
-fn format_reset_epoch(sec: i64) -> String {
-    let now_sec = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
-    format_reset_delta(sec - now_sec)
-}
-
 fn run_with_timeout(bin: &Path, args: &[&str], timeout: Duration) -> Option<String> {
     let mut cmd = Command::new(bin);
     cmd.args(args)
@@ -283,9 +304,9 @@ pub fn parse_agy_usage_groups(raw: &str, now_epoch: i64) -> Vec<ParsedAgyGroup> 
         let raw_name = g.get("name").and_then(|n| n.as_str()).unwrap_or("");
         let lower = raw_name.to_ascii_lowercase();
         let (id, name) = if lower.contains("gemini") {
-            ("antigravity-gemini", "Antigravity · Gemini")
+            ("antigravity-gemini", "Gemini")
         } else if lower.contains("claude") || lower.contains("gpt") {
-            ("antigravity-claude", "Antigravity · Claude/GPT")
+            ("antigravity-claude", "Claude/GPT")
         } else {
             ("antigravity", "Antigravity")
         };
@@ -358,6 +379,8 @@ impl AgentProvider for AntigravityProvider {
                 bar1_label: "5h",
                 bar2_label: "7d",
                 updated_at: local_hhmm(),
+                group: "",
+                other: None,
             })
     }
     fn fetch_all(&self) -> Vec<ProviderSnapshot> {
@@ -376,6 +399,8 @@ impl AgentProvider for AntigravityProvider {
                 bar1_label: "5h",
                 bar2_label: "7d",
                 updated_at: updated.clone(),
+                group: "",
+                other: None,
             }]
         };
         let Some(bin) = find_bin(&["agy.exe", "agy.cmd", "agy"]) else {
@@ -393,24 +418,35 @@ impl AgentProvider for AntigravityProvider {
         if groups.is_empty() {
             return fallback();
         }
-        groups
-            .into_iter()
-            .map(|g| ProviderSnapshot {
-                id: g.id,
-                name: g.name,
-                mode: self.mode(),
-                h5_pct: g.h5_pct,
-                wk_pct: g.wk_pct,
-                usage_5h: String::new(),
-                usage_wk: String::new(),
-                reset_5h: g.reset_5h,
-                reset_wk: g.reset_wk,
-                bar1_label: "5h",
-                bar2_label: "7d",
-                updated_at: updated.clone(),
-            })
-            .collect()
+        vec![merge_agy_groups(groups, fallback().remove(0))]
     }
+}
+
+/// One Antigravity entry: Gemini's numbers first, the other models under them.
+fn merge_agy_groups(
+    mut groups: Vec<ParsedAgyGroup>,
+    mut snap: ProviderSnapshot,
+) -> ProviderSnapshot {
+    groups.sort_by_key(|g| g.id != "antigravity-gemini");
+    let mut groups = groups.into_iter();
+    let Some(main) = groups.next() else {
+        return snap;
+    };
+    snap.h5_pct = main.h5_pct;
+    snap.wk_pct = main.wk_pct;
+    snap.reset_5h = main.reset_5h;
+    snap.reset_wk = main.reset_wk;
+    if let Some(g) = groups.next() {
+        snap.group = main.name;
+        snap.other = Some(OtherGroup {
+            name: g.name,
+            h5_pct: g.h5_pct,
+            wk_pct: g.wk_pct,
+            reset_5h: g.reset_5h,
+            reset_wk: g.reset_wk,
+        });
+    }
+    snap
 }
 
 struct CopilotProvider;
@@ -493,6 +529,17 @@ impl AgentProvider for CopilotProvider {
         .is_some()
             || has_any_dir(&[".copilot"])
     }
+    fn fetch_all(&self) -> Vec<ProviderSnapshot> {
+        // The GitHub CLI is how its quota is read, but having it does not mean having Copilot.
+        let snap = self.fetch();
+        let own = find_bin(&["copilot.cmd", "copilot.exe", "github-copilot-cli"]).is_some()
+            || has_any_dir(&[".copilot"]);
+        if own || snap.mode == LimitMode::QuotaPct {
+            vec![snap]
+        } else {
+            Vec::new()
+        }
+    }
     fn fetch(&self) -> ProviderSnapshot {
         let mut snap = ProviderSnapshot {
             id: self.id(),
@@ -507,6 +554,8 @@ impl AgentProvider for CopilotProvider {
             bar1_label: "Prem",
             bar2_label: "Chat",
             updated_at: local_hhmm(),
+            group: "",
+            other: None,
         };
         let Some(gh) = find_bin(&["gh.exe", "gh.cmd", "gh"]) else {
             return snap;
@@ -537,12 +586,87 @@ impl AgentProvider for CopilotProvider {
 
 struct CodexProvider;
 
+/// Ask Codex itself for the current limits. Its session logs only know what they were when it last ran on this computer.
+fn codex_live(bin: &Path, timeout: Duration) -> Option<serde_json::Value> {
+    let mut cmd = Command::new(bin);
+    cmd.arg("app-server")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let mut child = cmd.spawn().ok()?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    if let Some(out) = child.stdout.take() {
+        std::thread::spawn(move || {
+            for line in BufReader::new(out).lines().map_while(Result::ok) {
+                let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&line) else {
+                    continue;
+                };
+                if v.get("id").and_then(|i| i.as_i64()) == Some(2) {
+                    let _ = tx.send(v["result"]["rateLimits"].take());
+                    break;
+                }
+            }
+        });
+    }
+    let version = env!("CARGO_PKG_VERSION");
+    let ask = format!(
+        "{{\"id\":1,\"method\":\"initialize\",\"params\":{{\"clientInfo\":{{\"name\":\"notch\",\"title\":\"Notch\",\"version\":\"{version}\"}}}}}}\n\
+         {{\"method\":\"initialized\"}}\n{{\"id\":2,\"method\":\"account/rateLimits/read\"}}\n"
+    );
+    let mut stdin = child.stdin.take();
+    let sent = stdin
+        .as_mut()
+        .is_some_and(|i| i.write_all(ask.as_bytes()).and_then(|_| i.flush()).is_ok());
+    let limits = if sent {
+        rx.recv_timeout(timeout).ok()
+    } else {
+        None
+    };
+    // Closing its input ends the server; the wait is for a wrapper script (codex.cmd), which would outlive a kill.
+    drop(stdin);
+    let end = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < end && matches!(child.try_wait(), Ok(None)) {
+        std::thread::sleep(Duration::from_millis(40));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    limits.filter(|v| v.is_object())
+}
+
+/// Used share and reset time of one Codex window, from the live answer or a session log. A window that has run out
+/// since the log was written is empty again.
+fn codex_window(limits: &serde_json::Value, key: &str, now_epoch: i64) -> Option<(f32, String)> {
+    let w = limits.get(key)?;
+    let get = |a: &str, b: &str| w.get(a).or_else(|| w.get(b));
+    let used = get("usedPercent", "used_percent")?
+        .as_f64()?
+        .clamp(0.0, 100.0) as f32;
+    match get("resetsAt", "resets_at").and_then(|x| x.as_i64()) {
+        Some(at) if at <= now_epoch => Some((0.0, String::new())),
+        Some(at) => Some((used, format_reset_delta(at - now_epoch))),
+        None => Some((used, String::new())),
+    }
+}
+
+/// True when the limits held any number.
+fn fill_codex(snap: &mut ProviderSnapshot, limits: &serde_json::Value, now_epoch: i64) -> bool {
+    if let Some((pct, reset)) = codex_window(limits, "primary", now_epoch) {
+        (snap.h5_pct, snap.reset_5h) = (pct, reset);
+    }
+    if let Some((pct, reset)) = codex_window(limits, "secondary", now_epoch) {
+        (snap.wk_pct, snap.reset_wk) = (pct, reset);
+    }
+    snap.h5_pct >= 0.0 || snap.wk_pct >= 0.0
+}
+
 impl AgentProvider for CodexProvider {
     fn id(&self) -> &'static str {
         "codex"
     }
     fn name(&self) -> &'static str {
-        "Codex CLI"
+        "Codex"
     }
     fn mode(&self) -> LimitMode {
         LimitMode::QuotaPct
@@ -564,7 +688,20 @@ impl AgentProvider for CodexProvider {
             bar1_label: "5h",
             bar2_label: "7d",
             updated_at: local_hhmm(),
+            group: "",
+            other: None,
         };
+        let now_epoch = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        if let Some(bin) = find_bin(&["codex.exe", "codex.cmd"]) {
+            if codex_live(&bin, Duration::from_secs(12))
+                .is_some_and(|l| fill_codex(&mut snap, &l, now_epoch))
+            {
+                return snap;
+            }
+        }
         let Some(home) = home_dir() else { return snap };
         let sessions = home.join(".codex").join("sessions");
         if !sessions.is_dir() {
@@ -586,23 +723,7 @@ impl AgentProvider for CodexProvider {
                     if rl.is_null() {
                         continue;
                     }
-                    if let Some(p) = rl.get("primary") {
-                        if let Some(pct) = p.get("used_percent").and_then(|x| x.as_f64()) {
-                            snap.h5_pct = (pct as f32).clamp(0.0, 100.0);
-                        }
-                        if let Some(res) = p.get("resets_at").and_then(|x| x.as_i64()) {
-                            snap.reset_5h = format_reset_epoch(res);
-                        }
-                    }
-                    if let Some(s) = rl.get("secondary") {
-                        if let Some(pct) = s.get("used_percent").and_then(|x| x.as_f64()) {
-                            snap.wk_pct = (pct as f32).clamp(0.0, 100.0);
-                        }
-                        if let Some(res) = s.get("resets_at").and_then(|x| x.as_i64()) {
-                            snap.reset_wk = format_reset_epoch(res);
-                        }
-                    }
-                    if snap.h5_pct >= 0.0 || snap.wk_pct >= 0.0 {
+                    if fill_codex(&mut snap, rl, now_epoch) {
                         return snap;
                     }
                 }
@@ -689,6 +810,8 @@ impl AgentProvider for ClaudeProvider {
             bar1_label: "5h",
             bar2_label: "7d",
             updated_at: local_hhmm(),
+            group: "",
+            other: None,
         };
         let Some(home) = home_dir() else { return snap };
         if crate::prefs::claude_quota_opt_in() {
@@ -705,83 +828,73 @@ impl AgentProvider for ClaudeProvider {
                 return snap;
             }
         }
-        let projects = home.join(".claude").join("projects");
-        if !projects.is_dir() {
-            return snap;
-        }
-        let now = SystemTime::now();
-        let cutoff_5h = now
-            .checked_sub(Duration::from_secs(5 * 3600))
-            .unwrap_or(now);
-        let cutoff_7d = now
-            .checked_sub(Duration::from_secs(7 * 86400))
-            .unwrap_or(now);
-
-        let mut files: Vec<(SystemTime, PathBuf)> = Vec::new();
-        collect_jsonl(&projects, &mut files);
-        let mut seen: HashSet<String> = HashSet::new();
-        let mut tok_5h: u64 = 0;
-        let mut tok_7d: u64 = 0;
-
-        for (mtime, path) in files {
-            if mtime < cutoff_7d {
-                continue;
-            }
-            let in_5h = mtime >= cutoff_5h;
-            let Ok(file) = File::open(&path) else {
-                continue;
-            };
-            let mut reader = BufReader::new(file);
-            let mut line = String::new();
-            loop {
-                line.clear();
-                match reader.read_line(&mut line) {
-                    Ok(0) | Err(_) => break,
-                    Ok(_) => {}
-                }
-                // Skip non-usage / huge tool-result lines before invoking JSON parsing.
-                if !line.contains("\"usage\"") || !line.contains("\"input_tokens\"") {
-                    continue;
-                }
-                let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) else {
-                    continue;
-                };
-                let Some(usage) = v.pointer("/message/usage") else {
-                    continue;
-                };
-                let dedup_key = v
-                    .get("requestId")
-                    .and_then(|r| r.as_str())
-                    .or_else(|| v.pointer("/message/id").and_then(|m| m.as_str()))
-                    .map(|s| s.to_string());
-                if let Some(k) = dedup_key {
-                    if !seen.insert(k) {
-                        continue;
-                    }
-                }
-                let input = usage
-                    .get("input_tokens")
-                    .and_then(|x| x.as_u64())
-                    .unwrap_or(0);
-                let output = usage
-                    .get("output_tokens")
-                    .and_then(|x| x.as_u64())
-                    .unwrap_or(0);
-                let cache_r = usage
-                    .get("cache_read_input_tokens")
-                    .and_then(|x| x.as_u64())
-                    .unwrap_or(0);
-                let total = input + output + cache_r;
-                tok_7d += total;
-                if in_5h {
-                    tok_5h += total;
-                }
-            }
-        }
-        snap.usage_5h = format_tokens(tok_5h);
-        snap.usage_wk = format_tokens(tok_7d);
+        let (h5, wk) = log_usage(
+            &CLAUDE_LOGS,
+            &home.join(".claude").join("projects"),
+            parse_claude_line,
+        );
+        snap.usage_5h = format_tokens(h5);
+        snap.usage_wk = format_tokens(wk);
         snap
     }
+}
+
+static CLAUDE_LOGS: Mutex<Option<Logs>> = Mutex::new(None);
+static GEMINI_LOGS: Mutex<Option<Logs>> = Mutex::new(None);
+
+fn now_epoch() -> i64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// Tokens in the last 5 hours and 7 days from every log under a folder that was written to this week.
+fn log_usage(
+    logs: &Mutex<Option<Logs>>,
+    dir: &Path,
+    parse: fn(&str) -> Option<Entry>,
+) -> (u64, u64) {
+    let week = Duration::from_secs(tokens::DAYS_7 as u64);
+    let since = SystemTime::now()
+        .checked_sub(week)
+        .unwrap_or(SystemTime::UNIX_EPOCH);
+    let mut files: Vec<(SystemTime, PathBuf)> = Vec::new();
+    collect_jsonl(dir, &mut files);
+    let files = files
+        .into_iter()
+        .filter(|(at, _)| *at >= since)
+        .map(|(_, p)| p)
+        .collect();
+    let mut logs = logs.lock().unwrap_or_else(|e| e.into_inner());
+    logs.get_or_insert_with(Logs::default)
+        .usage(files, now_epoch(), parse)
+}
+
+fn parse_claude_line(line: &str) -> Option<Entry> {
+    // Most lines are messages and tool results without numbers: skip those before parsing.
+    if !line.contains("\"usage\"") || !line.contains("\"input_tokens\"") {
+        return None;
+    }
+    let v = serde_json::from_str::<serde_json::Value>(line).ok()?;
+    let usage = v.pointer("/message/usage")?;
+    let n = |k: &str| usage.get(k).and_then(|x| x.as_u64()).unwrap_or(0);
+    let at = parse_iso_utc_epoch(v.get("timestamp")?.as_str()?)?;
+    let id = ["/requestId", "/message/id", "/uuid"]
+        .iter()
+        .find_map(|k| v.pointer(k).and_then(|x| x.as_str()))?;
+    let total = n("input_tokens") + n("output_tokens") + n("cache_read_input_tokens");
+    Some((at, tokens::id_of(id), total))
+}
+
+fn parse_gemini_line(line: &str) -> Option<Entry> {
+    if !line.contains("\"tokens\"") {
+        return None;
+    }
+    let v = serde_json::from_str::<serde_json::Value>(line).ok()?;
+    let at = parse_iso_utc_epoch(v.get("timestamp")?.as_str()?)?;
+    let total = v.pointer("/tokens/total")?.as_u64()?;
+    Some((at, tokens::id_of(v.get("id")?.as_str()?), total))
 }
 
 struct OpenCodeProvider;
@@ -801,20 +914,50 @@ impl AgentProvider for OpenCodeProvider {
             || has_any_dir(&[".local/share/opencode", ".opencode"])
     }
     fn fetch(&self) -> ProviderSnapshot {
-        ProviderSnapshot {
-            id: self.id(),
-            name: self.name(),
-            mode: self.mode(),
-            h5_pct: -1.0,
-            wk_pct: -1.0,
-            usage_5h: "Local".into(),
-            usage_wk: "Local".into(),
-            reset_5h: String::new(),
-            reset_wk: String::new(),
-            bar1_label: "5h",
-            bar2_label: "7d",
+        let mut snap = ProviderSnapshot {
             updated_at: local_hhmm(),
+            ..self.waiting()
+        };
+        let db = home_dir().map(|h| h.join(".local/share/opencode/opencode.db"));
+        if let Some((h5, wk)) = db.and_then(|db| tokens::opencode(&db, now_epoch())) {
+            snap.usage_5h = format_tokens(h5);
+            snap.usage_wk = format_tokens(wk);
         }
+        snap
+    }
+}
+
+struct GeminiProvider;
+
+impl AgentProvider for GeminiProvider {
+    fn id(&self) -> &'static str {
+        "gemini"
+    }
+    fn name(&self) -> &'static str {
+        "Gemini CLI"
+    }
+    fn mode(&self) -> LimitMode {
+        LimitMode::LocalUsage
+    }
+    fn is_installed(&self) -> bool {
+        // ~/.gemini is no proof: Antigravity keeps its settings there too
+        find_bin(&["gemini.cmd", "gemini.exe", "gemini"]).is_some()
+    }
+    fn fetch(&self) -> ProviderSnapshot {
+        let mut snap = ProviderSnapshot {
+            updated_at: local_hhmm(),
+            ..self.waiting()
+        };
+        if let Some(home) = home_dir() {
+            let (h5, wk) = log_usage(
+                &GEMINI_LOGS,
+                &home.join(".gemini").join("tmp"),
+                parse_gemini_line,
+            );
+            snap.usage_5h = format_tokens(h5);
+            snap.usage_wk = format_tokens(wk);
+        }
+        snap
     }
 }
 
@@ -828,7 +971,7 @@ impl AgentProvider for AiderProvider {
         "Aider"
     }
     fn mode(&self) -> LimitMode {
-        LimitMode::LocalUsage
+        LimitMode::Unsupported
     }
     fn is_installed(&self) -> bool {
         find_bin(&["aider.cmd", "aider.exe", "aider"]).is_some()
@@ -841,13 +984,15 @@ impl AgentProvider for AiderProvider {
             mode: self.mode(),
             h5_pct: -1.0,
             wk_pct: -1.0,
-            usage_5h: "Local".into(),
-            usage_wk: "Local".into(),
+            usage_5h: String::new(),
+            usage_wk: String::new(),
             reset_5h: String::new(),
             reset_wk: String::new(),
             bar1_label: "5h",
             bar2_label: "7d",
             updated_at: local_hhmm(),
+            group: "",
+            other: None,
         }
     }
 }
@@ -886,6 +1031,8 @@ impl AgentProvider for UnsupportedProvider {
             bar1_label: "5h",
             bar2_label: "7d",
             updated_at: local_hhmm(),
+            group: "",
+            other: None,
         }
     }
 }
@@ -919,7 +1066,9 @@ fn read_tail(path: &Path, max_bytes: u64) -> Option<String> {
 }
 
 fn format_tokens(t: u64) -> String {
-    if t >= 1_000_000 {
+    if t >= 1_000_000_000 {
+        format!("{:.1}B tok", t as f64 / 1_000_000_000.0)
+    } else if t >= 1_000_000 {
         format!("{:.1}M tok", t as f64 / 1_000_000.0)
     } else if t >= 1_000 {
         format!("{:.1}k tok", t as f64 / 1_000.0)
@@ -942,18 +1091,80 @@ mod tests {
         assert_eq!(groups.len(), 2);
         // Group 0: Gemini Models -> 5h remaining=0.5849 -> ~41.5% used, weekly remaining=0.8899 -> ~11.0% used
         assert_eq!(groups[0].id, "antigravity-gemini");
-        assert_eq!(groups[0].name, "Antigravity · Gemini");
+        assert_eq!(groups[0].name, "Gemini");
         assert!((groups[0].h5_pct - 41.5066).abs() < 0.05);
         assert!((groups[0].wk_pct - 11.0101).abs() < 0.05);
         assert_eq!(groups[0].reset_5h, "57m");
         assert_eq!(groups[0].reset_wk, "6d 19h");
         // Group 1: Claude and GPT models -> 5h remaining=0 -> 100% used, weekly remaining=0.5 -> 50% used
         assert_eq!(groups[1].id, "antigravity-claude");
-        assert_eq!(groups[1].name, "Antigravity · Claude/GPT");
+        assert_eq!(groups[1].name, "Claude/GPT");
         assert!((groups[1].h5_pct - 100.0).abs() < 0.01);
         assert!((groups[1].wk_pct - 50.0).abs() < 0.01);
         assert_eq!(groups[1].reset_5h, "4h50m");
         assert_eq!(groups[1].reset_wk, "6d 23h");
+    }
+
+    #[test]
+    fn antigravity_is_one_agent_with_gemini_first() {
+        let group = |id, name, h5_pct| ParsedAgyGroup {
+            id,
+            name,
+            h5_pct,
+            wk_pct: 1.0,
+            reset_5h: String::new(),
+            reset_wk: String::new(),
+        };
+        let blank = AiderProvider.fetch();
+        let gemini = group("antigravity-gemini", "Gemini", 5.0);
+        let snap = merge_agy_groups(
+            vec![
+                group("antigravity-claude", "Claude/GPT", 90.0),
+                gemini.clone(),
+            ],
+            blank.clone(),
+        );
+        assert_eq!((snap.h5_pct, snap.group), (5.0, "Gemini"));
+        let other = snap.other.unwrap();
+        assert_eq!((other.name, other.h5_pct), ("Claude/GPT", 90.0));
+        let alone = merge_agy_groups(vec![gemini], blank);
+        assert!(alone.other.is_none() && alone.group.is_empty());
+    }
+
+    #[test]
+    fn log_lines_become_entries() {
+        let claude = r#"{"timestamp":"2026-12-13T00:38:00Z","requestId":"r1","message":{"usage":{"input_tokens":5,"output_tokens":7,"cache_read_input_tokens":100}}}"#;
+        let at = parse_iso_utc_epoch("2026-12-13T00:38:00Z").unwrap();
+        assert_eq!(
+            parse_claude_line(claude),
+            Some((at, tokens::id_of("r1"), 112))
+        );
+        assert_eq!(parse_claude_line(r#"{"type":"user"}"#), None);
+        let gemini = r#"{"id":"m1","timestamp":"2026-12-13T00:38:00Z","type":"gemini","tokens":{"input":9,"output":1,"total":10}}"#;
+        assert_eq!(
+            parse_gemini_line(gemini),
+            Some((at, tokens::id_of("m1"), 10))
+        );
+    }
+
+    #[test]
+    fn codex_limits_live_logged_and_run_out() {
+        let live = serde_json::json!({"primary": {"usedPercent": 12, "resetsAt": 7200}, "secondary": {"usedPercent": 40, "resetsAt": 90000}});
+        assert_eq!(
+            codex_window(&live, "primary", 0),
+            Some((12.0, format_reset_delta(7200)))
+        );
+        let log = serde_json::json!({"primary": {"used_percent": 74.0, "resets_at": 7200}, "secondary": null});
+        assert_eq!(
+            codex_window(&log, "primary", 3600),
+            Some((74.0, format_reset_delta(3600)))
+        );
+        assert_eq!(
+            codex_window(&log, "primary", 7200),
+            Some((0.0, String::new())),
+            "that window is over"
+        );
+        assert_eq!(codex_window(&log, "secondary", 0), None);
     }
 
     #[test]

@@ -1,0 +1,282 @@
+// The rail: a black strip welded to one screen edge. Its cells are the navigation: pointing at one opens a glance bubble,
+// clicking it opens the page. Geometry comes from src/dock.rs, content from src/rail.rs, the state machine is src/shell.rs.
+import { Theme, Tokens, Nav, MusicState, TimerState, HomeState, WeatherState, RemindersState } from "globals.slint";
+import { Appearance } from "theme.slint";
+import { ControlsState } from "controls.slint";
+import { AgentLogo, AgentsState } from "agents.slint";
+import { WeatherIcon } from "home_widgets.slint";
+import { Motion, Skin, IconGlyph } from "widgets.slint";
+
+// `kind` is the page number for cells that are pages (see Nav.page); 20 clock, 21 weather, 22 battery.
+export struct RailCell {
+    id: string, kind: int, name: string,
+    pct: float,          // agents: used share of the current session, 0..100; -1 = no ring value
+    note: string,        // agents without a percentage: tokens or a short name, under the ring
+    x: length, y: length, w: length, h: length,
+}
+export struct GlanceRow { label: string, note: string, value: string, pct: float, tone: int } // pct < 0: a plain row
+export struct GlanceAction { id: string, glyph: string, label: string, primary: bool }
+export struct RailAgent { id: string, name: string, on: bool } // a detected agent and whether it has a ring
+export struct RailItem { id: string, kind: int, on: bool }
+
+export global Rail {
+    // --- saved options (src/dock.rs Cfg)
+    in-out property <int> edge: 1;        // 0 top, 1 right, 2 bottom, 3 left
+    in-out property <float> pos: 0.5;     // along the edge
+    in-out property <int> size: 100;      // percent
+    in-out property <int> presence: 0;    // 0 always, 1 line, 2 hidden
+    in-out property <bool> floating;
+    in-out property <bool> labels: true;
+    in-out property <[RailItem]> items;   // every cell there is, the active ones first and in order
+    callback toggle-item(string);
+    callback move-item(string, int);
+    callback reset();
+
+    // --- geometry, written by the shell
+    in-out property <bool> vertical: true;
+    in-out property <float> scale: 1;
+    in-out property <bool> shown: true;   // the rail itself (otherwise only its line)
+    in-out property <length> x; in-out property <length> y; in-out property <length> w; in-out property <length> h;
+    in-out property <string> path;
+    in-out property <length> line-x; in-out property <length> line-y; in-out property <length> line-w; in-out property <length> line-h;
+    in-out property <[RailCell]> cells;
+    in-out property <int> current: -1;    // cell under the pointer or of the open page
+    in-out property <length> panel-x; in-out property <length> panel-y;
+    in-out property <length> toast-x; in-out property <length> toast-y;
+    in-out property <length> toast-w: 240px; in-out property <length> toast-h: 44px;
+
+    // --- glance bubble
+    in-out property <bool> glance;
+    in-out property <length> bubble-x; in-out property <length> bubble-y; in-out property <length> bubble-w; in-out property <length> bubble-h;
+    in-out property <length> body-x; in-out property <length> body-y; in-out property <length> body-w; in-out property <length> body-h;
+    in-out property <string> bubble-path;
+    in-out property <string> title;
+    in-out property <string> meta;
+    in-out property <bool> art;
+    in-out property <bool> launcher;
+    in-out property <[GlanceRow]> rows;
+    in-out property <[GlanceAction]> actions;
+    in-out property <[RailAgent]> agents;
+    callback toggle-agent(string);
+    in-out property <float> dpr: 1;      // physical pixels per logical one
+    // A length that is an even number of physical pixels, so it can be centred without a half-pixel error.
+    public pure function even(l: length) -> length { return Math.max(1, Math.round(l / 2px * self.dpr)) * 2px / self.dpr; }
+    callback act(string);
+    callback activate(int);
+
+    out property <brush> surface: Appearance.rail-themed ? Skin.island : #000000;
+    out property <color> ink: Appearance.rail-themed ? Theme.text : #ffffff;
+    out property <color> dim: self.ink.with-alpha(0.72);
+    out property <color> track: self.ink.with-alpha(0.19);
+    // Usage colours: plenty left, getting close, almost out. On a light rail the theme's darker status colours.
+    public pure function tone(t: int) -> color {
+        Appearance.rail-themed && Theme.light-mode
+            ? (t == 1 ? Theme.green : (t == 2 ? Theme.amber : (t == 3 ? Theme.pink : self.ink)))
+            : (t == 1 ? #00e07a : (t == 2 ? #f2d900 : (t == 3 ? #ff5a36 : self.ink)))
+    }
+    public pure function usage-tone(pct: float) -> int { pct < 0 ? 0 : (pct < 60 ? 1 : (pct < 85 ? 2 : 3)) }
+    public pure function glyph(kind: int) -> string {
+        kind == 0 ? "\u{E80F}" : kind == 1 ? "\u{EC4F}" : kind == 2 ? "\u{E916}" : kind == 3 ? "\u{E73A}" : kind == 4 ? "\u{E77F}"
+        : kind == 5 ? "\u{E713}" : kind == 6 ? "\u{E787}" : kind == 7 ? "\u{E9E9}" : kind == 9 ? "\u{E99A}"
+        : kind == 20 ? "\u{E823}" : kind == 21 ? "\u{E753}" : "\u{E83F}"
+    }
+    public pure function name(kind: int) -> string {
+        kind == 0 ? @tr("Home") : kind == 1 ? @tr("Music") : kind == 2 ? @tr("Timer") : kind == 3 ? @tr("Reminders") : kind == 4 ? @tr("Clipboard")
+        : kind == 5 ? @tr("Settings") : kind == 6 ? @tr("Agenda") : kind == 7 ? @tr("Controls") : kind == 9 ? @tr("Agents")
+        : kind == 20 ? @tr("Clock") : kind == 21 ? @tr("Weather") : @tr("Battery")
+    }
+}
+
+// Track plus a progress arc that starts at the top. `value` 0..1, negative = track only.
+export component Ring inherits Rectangle {
+    in property <float> value: -1;
+    in property <color> tint: Rail.ink;
+    in property <color> track: Rail.track;
+    in property <length> stroke: 3px;
+    property <float> v: clamp(root.value, 0, 0.9999);
+    property <float> r: 50 - (root.stroke + 2px) / root.width * 50;
+    Path {
+        viewbox-width: 100; viewbox-height: 100; stroke: root.track; stroke-width: root.stroke + 2px; fill: transparent;
+        MoveTo { x: 50; y: 50 - root.r; }
+        ArcTo { x: 50; y: 50 + root.r; radius-x: root.r; radius-y: root.r; sweep: true; }
+        ArcTo { x: 50; y: 50 - root.r; radius-x: root.r; radius-y: root.r; sweep: true; }
+    }
+    if root.value > 0.005 : Path {
+        viewbox-width: 100; viewbox-height: 100; stroke: root.tint; stroke-width: root.stroke; fill: transparent; stroke-line-cap: round;
+        MoveTo { x: 50; y: 50 - root.r; }
+        ArcTo {
+            x: 50 + root.r * Math.sin(root.v * 360deg); y: 50 - root.r * Math.cos(root.v * 360deg);
+            radius-x: root.r; radius-y: root.r; sweep: true; large-arc: root.v > 0.5;
+        }
+    }
+}
+
+component Cell inherits Rectangle {
+    in property <RailCell> cell;
+    in property <bool> on;
+    property <float> k: Rail.scale;
+    property <length> d: Rail.even((Rail.vertical ? 40px : 32px) * root.k);
+    property <length> icon: Rail.even(16px * root.k);
+    property <bool> gear: root.cell.kind == 5;
+    property <bool> show-label: Rail.labels && !root.gear;
+    property <bool> art: root.cell.kind == 1 && MusicState.has-art;
+    property <float> value: root.cell.kind == 9 ? (root.cell.pct < 0 ? -1 : AgentsState.display-pct(root.cell.pct, AgentsState.show-remaining) / 100)
+        : root.cell.kind == 1 ? (MusicState.has-session ? MusicState.progress : -1)
+        : root.cell.kind == 2 ? (TimerState.active ? TimerState.progress : -1)
+        : root.cell.kind == 22 ? (ControlsState.has-battery ? ControlsState.battery-pct / 100 : -1) : -1;
+    property <string> label: root.cell.kind == 9 ? (root.cell.pct < 0 ? (root.cell.note != "" ? root.cell.note : Rail.name(9)) : Math.round(AgentsState.display-pct(root.cell.pct, AgentsState.show-remaining)) + "%")
+        : root.cell.kind == 20 ? HomeState.clock-text
+        : root.cell.kind == 21 ? WeatherState.temp-text
+        : root.cell.kind == 22 && ControlsState.has-battery ? ControlsState.battery-pct + "%"
+        : root.cell.kind == 2 && TimerState.active ? TimerState.time-text
+        : Rail.name(root.cell.kind);
+    x: root.cell.x; y: root.cell.y; width: root.cell.w; height: root.cell.h;
+    accessible-role: button;
+    accessible-label: root.cell.name != "" ? root.cell.name + " " + root.label : Rail.name(root.cell.kind);
+    VerticalLayout {
+        alignment: center; spacing: Rail.even(4px * root.k);
+        Rectangle {
+            height: root.gear ? Rail.even(28px * root.k) : root.d;
+            face := Rectangle {
+                width: self.height; height: parent.height; border-radius: self.height / 2;
+                background: root.on ? Rail.ink.with-alpha(0.2) : transparent;
+                animate background { duration: Motion.fast; }
+                if root.art : Rectangle {
+                    x: 7px * root.k; y: self.x; width: parent.width - 2 * self.x; height: self.width; border-radius: self.width / 2; clip: true;
+                    Image { width: 100%; height: 100%; source: MusicState.art; image-fit: cover; }
+                }
+                if !root.gear : Ring {
+                    width: parent.width; height: parent.height; stroke: 3px * root.k; value: root.value;
+                    tint: root.cell.kind == 9 ? Rail.tone(Rail.usage-tone(root.cell.pct))
+                        : (root.cell.kind == 22 && ControlsState.battery-pct <= 20 && !ControlsState.charging ? Rail.tone(3) : Rail.ink);
+                }
+                if root.cell.kind == 9 && root.cell.id != "agents" : AgentLogo {
+                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                    id: root.cell.id; name: root.cell.name; size: root.icon; ink: Rail.ink;
+                }
+                if root.cell.kind == 21 && WeatherState.has-data : WeatherIcon {
+                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                    size: Rail.even(18px * root.k); code: WeatherState.code; is-day: WeatherState.is-day; cloud: Rail.ink;
+                }
+                if !root.art && !(root.cell.kind == 9 && root.cell.id != "agents") && !(root.cell.kind == 21 && WeatherState.has-data) : IconGlyph {
+                    width: 100%; height: 100%; text: Rail.glyph(root.cell.kind); font-size: root.icon;
+                    color: root.gear && !root.on ? Rail.dim : Rail.ink;
+                }
+            }
+        }
+        if root.show-label : Text {
+            text: root.label; color: Rail.ink; 
+            // names of eight letters or more get smaller sooner: the rail is no wider than one
+            font-size: 12px * max(root.k, root.label.character-count > 7 ? 0.72 : 0.84); font-weight: 500; height: Rail.even(16px * root.k);
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+    }
+}
+
+export component RailView inherits Rectangle {
+    // `Line` and `Hidden` slide the rail in from its own edge.
+    property <length> off: Rail.shown ? 0px : (Rail.vertical ? Rail.w : Rail.h) + 8px;
+    property <length> dx: Rail.edge == 1 ? root.off : (Rail.edge == 3 ? -root.off : 0px);
+    property <length> dy: Rail.edge == 2 ? root.off : (Rail.edge == 0 ? -root.off : 0px);
+    animate off { duration: Motion.slow; easing: Tokens.ease; }
+    if Rail.presence == 1 : Rectangle {
+        x: Rail.line-x; y: Rail.line-y; width: Rail.line-w; height: Rail.line-h; border-radius: 2px;
+        background: Rail.ink.with-alpha(0.6); opacity: Rail.shown ? 0 : 1;
+        animate opacity { duration: Motion.base; }
+    }
+    Rectangle {
+        x: root.dx; y: root.dy; width: parent.width; height: parent.height;
+        visible: Rail.shown || root.off < (Rail.vertical ? Rail.w : Rail.h) + 7px;
+        Path {
+            x: Rail.x; y: Rail.y; width: Rail.w; height: Rail.h;
+            viewbox-width: Rail.w / 1px; viewbox-height: Rail.h / 1px;
+            commands: Rail.path; fill: Rail.surface;
+        }
+        for c[i] in Rail.cells : Cell {
+            cell: c; on: Rail.current == i;
+            accessible-action-default => { Rail.activate(i); }
+        }
+        // clicks and drags are read by the shell (they must work while the rail moves under the pointer)
+        TouchArea { x: Rail.x; y: Rail.y; width: Rail.w; height: Rail.h; mouse-cursor: pointer; }
+    }
+}
+
+component ActionButton inherits Rectangle {
+    in property <GlanceAction> a;
+    horizontal-stretch: 1; min-width: 0px; height: 32px; border-radius: 8px;
+    background: root.a.primary ? Rail.ink : Rail.ink.with-alpha(ta.has-hover ? 0.24 : 0.14);
+    animate background { duration: Motion.fast; }
+    property <color> fg: root.a.primary ? (Appearance.rail-themed ? Theme.island-bg : #000000) : Rail.ink;
+    accessible-role: button; accessible-label: root.a.label; accessible-action-default => { Rail.act(root.a.id); }
+    if root.a.glyph != "" : IconGlyph { width: 100%; height: 100%; text: root.a.glyph; font-size: 16px; color: root.fg; }
+    if root.a.glyph == "" : Text { text: root.a.label; font-size: 14px; font-weight: 500; color: root.fg; horizontal-alignment: center; vertical-alignment: center; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Rail.act(root.a.id); } }
+}
+
+component LaunchTile inherits Rectangle {
+    in property <int> kind;
+    border-radius: 8px; background: Rail.ink.with-alpha(ta.has-hover ? 0.16 : 0);
+    animate background { duration: Motion.fast; }
+    accessible-role: button; accessible-label: Rail.name(root.kind); accessible-action-default => { Rail.act("page:" + root.kind); }
+    IconGlyph { x: 0; y: 8px; width: 100%; height: 20px; text: Rail.glyph(root.kind); font-size: 18px; color: Rail.ink; }
+    Text { x: 0; y: 32px; width: 100%; height: 16px; text: Rail.name(root.kind); font-size: 12px; color: Rail.dim; horizontal-alignment: center; vertical-alignment: center; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Rail.act("page:" + root.kind); } }
+}
+
+// Row heights here and in `Glance::height` (src/rail.rs) are the same numbers; change them together.
+export component GlanceView inherits Rectangle {
+    x: Rail.bubble-x; y: Rail.bubble-y; width: Rail.bubble-w; height: Rail.bubble-h;
+    opacity: Rail.glance ? 1 : 0; visible: self.opacity > 0.01;
+    animate opacity { duration: Motion.fast; easing: Tokens.ease; }
+    accessible-role: groupbox; accessible-label: Rail.title;
+    Path {
+        width: 100%; height: 100%; viewbox-width: Rail.bubble-w / 1px; viewbox-height: Rail.bubble-h / 1px;
+        commands: Rail.bubble-path; fill: Rail.surface;
+    }
+    VerticalLayout {
+        x: Rail.body-x; y: Rail.body-y; width: Rail.body-w; height: Rail.body-h;
+        padding: 16px; spacing: 12px; alignment: start;
+        HorizontalLayout {
+            height: 20px; spacing: 8px;
+            Text { text: Rail.title; font-size: 14px; font-weight: 600; color: Rail.ink; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+            if Rail.meta != "" : Text { text: Rail.meta; font-size: 12px; color: Rail.dim; vertical-alignment: center; horizontal-stretch: 0; }
+        }
+        if Rail.art : HorizontalLayout {
+            height: 48px; spacing: 12px;
+            Rectangle {
+                width: 48px; border-radius: 8px; clip: true; background: Rail.track;
+                if MusicState.has-art : Image { width: 100%; height: 100%; source: MusicState.art; image-fit: cover; }
+                if !MusicState.has-art : IconGlyph { width: 100%; height: 100%; text: Rail.glyph(1); font-size: 20px; color: Rail.dim; }
+            }
+            VerticalLayout {
+                alignment: center; spacing: 4px;
+                Text { text: MusicState.title; font-size: 14px; font-weight: 500; color: Rail.ink; overflow: elide; height: 20px; vertical-alignment: center; }
+                Text { text: MusicState.artist; font-size: 12px; color: Rail.dim; overflow: elide; height: 16px; vertical-alignment: center; }
+            }
+        }
+        if Rail.launcher : Rectangle {
+            height: 116px;
+            for k[i] in [1, 2, 3, 4, 6, 7, 9, 5] : LaunchTile {
+                kind: k; width: parent.width / 4; height: 56px;
+                x: mod(i, 4) * self.width; y: floor(i / 4) * 60px;
+            }
+        }
+        for r in Rail.rows : Rectangle {
+            height: r.pct < 0 ? 20px : 44px;
+            HorizontalLayout {
+                y: 0; width: 100%; height: r.pct < 0 ? 20px : 16px; spacing: 8px;
+                Text { text: r.label; font-size: r.pct < 0 ? 14px : 12px; color: Rail.ink; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                Text { text: r.note; font-size: 12px; color: Rail.dim; vertical-alignment: center; horizontal-stretch: 0; }
+            }
+            if r.pct >= 0 : Rectangle {
+                y: 20px; height: 4px; border-radius: 2px; background: Rail.track;
+                Rectangle { x: 0; width: parent.width * clamp(r.pct / 100, 0, 1); border-radius: 2px; background: Rail.tone(r.tone); }
+            }
+            if r.pct >= 0 : Text { x: 0; y: 28px; height: 16px; text: r.value; font-size: 12px; color: Rail.dim; vertical-alignment: center; }
+        }
+        if Rail.actions.length > 0 : HorizontalLayout {
+            height: 32px; spacing: 8px;
+            for a in Rail.actions : ActionButton { a: a; }
+        }
+    }
+}

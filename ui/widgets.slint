@@ -4,43 +4,29 @@ import { Appearance } from "theme.slint";
 import { Skin, Bevel, Gloss } from "skin.slint";
 export { Skin, Bevel, Gloss } from "skin.slint";
 
-// Shared controls. Flat, Metro-style: no gradients or glows, 8px rhythm, press scale 0.96.
-// Motion is fully gated by Theme.reduced-motion / Appearance.anim == 3 (None), and nothing here animates at rest.
-
-// Durations follow the era: 95/98 has no animation at all, XP only quick fades, Aero slower glow fades,
-// Metro/10 quick exponential moves, Windows 11 Fluent's 83/187/333ms, Liquid Glass longer spring-like moves.
+// Shared controls, anatomy after Astryx (astryx.atmeta.com): neutral fills, 32px controls, hover changes colour only.
+// Motion is gated by Theme.reduced-motion, and nothing here animates at rest.
 export global Motion {
-    out property <bool> off: Theme.reduced-motion || Appearance.anim == 3 || Skin.classic;
-    property <float> k: Skin.luna ? 0.6 : (Skin.aero || Skin.aero7 ? 1.15 : (Skin.win11 ? 1.0 : (Skin.glass ? 1.6 : (Skin.metro || Skin.win10 ? 0.85 : 1.0))));
-    out property <duration> fast: self.off ? 0ms : (Skin.win11 ? 83ms : 120ms * self.k);   // press, hover
-    out property <duration> base: self.off ? 0ms : (Skin.win11 ? 187ms : 180ms * self.k);  // toggles, state changes
-    out property <duration> slow: self.off ? 0ms : (Skin.win11 ? 333ms : 260ms * self.k);  // layout / reveal
-    out property <duration> slower: self.off ? 0ms : 400ms * self.k;                       // bars, progress
-    out property <duration> enter: Theme.reduced-motion ? 120ms : (Appearance.anim == 3 || Skin.classic ? 0ms
-        : (Skin.luna ? 120ms : (Skin.metro ? 360ms : (Skin.win11 ? 333ms : (Skin.glass ? 420ms : 260ms)))));
-    // entrance choreography: Metro's turnstile slides in from the right with a visible stagger, 10/11 rise from below,
-    // Glass grows in place, the older eras only fade
-    out property <float> enter-kx: Skin.metro ? 2 : (Skin.flat ? 1 : 0);
-    out property <length> enter-dy: Skin.win10 ? 24px : (Skin.win11 ? 16px : (Skin.glass ? 6px : 0px));
-    out property <float> enter-scale: Skin.glass ? 0.96 : 1.0;
-    out property <duration> stagger: Skin.metro ? 60ms : (Skin.flat ? 70ms : (Skin.win10 || Skin.win11 ? 35ms : (Skin.glass ? 45ms : 0ms)));
+    out property <bool> off: Theme.reduced-motion || Skin.classic;
+    out property <duration> fast: self.off ? 0ms : 120ms;   // press, hover
+    out property <duration> base: self.off ? 0ms : 175ms;   // toggles, state changes
+    out property <duration> slow: self.off ? 0ms : 280ms;   // panels, reveal
+    out property <duration> slower: self.off ? 0ms : 410ms; // bars, progress
+    out property <duration> enter: self.off ? 0ms : 280ms;
+    out property <duration> stagger: 24ms;
 }
 
-// Entrance wrapper: fades and slides in from the right (turnstile-like) after index * 70ms.
-// Plays once when the page is created, a one-shot timer, so nothing runs at rest.
+// Entrance wrapper: fades and settles in after index * stagger. Plays once when the page is created.
 export component Enter inherits Rectangle {
     in property <int> index: 0;
-    in property <length> dist: 20px;
-    property <bool> entered: Motion.enter == 0ms;
+    in property <length> dist: 8px;
+    property <bool> entered: Motion.off;
     opacity: root.entered ? 1 : 0;
     animate opacity { duration: Motion.enter; easing: Tokens.ease; }
-    vis := Rectangle {
-        x: root.entered || Theme.reduced-motion ? 0px : root.dist * Motion.enter-kx;
-        y: root.entered || Theme.reduced-motion ? 0px : Motion.enter-dy;
-        transform-scale: root.entered || Theme.reduced-motion ? 1.0 : Motion.enter-scale;
-        width: parent.width; height: parent.height;
-        animate x, y { duration: Motion.enter; easing: Tokens.ease; }
-        animate transform-scale { duration: Motion.enter; easing: Tokens.ease; }
+    Rectangle {
+        y: root.entered ? 0px : root.dist;
+        x: 0px; width: parent.width; height: parent.height;
+        animate y { duration: Motion.enter; easing: Tokens.ease; }
         @children
     }
     Timer {
@@ -50,46 +36,29 @@ export component Enter inherits Rectangle {
     }
 }
 
-export component Press inherits Rectangle {
-    // Press feedback wrapper: scales to 0.96 while pressed.
-    in property <bool> enabled: true;
-    callback clicked();
-    transform-scale: ta.pressed && root.enabled ? Tokens.press-scale : 1.0;
-    animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
-    ta := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-    @children
-}
-
 export component Switch inherits Rectangle {
     in-out property <bool> checked;
     in property <string> label;
+    in property <bool> enabled: true;
     callback toggled(bool);
-    height: 24px; width: 44px;
+    function flip() { root.checked = !root.checked; root.toggled(root.checked); }
+    height: 24px; width: 40px;
+    opacity: root.enabled ? 1 : Tokens.a-disabled;
     accessible-role: switch;
     accessible-label: root.label;
     accessible-checked: root.checked;
-    border-radius: Tokens.r-xl;
-    background: root.checked ? Theme.accent : transparent;
-    border-width: root.checked ? 0px : 2px;
-    border-color: Theme.text.with-alpha(ta.has-hover ? 0.8 : 0.6);
+    accessible-action-default => { root.flip(); }
+    border-radius: Theme.radius-k == 0 ? 0px : 12px;
+    background: root.checked ? Theme.accent : Theme.text.with-alpha(ta.has-hover ? 0.38 : 0.28);
     animate background { duration: Motion.base; }
-    animate border-color { duration: Motion.base; }
-    knob := Rectangle {
-        y: (parent.height - self.height) / 2;
-        width: ta.pressed ? 16px : 12px; height: 12px; border-radius: Tokens.r-md;
-        x: root.checked ? parent.width - self.width - 6px : 6px;
-        background: root.checked ? Theme.on-accent : Theme.text.with-alpha(0.85);
+    if Skin.bevel : Bevel { width: parent.width; height: parent.height; sunken: true; }
+    Rectangle {
+        y: 4px; width: 16px; height: 16px; border-radius: Theme.radius-k == 0 ? 0px : 8px;
+        x: root.checked ? parent.width - self.width - 4px : 4px;
+        background: root.checked ? Theme.on-accent : #ffffff;
         animate x { duration: Motion.base; easing: Tokens.ease; }
-        animate width { duration: Motion.fast; }
     }
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.checked = !root.checked; root.toggled(root.checked); }
-    }
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.flip(); } }
 }
 
 export component Segmented inherits Rectangle {
@@ -97,31 +66,29 @@ export component Segmented inherits Rectangle {
     in-out property <int> current;
     callback picked(int);
     height: 32px;
-    border-radius: Tokens.r-lg;
-    background: Skin.flat ? Theme.text.with-alpha(Tokens.a-wash) : (Skin.classic && !Skin.night ? #ffffff : Skin.control);
-    border-width: Skin.control-border-w; border-color: Skin.control-border;
+    border-radius: Tokens.r-md;
+    background: Skin.classic ? Skin.tile : Theme.text.with-alpha(Tokens.a-fill);
     if Skin.bevel : Bevel { width: parent.width; height: parent.height; sunken: true; }
     property <length> seg: (self.width - 4px) / max(1, root.options.length);
-    // sliding indicator (inner radius = outer 8 - padding 2)
     Rectangle {
         x: 2px + root.current * root.seg; y: 2px; width: root.seg; height: parent.height - 4px;
-        border-radius: Tokens.r-md; background: Theme.accent;
+        border-radius: max(0px, Tokens.r-md - 2px); background: Skin.selected;
+        border-width: Theme.light-mode ? 1px : 0px; border-color: Theme.tile-border;
+        visible: root.current >= 0 && root.current < root.options.length;
         animate x { duration: Motion.base; easing: Tokens.ease; }
     }
     for opt[i] in root.options : Rectangle {
         x: 2px + i * root.seg; y: 2px; width: root.seg; height: parent.height - 4px;
-        border-radius: Tokens.r-md;
-        background: ta.has-hover && i != root.current ? Theme.text.with-alpha(Tokens.a-wash) : transparent;
         accessible-role: button;
         accessible-label: opt;
         accessible-checkable: true;
         accessible-checked: i == root.current;
-        animate background { duration: Motion.fast; }
+        accessible-action-default => { root.current = i; root.picked(i); }
         Text {
-            text: opt; font-size: root.options.length > 3 ? 11px : 12px; font-weight: i == root.current ? 600 : 400;
-            color: i == root.current ? Theme.on-accent : Theme.text.with-alpha(0.85);
+            text: opt; font-size: Tokens.fs-label; font-weight: i == root.current ? 600 : 400;
+            color: i == root.current || ta.has-hover ? Theme.text : Theme.dim;
             horizontal-alignment: center; vertical-alignment: center; overflow: elide;
-            animate color { duration: Motion.base; }
+            animate color { duration: Motion.fast; }
         }
         ta := TouchArea { mouse-cursor: pointer; clicked => { root.current = i; root.picked(i); } }
     }
@@ -184,19 +151,17 @@ export component Chip inherits Rectangle {
     callback clicked();
     callback secondary();      // right click
     height: 28px; width: t.preferred-width + 2 * root.pad;
-    border-radius: 14px * Theme.radius-k;
-    background: root.on ? Theme.accent : (ta.has-hover ? Skin.control-hover : Skin.control);
+    border-radius: min(14px, 14px * Theme.radius-k);
+    background: root.on ? Theme.text : (ta.has-hover ? Skin.control-hover : Skin.control);
     border-width: root.on ? 0px : Skin.control-border-w; border-color: ta.has-hover ? Skin.control-border-hover : Skin.control-border;
-    transform-scale: ta.pressed && !Skin.classic ? Tokens.press-scale : 1.0;
     accessible-role: button;
     accessible-label: root.label;
     animate background { duration: Motion.fast; }
-    animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
     if Skin.bevel : Bevel { width: parent.width; height: parent.height; sunken: root.on || ta.pressed; }
     if Skin.gloss : Gloss { width: parent.width; height: parent.height; r: parent.border-radius; }
     t := Text {
         text: root.label; font-size: Tokens.fs-caption;
-        color: root.on ? Theme.on-accent : Theme.text.with-alpha(0.85);
+        color: root.on ? Theme.island-bg : Theme.text;
         horizontal-alignment: center; vertical-alignment: center;
     }
     ta := TouchArea {
@@ -211,40 +176,65 @@ export component Chip inherits Rectangle {
 }
 
 // Segoe Fluent Icons glyph (one icon family everywhere; colour via `color`).
-export component IconGlyph inherits Text {
-    font-family: Skin.icon-font;   // Segoe Fluent Icons, or Segoe MDL2 Assets for the Windows 10-and-earlier skins
-    horizontal-alignment: center; vertical-alignment: center;
+export component IconGlyph {
+    in property <string> text;
+    in property <color> color: Theme.text;
+    in property <length> font-size: Tokens.fs-body;
+    // Some glyphs are drawn low in their box. How far, as a share of the font size, measured in the two icon fonts.
+    pure function low(g: string) -> float {
+        Skin.icon-font == "Segoe Fluent Icons"
+            ? (g == "\u{E70D}" ? 0.16 :
+            g == "\u{E70E}" || g == "\u{E83F}" || g == "\u{E850}" ? 0.14 :
+            g == "\u{EBAA}" ? 0.09 :
+            g == "\u{E83E}" || g == "\u{EA93}" || g == "\u{E8A4}" || g == "\u{E8FD}" ? 0.08 :
+            g == "\u{E711}" || g == "\u{E701}" || g == "\u{E714}" || g == "\u{E715}" || g == "\u{E753}" || g == "\u{E7F0}" || g == "\u{E90D}" || g == "\u{E92E}" || g == "\u{E74F}" || g == "\u{E993}" || g == "\u{E994}" || g == "\u{E995}" ? 0.06 : 0)
+            : (g == "\u{E83F}" || g == "\u{E850}" ? 0.19 :
+            g == "\u{E83E}" || g == "\u{EA93}" ? 0.16 :
+            g == "\u{E701}" || g == "\u{E714}" ? 0.12 :
+            g == "\u{E70D}" ? 0.11 :
+            g == "\u{E70E}" ? 0.10 :
+            g == "\u{E715}" || g == "\u{E718}" || g == "\u{E753}" || g == "\u{E7F0}" || g == "\u{EBAA}" || g == "\u{E8A4}" || g == "\u{E8FD}" || g == "\u{E90D}" || g == "\u{E92E}" ? 0.09 :
+            g == "\u{E711}" || g == "\u{E769}" || g == "\u{E7ED}" || g == "\u{E7F4}" || g == "\u{E892}" || g == "\u{E893}" || g == "\u{E8A7}" || g == "\u{E74F}" || g == "\u{E993}" || g == "\u{E994}" || g == "\u{E995}" ? 0.06 :
+            g == "\u{E80F}" ? 0.04 :
+            g == "\u{E768}" ? 0.03 : 0)
+    }
+    min-width: 0px; min-height: 0px; preferred-width: t.preferred-width; preferred-height: t.preferred-height;
+    t := Text {
+        y: -Math.round(root.low(root.text) * root.font-size / 1px) * 1px;
+        width: 100%; height: 100%; text: root.text; color: root.color; font-size: root.font-size;
+        font-family: Skin.icon-font;   // Segoe Fluent Icons, or Segoe MDL2 Assets for the Windows 10-and-earlier skins
+        horizontal-alignment: center; vertical-alignment: center;
+    }
 }
 
-// The one text button. primary = accent fill, danger = pink wash; optional leading glyph.
+// The one text button. primary = accent fill (once per screen), ghost = no fill, danger = red text; optional leading glyph.
 export component Button inherits Rectangle {
     in property <string> label;
     in property <string> glyph;
     in property <bool> primary: false;
     in property <bool> danger: false;
+    in property <bool> ghost: false;
     in property <bool> enabled: true;
     in property <length> pad: root.glyph != "" ? Tokens.s3 : Tokens.s4;
     callback clicked();
     property <length> gw: root.glyph != "" ? 26px : 0px;
     height: Tokens.hit-md; width: max(72px, t.preferred-width + root.gw + 2 * root.pad);
     border-radius: Tokens.r-md;
-    background: root.primary ? (ta.has-hover && root.enabled ? Theme.accent.brighter(0.15) : Theme.accent)
-        : (root.danger ? Theme.pink.with-alpha(ta.has-hover && root.enabled ? 0.32 : Tokens.a-strong)
+    background: root.primary ? (ta.has-hover && root.enabled ? Theme.accent.mix(Theme.on-accent, 0.86) : Theme.accent)
+        : (root.ghost ? Theme.text.with-alpha(ta.has-hover && root.enabled ? Tokens.a-fill : 0)
         : (ta.has-hover && root.enabled ? Skin.control-hover : Skin.control));
-    border-width: root.primary && Skin.classic ? 1px : Skin.control-border-w;
+    border-width: root.ghost ? 0px : (root.primary && Skin.classic ? 1px : Skin.control-border-w);
     border-color: root.primary && Skin.classic ? Skin.dark : (ta.has-hover && root.enabled ? Skin.control-border-hover : Skin.control-border);
     opacity: root.enabled ? 1 : Tokens.a-disabled;
-    transform-scale: ta.pressed && root.enabled && !Skin.classic ? Tokens.press-scale : 1.0;
-    if Skin.bevel : Bevel { x: root.primary ? 1px : 0px; y: self.x; width: parent.width - 2 * self.x; height: parent.height - 2 * self.y; sunken: ta.pressed && root.enabled; }
-    if Skin.gloss : Gloss { width: parent.width; height: parent.height; r: parent.border-radius; }
+    if Skin.bevel && !root.ghost : Bevel { x: root.primary ? 1px : 0px; y: self.x; width: parent.width - 2 * self.x; height: parent.height - 2 * self.y; sunken: ta.pressed && root.enabled; }
+    if Skin.gloss && !root.ghost : Gloss { width: parent.width; height: parent.height; r: parent.border-radius; }
     accessible-role: button; accessible-label: root.label;
     animate background { duration: Motion.fast; }
-    animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
     property <color> ink: root.primary ? Theme.on-accent : (root.danger ? Theme.pink : Theme.text);
     if root.glyph != "" : IconGlyph { x: (parent.width - t.preferred-width - root.gw) / 2; width: 22px; height: parent.height; text: root.glyph; font-size: Tokens.fs-body; color: root.ink; }
     t := Text {
         x: (parent.width - self.preferred-width + root.gw) / 2; width: self.preferred-width; height: parent.height;
-        text: root.label; font-size: Tokens.fs-label; font-weight: root.primary || root.glyph != "" ? 600 : 400;
+        text: root.label; font-size: Tokens.fs-label; font-weight: 500;
         color: root.ink; vertical-alignment: center;
     }
     ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
@@ -254,9 +244,9 @@ export component Button inherits Rectangle {
 // `glyph`, or @children. quiet = `fill: transparent`.
 export component IconButton inherits Rectangle {
     in property <string> label;
-    in property <length> size: 30px;
+    in property <length> size: 32px;
     in property <brush> fill: Skin.control;
-    in property <brush> hover-fill: Skin.flat ? root.fill.brighter(0.2) : Skin.control-hover;
+    in property <brush> hover-fill: root.fill == transparent ? Theme.text.with-alpha(Tokens.a-fill) : Skin.control-hover;
     // a quiet (transparent) button keeps no frame: the skin's edge only shows on hover
     property <bool> framed: root.fill != transparent || (ta.has-hover && root.enabled);
     in property <brush> ink: Theme.text;
@@ -271,11 +261,9 @@ export component IconButton inherits Rectangle {
     background: ta.has-hover && root.enabled ? root.hover-fill : root.fill;
     border-width: root.framed ? Skin.control-border-w : 0px;
     border-color: ta.has-hover && root.enabled ? Skin.control-border-hover : Skin.control-border;
-    transform-scale: ta.pressed && root.enabled && !Skin.classic ? Tokens.press-scale : 1.0;
     accessible-role: button;
     accessible-label: root.label;
     animate background { duration: Motion.fast; }
-    animate transform-scale { duration: Motion.fast; easing: Tokens.ease; }
     if Skin.bevel && root.framed && (!root.circle || Skin.classic) : Bevel { width: parent.width; height: parent.height; sunken: ta.pressed && root.enabled; }
     if Skin.gloss && root.framed : Gloss { width: parent.width; height: parent.height; r: parent.border-radius; }
     if root.path != "" : Path {

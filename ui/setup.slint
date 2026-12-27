@@ -1,0 +1,123 @@
+// Pickers shared by Settings and the welcome tour: where the rail sits, what is on it, how it looks.
+import { Theme, Tokens, Settings } from "globals.slint";
+import { Appearance } from "theme.slint";
+import { Motion, IconGlyph, IconButton, Switch, Skin, Bevel } from "widgets.slint";
+import { Rail, RailItem, RailAgent } from "rail.slint";
+import { AgentLogo } from "agents.slint";
+
+export global Themes {
+    out property <[{l: string, bg: color, ink: color, ac: color}]> all: [
+        { l: "Notch", bg: #111112, ink: #dfe2e5, ac: #0171e3 },
+        { l: "Windows 95", bg: #c0c0c0, ink: #000000, ac: #000080 },
+        { l: "Windows XP", bg: #ece9d8, ink: #000000, ac: #316ac5 },
+        { l: "Windows Vista", bg: #101a24, ink: #ffffff, ac: #3ca8f0 },
+        { l: "Windows 7", bg: #dbeefb, ink: #1e1e1e, ac: #1f7ad6 },
+        { l: "Windows 8", bg: #1d0f3c, ink: #ffffff, ac: #00aba9 },
+        { l: "Windows 10", bg: #1f1f1f, ink: #ffffff, ac: #0078d7 },
+        { l: "Windows 11", bg: #202020, ink: #ffffff, ac: #60cdff },
+        { l: "iOS 26", bg: #f2f2f7, ink: #0b0b0f, ac: #007aff },
+        { l: "iOS 6", bg: #6d84a5, ink: #ffffff, ac: #1860c3 },
+    ];
+}
+
+component EdgeZone inherits Rectangle {
+    in property <int> edge;
+    in property <string> label;
+    property <bool> on: Rail.edge == root.edge;
+    property <bool> vertical: root.edge == 1 || root.edge == 3;
+    function pick() { Rail.edge = root.edge; Settings.changed(); }
+    accessible-role: button; accessible-label: root.label; accessible-checkable: true; accessible-checked: root.on;
+    accessible-action-default => { root.pick(); }
+    Rectangle {
+        property <length> thick: 10px;
+        property <length> long: root.vertical ? root.height * 0.5 : root.width * 0.4;
+        width: root.vertical ? self.thick : self.long; height: root.vertical ? self.long : self.thick;
+        x: root.edge == 3 ? 0px : (root.edge == 1 ? root.width - self.width : (root.width - self.width) * (root.on ? Rail.pos : 0.5));
+        y: root.edge == 0 ? 0px : (root.edge == 2 ? root.height - self.height : (root.height - self.height) * (root.on ? Rail.pos : 0.5));
+        border-radius: 4px;
+        background: root.on ? Theme.text : (ta.has-hover ? Theme.text.with-alpha(0.36) : Theme.text.with-alpha(0.12));
+        animate background { duration: Motion.fast; }
+        if root.on : Rectangle {
+            width: root.vertical ? 4px : parent.width * 0.6; height: root.vertical ? parent.height * 0.6 : 4px;
+            border-radius: 2px; background: Theme.island-bg.with-alpha(0.55);
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.pick(); } }
+}
+
+// A small screen: click an edge to dock the rail there.
+export component EdgePicker inherits Rectangle {
+    border-radius: Tokens.r-md; background: Theme.text.with-alpha(Tokens.a-wash);
+    border-width: 1px; border-color: Theme.text.with-alpha(Tokens.a-strong);
+    EdgeZone { edge: 0; label: @tr("Top"); x: 28px; y: 1px; width: parent.width - 56px; height: 28px; }
+    EdgeZone { edge: 2; label: @tr("Bottom"); x: 28px; y: parent.height - 29px; width: parent.width - 56px; height: 28px; }
+    EdgeZone { edge: 3; label: @tr("Left"); x: 1px; y: 28px; width: 28px; height: parent.height - 56px; }
+    EdgeZone { edge: 1; label: @tr("Right"); x: parent.width - 29px; y: 28px; width: 28px; height: parent.height - 56px; }
+    Text {
+        x: 32px; width: parent.width - 64px; y: 32px; height: parent.height - 64px;
+        text: [@tr("Top"), @tr("Right"), @tr("Bottom"), @tr("Left")][Rail.edge];
+        font-size: Tokens.fs-body; color: Theme.dim; horizontal-alignment: center; vertical-alignment: center;
+    }
+}
+
+// One cell of the rail: on or off, and its place among the ones that are on.
+// Under "Agents": which of the detected agents get a ring.
+component AgentRow inherits Rectangle {
+    in property <RailAgent> agent;
+    height: 36px;
+    AgentLogo { x: 40px; y: 10px; id: root.agent.id; name: root.agent.name; size: 16px; ink: root.agent.on ? Theme.text : Theme.faint; }
+    Text { x: 68px; width: parent.width - 116px; height: 100%; text: root.agent.name; font-size: Tokens.fs-body; color: root.agent.on ? Theme.text : Theme.faint; vertical-alignment: center; overflow: elide; }
+    Switch { x: parent.width - 40px; y: 6px; label: root.agent.name; checked: root.agent.on; toggled => { Rail.toggle-agent(root.agent.id); } }
+}
+
+export component AgentRows inherits VerticalLayout {
+    for a in Rail.agents : AgentRow { agent: a; }
+}
+
+export component ItemRow inherits Rectangle {
+    in property <RailItem> item;
+    in property <bool> first;
+    in property <bool> last;
+    in property <bool> movable: true;
+    property <bool> can-move: root.movable && root.item.on;
+    height: 40px;
+    IconGlyph { x: 0px; width: 24px; height: 100%; text: Rail.glyph(root.item.kind); font-size: 16px; color: root.item.on ? Theme.text : Theme.faint; }
+    Text { x: 36px; width: parent.width - 36px - (root.movable ? 124px : 48px); height: 100%; text: Rail.name(root.item.kind); font-size: Tokens.fs-body; color: root.item.on ? Theme.text : Theme.faint; vertical-alignment: center; overflow: elide; }
+    if root.can-move && !root.first : IconButton {
+        x: parent.width - 116px; y: 6px; size: 28px; fill: transparent; label: @tr("Move {0} earlier", Rail.name(root.item.kind)); glyph: "\u{E70E}";
+        clicked => { Rail.move-item(root.item.id, -1); }
+    }
+    if root.can-move && !root.last : IconButton {
+        x: parent.width - 84px; y: 6px; size: 28px; fill: transparent; label: @tr("Move {0} later", Rail.name(root.item.kind)); glyph: "\u{E70D}";
+        clicked => { Rail.move-item(root.item.id, 1); }
+    }
+    Switch { x: parent.width - 40px; y: 8px; label: Rail.name(root.item.kind); checked: root.item.on; toggled => { Rail.toggle-item(root.item.id); } }
+}
+
+component ThemeCard inherits Rectangle {
+    in property <int> index;
+    property <{l: string, bg: color, ink: color, ac: color}> t: Themes.all[root.index];
+    property <bool> on: Appearance.theme == root.index;
+    function pick() { if (!root.on) { Appearance.radius = -1; Appearance.theme = root.index; Settings.changed(); } }
+    accessible-role: button; accessible-label: root.t.l; accessible-checkable: true; accessible-checked: root.on;
+    accessible-action-default => { root.pick(); }
+    Rectangle {
+        x: 0; y: 0; width: 100%; height: parent.height - 24px; border-radius: Tokens.r-md;
+        border-width: root.on ? 2px : 1px; border-color: root.on ? Theme.text : Theme.text.with-alpha(ta.has-hover ? 0.4 : 0.14);
+        Rectangle {
+            x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 8px; border-radius: max(0px, Tokens.r-md - 4px); background: root.t.bg; clip: true;
+            if root.index == 1 || root.index == 2 || root.index == 9 : Rectangle { x: 0; y: 0; width: 100%; height: 12px; background: root.index == 1 ? #000080 : (root.index == 2 ? #0058ee : #889bb8); }
+            Rectangle { x: 8px; y: 20px; width: 28px; height: 4px; border-radius: 2px; background: root.t.ink; }
+            Rectangle { x: 8px; y: 28px; width: 20px; height: 4px; border-radius: 2px; background: root.t.ink.with-alpha(0.45); }
+            Rectangle { x: parent.width - 28px; y: parent.height - 16px; width: 20px; height: 8px; border-radius: root.index == 1 || root.index == 5 || root.index == 6 ? 0px : 4px; background: root.t.ac; }
+        }
+    }
+    Text { y: parent.height - 20px; height: 16px; width: 100%; text: root.t.l; font-size: Tokens.fs-caption; font-weight: root.on ? 600 : 400; color: root.on ? Theme.text : Theme.dim; horizontal-alignment: center; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.pick(); } }
+}
+
+export component ThemeGrid inherits Rectangle {
+    property <length> w: (self.width - 4 * 12px) / 5;
+    height: 2 * 88px + 12px;
+    for t[i] in Themes.all : ThemeCard { index: i; x: mod(i, 5) * (root.w + 12px); y: floor(i / 5) * 100px; width: root.w; height: 88px; }
+}

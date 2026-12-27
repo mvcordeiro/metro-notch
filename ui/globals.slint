@@ -7,7 +7,6 @@ export global Theme {
     in-out property <color> on-accent: #001726;
     in-out property <length> corner: 24px;
     in-out property <bool> reduced-motion: false;
-    in-out property <float> scene-t: 0;     // seconds, advanced by src/scene.rs only while a moving scene is on screen
     // Semantic palette (set by src/appearance.rs from the chosen theme)
     in-out property <color> island-bg: #000000;
     in-out property <color> text: #ffffff;
@@ -22,84 +21,59 @@ export global Theme {
     in-out property <color> green: #7ee0a6;
     in-out property <color> amber: #ffb454;
     in-out property <color> pink: #ff7aa8;
-    // Era / aesthetic skin (see ui/skin.slint):
-    // 0 flat, 1 Classic 95/98, 2 Luna XP, 3 Aero Vista, 4 Aero 7, 5 Metro, 6 Windows 10, 7 Windows 11,
-    // 8 Liquid Glass / Spatial, 9 Nothing OS, 10 macOS Aqua, 11 Chameleon, 12 Y2K Chrome,
-    // 13 iOS 6 Skeuomorphism, 14 Frutiger Metro, 15 Catppuccin Mocha, 16 Tokyo Night.
+    // Theme number, see ui/skin.slint
     in-out property <int> skin: 0;
     // weight of large display text (clock, timer, temperature)
-    out property <int> display-weight: self.skin == 1 || self.skin == 2 || self.skin == 12 ? 400
-        : (self.skin == 7 || self.skin == 10 || self.skin == 13 ? 600
-        : (self.skin == 8 || self.skin == 9 || self.skin == 11 || self.skin == 15 || self.skin == 16 ? 500 : 300));
-    out property <float> radius-k: self.skin == 8 ? 2.4
-        : (self.skin == 11 || self.skin == 15 ? 1.35
-        : (self.skin == 10 || self.skin == 13 || self.skin == 14 ? 1.2
-        : (self.skin == 12 ? 0.55
-        : (self.skin == 1 || self.skin == 5 || self.skin == 6 ? 0.0
-        : (self.skin >= 2 && self.skin <= 4 ? 0.6 : 1.0)))));
+    out property <int> display-weight: self.skin == 1 || self.skin == 2 ? 400 : (self.skin >= 3 && self.skin <= 6 ? 300 : 600);
+    out property <float> radius-k: self.skin == 1 || self.skin == 5 || self.skin == 6 ? 0 : (self.skin >= 2 && self.skin <= 4 ? 0.5 : (self.skin == 7 ? 0.75 : (self.skin == 8 ? 1.75 : 1)));
 }
 
-// Design tokens: the only place raw spacing / radius / type / alpha / easing values live. See docs/DESIGN-SYSTEM.md.
+// Design tokens: the only place raw spacing / radius / type / alpha / easing values live. Built on Astryx's scales
+// (astryx.atmeta.com). See docs/DESIGN-SYSTEM.md.
 export global Tokens {
-    // spacing scale (4 / 8 / 12 / 16 / 24)
+    // spacing, 4px grid
     out property <length> s1: 4px;
     out property <length> s2: 8px;
     out property <length> s3: 12px;
     out property <length> s4: 16px;
     out property <length> s6: 24px;
-    // radius scale (outer = inner + padding)
+    // radius: inner 4, element 8, container 12, sheet 16
     out property <length> r-sm: 4px * Theme.radius-k;
-    out property <length> r-md: 6px * Theme.radius-k;
-    out property <length> r-lg: 8px * Theme.radius-k;
+    out property <length> r-md: 8px * Theme.radius-k;
+    out property <length> r-lg: 12px * Theme.radius-k;
     out property <length> r-xl: 12px * Theme.radius-k;
     out property <length> r-2xl: 16px * Theme.radius-k;
-    // type scale
-    out property <length> fs-micro: 11px;
+    // type: 12 meta, 14 body, 20 headings and figures, 28 large figures. Emphasis comes from weight and colour.
+    out property <length> fs-micro: 12px;
     out property <length> fs-caption: 12px;
-    out property <length> fs-label: 13px;
+    out property <length> fs-label: 14px;
     out property <length> fs-body: 14px;
-    out property <length> fs-lead: 16px;
+    out property <length> fs-lead: 14px;
     out property <length> fs-title: 20px;
-    out property <length> fs-stat: 22px;
+    out property <length> fs-stat: 20px;
     out property <length> fs-display: 28px;
     // hit targets
     out property <length> hit-md: 32px;
     out property <length> hit-lg: 40px;
     // fills / outlines are `Theme.text.with-alpha(..)` at one of these steps
-    out property <float> a-wash: 0.08;     // resting quiet fill
-    out property <float> a-fill: 0.12;     // control fill, 1px outlines
-    out property <float> a-strong: 0.2;    // hover, tracks
-    out property <float> a-disabled: 0.4;  // opacity of disabled controls
-    // Press feedback and easing follow the era (Theme.skin): 95–7 controls sink or glow instead of shrinking,
-    // Metro/10 tilt in a little, Windows 11 barely moves, Liquid Glass squishes and springs back.
-    out property <float> press-scale: Theme.skin >= 1 && Theme.skin <= 4 ? 1.0 : (Theme.skin == 7 || Theme.skin == 9 ? 0.98 : (Theme.skin == 8 ? 0.94 : 0.96));
-    out property <easing> ease: Theme.skin == 8 ? cubic-bezier(0.32, 1.25, 0.5, 1)   // Liquid Glass / Spatial spring
-        : Theme.skin == 7 || Theme.skin == 9 ? cubic-bezier(0, 0, 0, 1)            // Fluent / Nothing crisp decelerate
-        : Theme.skin == 5 || Theme.skin == 6 || Theme.skin == 14 ? cubic-bezier(0.1, 0.9, 0.2, 1) // Metro / Frutiger Metro exponential out
-        : (Theme.skin >= 2 && Theme.skin <= 4) || Theme.skin == 10 || Theme.skin == 12 || Theme.skin == 13 ? cubic-bezier(0.25, 0.1, 0.25, 1)
-        : cubic-bezier(0.23, 1, 0.32, 1);
+    out property <float> a-wash: 0.06;     // resting quiet fill
+    out property <float> a-fill: 0.1;      // control fill, 1px outlines
+    out property <float> a-strong: 0.18;   // hover, tracks
+    out property <float> a-disabled: 0.5;  // opacity of disabled controls
+    out property <easing> ease: cubic-bezier(0.24, 1, 0.4, 1);
 }
 
 export global Nav {
-    // 0 home, 1 music, 2 timer, 3 reminders, 4 clipboard, 5 settings, 6 agenda, 7 controls, 8 onboarding (no tab)
+    // 0 home, 1 music, 2 timer, 3 reminders, 4 clipboard, 5 settings, 6 agenda, 7 controls, 8 welcome tour, 9 agents
     in-out property <int> page: 0;
     in-out property <bool> open: false;
-    // Per-page visibility toggles (Settings -> Pages). Settings is always visible.
-    in-out property <bool> show-home: true;
-    in-out property <bool> show-music: true;
-    in-out property <bool> show-timer: true;
-    in-out property <bool> show-reminders: true;
-    in-out property <bool> show-shelf: true;
-    in-out property <bool> show-agenda: true;
-    in-out property <bool> show-controls: true;
-    // Target island size, written by the Rust shell; the Slint island animates toward it.
-    in-out property <length> target-w: 128px;
-    in-out property <length> target-h: 4px;
-    // Size of the page content area (only changes on open/navigate, so content never squashes during close).
+    in-out property <bool> pinned: false;
+    // Panel size, written by the shell (header strip included).
     in-out property <length> page-w: 820px;
     in-out property <length> page-h: 376px;
     callback navigate(int);
     callback request-close();
+    callback toggle-pin();
 }
 
 export global TimerState {
@@ -231,22 +205,19 @@ export global HomeState {
 }
 
 export global Settings {
-    in-out property <length> app-h;          // content height of the current Appearance section (Settings page fits it)
     in-out property <bool> open-on-hover: true;
     in-out property <bool> launch-at-startup: false;
     in-out property <int> hover-delay: 1;   // 0 instant, 1 short(150ms), 2 long(400ms)
     in-out property <int> close-after: 0;   // 0 0.5s, 1 2s, 2 never
     in-out property <int> accent-index: 0;
-    in-out property <int> corners: 1;       // 0 sharp, 1 soft, 2 round
     in-out property <int> motion: 0;        // 0 full, 1 reduced
     in-out property <int> language: 0;      // 0 English, 1 Português (Brasil)
     in-out property <bool> onboarded: false;
-    in-out property <int> sub-tab: 0;      // 0 General, 1 Appearance, 2 Actions, 3 Extras, 4 Calendar
+    in-out property <int> sub-tab: 0;      // 0 Rail, 1 Appearance, 2 General, 3 Messages, 4 Quick actions, 5 Calendar
     in-out property <string> update-status: "";
     in-out property <string> update-version: "";
     in-out property <bool> update-busy: false;
     callback changed();
-    callback sub-changed();
     callback check-update();
     callback install-update();
 }

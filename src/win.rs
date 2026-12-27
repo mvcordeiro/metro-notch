@@ -4,6 +4,9 @@ use std::rc::Rc;
 
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Gdi::{
+    CombineRgn, CreateRectRgn, DeleteObject, SetWindowRgn, RGN_OR,
+};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::*;
 use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
@@ -13,7 +16,6 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum WinEvent {
-    MouseEnter,
     MouseMove, // every WM_MOUSEMOVE over the window (the shell tests it against the visible shape)
     MouseLeave,
     Hotkey,
@@ -26,7 +28,8 @@ pub enum WinEvent {
     PowerStatus,
     Brightness(u32),   // percent
     Volume(u32, bool), // drive-letter mask, arrived (false = removed): WM_DEVICECHANGE
-    Click,
+    Press,             // left button down
+    Click,             // left button up
     MiddleClick,
     Drop, // files dropped; take them with `take_dropped()`
     CaptureLost,
@@ -123,7 +126,19 @@ fn emit(e: WinEvent) {
 }
 
 pub fn find_main() -> Option<HWND> {
-    unsafe { FindWindowW(PCWSTR::null(), w!("Metro Notch")).ok() }
+    // Another Metro Notch may be running (a sandbox next to the installed one): take our own window only.
+    unsafe {
+        let mut after = None;
+        while let Ok(h) = FindWindowExW(None, after, PCWSTR::null(), w!("Metro Notch")) {
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            if pid == std::process::id() {
+                return Some(h);
+            }
+            after = Some(h);
+        }
+        None
+    }
 }
 
 /// Tool window, topmost, never activates, never in the taskbar / Alt-Tab.
@@ -171,11 +186,8 @@ pub fn set_focusable(hwnd: HWND, on: bool) {
     }
 }
 
-pub fn primary_screen_width_px() -> i32 {
-    unsafe { GetSystemMetrics(SM_CXSCREEN) }
-}
-
-pub fn work_area_height_px() -> i32 {
+/// The primary monitor without the taskbar, physical px.
+pub fn work_area() -> RECT {
     unsafe {
         let mut r = RECT::default();
         if SystemParametersInfoW(
@@ -185,10 +197,16 @@ pub fn work_area_height_px() -> i32 {
             SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
         )
         .is_ok()
+            && r.right > r.left
         {
-            (r.bottom - r.top).max(400)
+            r
         } else {
-            GetSystemMetrics(SM_CYSCREEN).max(400)
+            RECT {
+                left: 0,
+                top: 0,
+                right: GetSystemMetrics(SM_CXSCREEN),
+                bottom: GetSystemMetrics(SM_CYSCREEN),
+            }
         }
     }
 }
@@ -207,17 +225,35 @@ pub fn left_button_down() -> bool {
     unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 }
 }
 
-/// Place the window (physical px) on the primary monitor: align 0 left / 1 center / 2 right, plus offsets.
-pub fn place_at(hwnd: HWND, w: i32, h: i32, align: i32, x_off: i32, top: i32) {
-    let sw = primary_screen_width_px();
-    let base = match align {
-        0 => 12,
-        2 => sw - w - 12,
-        _ => (sw - w) / 2,
-    };
-    let x = (base + x_off).clamp(0, (sw - w).max(0));
+/// Place the window, physical px.
+pub fn place(hwnd: HWND, x: i32, y: i32, w: i32, h: i32) {
     unsafe {
-        let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), x, top, w, h, SWP_NOACTIVATE);
+        let mut r = RECT::default();
+        if GetWindowRect(hwnd, &mut r).is_ok()
+            && (r.left, r.top, r.right - r.left, r.bottom - r.top) == (x, y, w, h)
+        {
+            return;
+        }
+        let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), x, y, w, h, SWP_NOACTIVATE);
+    }
+}
+
+/// Limit the window to `rects` (logical px at `scale`): outside them it neither draws nor takes the mouse.
+pub fn set_region(hwnd: HWND, rects: &[crate::dock::Rect], scale: f32) {
+    unsafe {
+        let all = CreateRectRgn(0, 0, 0, 0);
+        for r in rects {
+            let one = CreateRectRgn(
+                (r.x * scale).floor() as i32,
+                (r.y * scale).floor() as i32,
+                ((r.x + r.w) * scale).ceil() as i32,
+                ((r.y + r.h) * scale).ceil() as i32,
+            );
+            let _ = CombineRgn(Some(all), Some(all), Some(one), RGN_OR);
+            let _ = DeleteObject(one.into());
+        }
+        // The system owns the region from here on.
+        let _ = SetWindowRgn(hwnd, Some(all), true);
     }
 }
 
@@ -341,7 +377,6 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     dwHoverTime: 0,
                 };
                 let _ = TrackMouseEvent(&mut tme);
-                emit(WinEvent::MouseEnter);
             }
             emit(WinEvent::MouseMove);
         }
@@ -350,6 +385,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             emit(WinEvent::MouseLeave);
         }
         WM_HOTKEY => emit(WinEvent::Hotkey),
+        WM_LBUTTONDOWN => emit(WinEvent::Press),
         WM_LBUTTONUP => emit(WinEvent::Click),
         WM_MBUTTONUP => emit(WinEvent::MiddleClick),
         WM_CAPTURECHANGED => emit(WinEvent::CaptureLost),
@@ -759,33 +795,29 @@ pub fn user_locale_is_portuguese() -> bool {
     n > 2 && String::from_utf16_lossy(&buf[..2]).eq_ignore_ascii_case("pt")
 }
 
-/// Cursor position relative to the window's top-left and the window size, all physical px.
-pub fn cursor_rel(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
+/// Stands in for the real cursor while `shots.rs` drives the app.
+#[cfg(debug_assertions)]
+pub static FAKE_CURSOR: std::sync::Mutex<Option<(i32, i32)>> = std::sync::Mutex::new(None);
+
+/// Cursor on the desktop, physical px.
+pub fn cursor_pos() -> Option<(i32, i32)> {
+    #[cfg(debug_assertions)]
+    if let Some(p) = *FAKE_CURSOR.lock().unwrap() {
+        return Some(p);
+    }
     unsafe {
         let mut pt = POINT::default();
-        let mut r = RECT::default();
-        if GetCursorPos(&mut pt).is_err() || GetWindowRect(hwnd, &mut r).is_err() {
-            return None;
-        }
-        Some((
-            pt.x - r.left,
-            pt.y - r.top,
-            r.right - r.left,
-            r.bottom - r.top,
-        ))
+        GetCursorPos(&mut pt).ok()?;
+        Some((pt.x, pt.y))
     }
 }
 
-/// True if the cursor is currently inside the window rectangle.
-pub fn cursor_in_window(hwnd: HWND) -> bool {
-    unsafe {
-        let mut pt = POINT::default();
-        let mut r = RECT::default();
-        if GetCursorPos(&mut pt).is_err() || GetWindowRect(hwnd, &mut r).is_err() {
-            return false;
-        }
-        pt.x >= r.left && pt.x < r.right && pt.y >= r.top && pt.y < r.bottom
-    }
+/// Cursor relative to the window's top-left, physical px.
+pub fn cursor_rel(hwnd: HWND) -> Option<(i32, i32)> {
+    let (x, y) = cursor_pos()?;
+    let mut r = RECT::default();
+    unsafe { GetWindowRect(hwnd, &mut r).ok()? };
+    Some((x - r.left, y - r.top))
 }
 
 /// Installed font family names (sorted, deduplicated, no vertical "@" variants).
@@ -840,6 +872,15 @@ pub fn system_fonts() -> Vec<String> {
     out.sort_by_key(|s| s.to_lowercase());
     out.dedup();
     out
+}
+
+/// True when the computer runs on mains power.
+pub fn plugged_in() -> bool {
+    let mut s = windows::Win32::System::Power::SYSTEM_POWER_STATUS::default();
+    // SAFETY: Windows fills the struct we own.
+    unsafe {
+        windows::Win32::System::Power::GetSystemPowerStatus(&mut s).is_ok() && s.ACLineStatus == 1
+    }
 }
 
 #[cfg(test)]

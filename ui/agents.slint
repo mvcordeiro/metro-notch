@@ -1,5 +1,6 @@
 import { Theme, Tokens } from "globals.slint";
 import { Skin } from "skin.slint";
+import { Button, Segmented, IconButton } from "widgets.slint";
 
 export struct AgentItem {
     id: string,
@@ -14,6 +15,12 @@ export struct AgentItem {
     bar1-label: string,
     bar2-label: string,
     updated-at: string,
+    group: string,          // what the numbers above count, when there is a second group; else ""
+    other-group: string,
+    other-h5-pct: float,
+    other-wk-pct: float,
+    other-reset-5h: string,
+    other-reset-wk: string,
 }
 
 export global AgentsState {
@@ -39,7 +46,8 @@ export component AgentLogo inherits Rectangle {
     in property <string> id;
     in property <string> name;
     in property <length> size: 14px;
-    property <bool> is-agy: root.id == "antigravity" || root.id == "antigravity-gemini" || root.id == "antigravity-claude";
+    in property <color> ink: Theme.text;
+    property <bool> is-agy: root.id == "antigravity";
     property <bool> known: root.is-agy || root.id == "claude" || root.id == "codex" || root.id == "copilot"
         || root.id == "gemini" || root.id == "grok" || root.id == "opencode"
         || root.id == "cursor" || root.id == "windsurf" || root.id == "aider";
@@ -66,37 +74,37 @@ export component AgentLogo inherits Rectangle {
 
     // Monochrome official SVGs (colorized to match active theme foreground)
     if root.id == "codex" : Image {
-        width: 100%; height: 100%; image-fit: contain; colorize: Theme.text;
+        width: 100%; height: 100%; image-fit: contain; colorize: root.ink;
         source: @image-url("assets/agents/codex.svg");
     }
     if root.id == "copilot" : Image {
-        width: 100%; height: 100%; image-fit: contain; colorize: Theme.text;
+        width: 100%; height: 100%; image-fit: contain; colorize: root.ink;
         source: @image-url("assets/agents/copilot.svg");
     }
     if root.id == "grok" : Image {
-        width: 100%; height: 100%; image-fit: contain; colorize: Theme.text;
+        width: 100%; height: 100%; image-fit: contain; colorize: root.ink;
         source: @image-url("assets/agents/grok.svg");
     }
     if root.id == "opencode" : Image {
-        width: 100%; height: 100%; image-fit: contain; colorize: Theme.text;
+        width: 100%; height: 100%; image-fit: contain; colorize: root.ink;
         source: @image-url("assets/agents/opencode.svg");
     }
     if root.id == "cursor" : Image {
-        width: 100%; height: 100%; image-fit: contain; colorize: Theme.text;
+        width: 100%; height: 100%; image-fit: contain; colorize: root.ink;
         source: @image-url("assets/agents/cursor.svg");
     }
     if root.id == "windsurf" : Image {
-        width: 100%; height: 100%; image-fit: contain; colorize: Theme.text;
+        width: 100%; height: 100%; image-fit: contain; colorize: root.ink;
         source: @image-url("assets/agents/windsurf.svg");
     }
 
     // Fallback badge for unrecognized agents
     if !root.known : Rectangle {
         width: 100%; height: 100%; border-radius: 3px;
-        background: Theme.text.with-alpha(0.14);
+        background: root.ink.with-alpha(0.14);
         Text {
             text: "Ag";
-            color: Theme.text; font-size: 9px; font-weight: 700;
+            color: root.ink; font-size: root.size * 0.6; font-weight: 700;
             horizontal-alignment: center; vertical-alignment: center;
         }
     }
@@ -125,7 +133,7 @@ component UsageBar inherits Rectangle {
                 Rectangle {
                     x: 0; y: 0; height: parent.height; border-radius: 3px;
                     width: root.shown-pct < 0 ? 0px : parent.width * clamp(root.shown-pct / 100.0, 0.0, 1.0);
-                    background: root.warn-high ? #FF5A5F : root.warn-mid ? #F59E0B : Theme.accent;
+                    background: root.warn-high ? Theme.pink : root.warn-mid ? Theme.amber : Theme.text;
                     animate width { duration: 220ms; easing: Tokens.ease; }
                 }
             }
@@ -133,93 +141,50 @@ component UsageBar inherits Rectangle {
         Text {
             text: root.shown-pct < 0 ? "--" : (Math.round(root.shown-pct) + "%");
             width: 34px; horizontal-alignment: right;
-            color: root.warn-high ? #FF5A5F : Theme.text;
+            color: root.warn-high ? Theme.pink : Theme.text;
             font-size: Tokens.fs-caption; font-weight: 600; vertical-alignment: center;
         }
         if root.reset-at != "" : Text {
             text: root.reset-at;
             width: min(self.preferred-width, 64px);
             horizontal-alignment: right;
-            color: Theme.dim; font-size: 10px; vertical-alignment: center; overflow: elide;
+            color: Theme.dim; font-size: Tokens.fs-caption; vertical-alignment: center; overflow: elide;
         }
     }
 }
 
-component SourceBadge inherits Rectangle {
-    in property <int> mode;
-    height: 18px;
-    width: max(40px, btxt.preferred-width + 12px);
-    border-radius: 9px;
-    background: root.mode == 0 ? Theme.accent.with-alpha(0.18) : Theme.text.with-alpha(0.08);
-    border-width: 1px;
-    border-color: root.mode == 0 ? Theme.accent.with-alpha(0.35) : Theme.text.with-alpha(0.12);
-    btxt := Text {
-        text: root.mode == 0 ? @tr("Quota") : root.mode == 1 ? @tr("Local") : "CLI";
-        color: root.mode == 0 ? Theme.accent-text : Theme.dim;
-        font-size: 10px; font-weight: 600;
-        horizontal-alignment: center; vertical-alignment: center;
+// Two bars under the name of the models they count.
+component GroupUsage inherits HorizontalLayout {
+    in property <string> name;
+    in property <float> h5;
+    in property <float> wk;
+    in property <string> reset-5h;
+    in property <string> reset-wk;
+    spacing: 8px; horizontal-stretch: 1; min-width: 0px; preferred-width: 0px;
+    Text { width: 72px; height: 20px; text: root.name; color: Theme.text; font-size: Tokens.fs-caption; font-weight: 600; vertical-alignment: center; overflow: elide; }
+    VerticalLayout {
+        spacing: 4px; horizontal-stretch: 1;
+        UsageBar { label: "5h"; pct: root.h5; reset-at: root.reset-5h; }
+        UsageBar { label: "7d"; pct: root.wk; reset-at: root.reset-wk; }
     }
 }
 
 export component AgentsPage inherits Rectangle {
     VerticalLayout {
-        padding: Skin.page-pad;
-        spacing: 10px;
+        padding-left: Skin.page-pad; padding-right: Skin.page-pad; padding-top: 4px; padding-bottom: 20px;
+        spacing: Tokens.s3;
         HorizontalLayout {
-            height: 26px;
-            spacing: 8px;
+            height: 32px; spacing: Tokens.s2;
             Text {
-                text: @tr("AI Agents · Sync: ") + AgentsState.last-sync;
-                color: Theme.text; font-size: Tokens.fs-body; font-weight: 600;
-                vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
+                text: AgentsState.refreshing ? @tr("Updating") : @tr("Updated {0}", AgentsState.last-sync);
+                color: Theme.dim; font-size: Tokens.fs-caption; vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
             }
-            if AgentsState.hidden-count > 0 : Rectangle {
-                width: max(96px, restore-txt.preferred-width + 20px); height: 24px;
-                border-radius: Tokens.r-sm;
-                background: restore-ta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-fill);
-                border-width: 1px; border-color: Theme.text.with-alpha(Tokens.a-strong);
-                restore-txt := Text {
-                    text: @tr("Restore defaults");
-                    color: Theme.text; font-size: Tokens.fs-caption;
-                    horizontal-alignment: center; vertical-alignment: center;
-                }
-                restore-ta := TouchArea { mouse-cursor: pointer; clicked => { AgentsState.restore-defaults(); } }
-            }
-            Rectangle {
-                width: max(96px, clq-txt.preferred-width + 18px); height: 24px;
-                border-radius: Tokens.r-sm;
-                background: AgentsState.claude-quota-opt-in ? Theme.accent.with-alpha(0.22) : (clq-ta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-fill));
-                border-width: 1px; border-color: AgentsState.claude-quota-opt-in ? Theme.accent.with-alpha(0.5) : Theme.text.with-alpha(Tokens.a-strong);
-                clq-txt := Text {
-                    text: AgentsState.claude-quota-opt-in ? @tr("Claude API: On") : @tr("Claude API: Off");
-                    color: AgentsState.claude-quota-opt-in ? Theme.accent-text : Theme.dim; font-size: Tokens.fs-caption;
-                    horizontal-alignment: center; vertical-alignment: center;
-                }
-                clq-ta := TouchArea { mouse-cursor: pointer; clicked => { AgentsState.toggle-claude-quota(); } }
-            }
-            Rectangle {
-                width: max(74px, ref-txt.preferred-width + 20px); height: 24px;
-                border-radius: Tokens.r-sm;
-                background: ref-ta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-fill);
-                border-width: 1px; border-color: Theme.text.with-alpha(Tokens.a-strong);
-                ref-txt := Text {
-                    text: AgentsState.refreshing ? "..." : @tr("Refresh");
-                    color: Theme.text; font-size: Tokens.fs-caption;
-                    horizontal-alignment: center; vertical-alignment: center;
-                }
-                ref-ta := TouchArea { mouse-cursor: pointer; clicked => { AgentsState.refresh-now(); } }
-            }
-            Rectangle {
-                width: max(116px, mode-txt.preferred-width + 20px); height: 24px;
-                border-radius: Tokens.r-sm;
-                background: mode-ta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : Theme.text.with-alpha(Tokens.a-fill);
-                border-width: 1px; border-color: Theme.text.with-alpha(Tokens.a-strong);
-                mode-txt := Text {
-                    text: AgentsState.show-remaining ? @tr("Show: Remaining") : @tr("Show: Used");
-                    color: Theme.text; font-size: Tokens.fs-caption;
-                    horizontal-alignment: center; vertical-alignment: center;
-                }
-                mode-ta := TouchArea { mouse-cursor: pointer; clicked => { AgentsState.show-remaining = !AgentsState.show-remaining; AgentsState.show-mode-changed(); } }
+            if AgentsState.hidden-count > 0 : Button { ghost: true; label: @tr("Restore defaults"); clicked => { AgentsState.restore-defaults(); } }
+            Button { ghost: true; label: AgentsState.claude-quota-opt-in ? @tr("Claude API: On") : @tr("Claude API: Off"); clicked => { AgentsState.toggle-claude-quota(); } }
+            Button { ghost: true; label: @tr("Refresh"); enabled: !AgentsState.refreshing; clicked => { AgentsState.refresh-now(); } }
+            Segmented {
+                width: 192px; options: [@tr("Used"), @tr("Remaining")]; current: AgentsState.show-remaining ? 1 : 0;
+                picked(i) => { if (AgentsState.show-remaining != (i == 1)) { AgentsState.show-remaining = i == 1; AgentsState.show-mode-changed(); } }
             }
         }
 
@@ -233,56 +198,48 @@ export component AgentsPage inherits Rectangle {
         }
 
         if AgentsState.agents.length > 0 : Flickable {
-            property <length> col-gap: 10px;
-            property <length> row-gap: 10px;
+            property <length> col-gap: 12px;
+            property <length> row-gap: 12px;
             property <length> card-w: max(180px, (self.width - self.col-gap) / 2);
-            property <length> card-h: 98px;
-            property <int> row-count: Math.floor((AgentsState.agents.length + 1) / 2);
+            property <length> card-h: 104px;
+            // an agent with two groups of quotas takes a whole row; the list is sorted, so it can only be the first
+            property <int> wide: AgentsState.agents[0].other-group != "" ? 1 : 0;
+            property <int> row-count: Math.floor((AgentsState.agents.length + self.wide + 1) / 2);
             vertical-stretch: 1;
             content-width: self.width;
             content-height: self.row-count * self.card-h + max(0, self.row-count - 1) * self.row-gap + 4px;
             for ag[i] in AgentsState.agents : Rectangle {
-                x: Math.mod(i, 2) * (parent.card-w + parent.col-gap);
-                y: Math.floor(i / 2) * (parent.card-h + parent.row-gap);
-                width: parent.card-w;
+                property <bool> w: i == 0 && parent.wide == 1;
+                x: self.w ? 0px : Math.mod(i + parent.wide, 2) * (parent.card-w + parent.col-gap);
+                y: Math.floor((i + (self.w ? 0 : parent.wide)) / 2) * (parent.card-h + parent.row-gap);
+                width: self.w ? parent.width : parent.card-w;
                 height: parent.card-h;
-                border-radius: Tokens.r-md;
-                background: Theme.light-mode ? Theme.tile : Theme.text.with-alpha(Tokens.a-fill);
-                border-width: 1px;
-                border-color: Theme.light-mode ? Theme.tile-border : Theme.text.with-alpha(Tokens.a-strong);
+                border-radius: Tokens.r-lg;
+                background: Skin.tile;
+                border-width: Skin.tile-border-w; border-color: Skin.tile-border;
                 VerticalLayout {
                     padding: 12px;
                     spacing: 8px;
                     HorizontalLayout {
-                        height: 22px;
+                        height: 24px;
                         spacing: 8px;
                         alignment: stretch;
                         Rectangle {
-                            width: 16px; height: 22px;
-                            AgentLogo { x: 0; y: 3px; id: ag.id; name: ag.name; size: 16px; }
+                            width: 16px; height: 24px;
+                            AgentLogo { x: 0; y: 4px; id: ag.id; name: ag.name; size: 16px; }
                         }
                         Text {
                             text: ag.name; color: Theme.text; font-size: Tokens.fs-body; font-weight: 600;
                             vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
                         }
-                        Rectangle {
-                            width: sb.width; height: 22px;
-                            sb := SourceBadge { y: 2px; mode: ag.limit-mode; }
-                        }
-                        Rectangle {
-                            width: 20px; height: 20px; y: 1px; border-radius: 4px;
-                            background: hide-ta.has-hover ? Theme.text.with-alpha(Tokens.a-strong) : transparent;
-                            Text {
-                                text: "×"; color: hide-ta.has-hover ? Theme.text : Theme.dim; font-size: 13px;
-                                horizontal-alignment: center; vertical-alignment: center;
-                            }
-                            hide-ta := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { AgentsState.hide-agent(ag.id); }
-                            }
-                        }
+                        IconButton { size: 24px; fill: transparent; glyph: "\u{E711}"; label: @tr("Hide {0}", ag.name); clicked => { AgentsState.hide-agent(ag.id); } }
                     }
-                    if ag.limit-mode == 0 : VerticalLayout {
+                    if ag.limit-mode == 0 && ag.other-group != "" : HorizontalLayout {
+                        spacing: 24px;
+                        GroupUsage { name: ag.group; h5: ag.h5-pct; wk: ag.wk-pct; reset-5h: ag.reset-5h; reset-wk: ag.reset-wk; }
+                        GroupUsage { name: ag.other-group; h5: ag.other-h5-pct; wk: ag.other-wk-pct; reset-5h: ag.other-reset-5h; reset-wk: ag.other-reset-wk; }
+                    }
+                    if ag.limit-mode == 0 && ag.other-group == "" : VerticalLayout {
                         spacing: 4px;
                         UsageBar { label: ag.bar1-label != "" ? ag.bar1-label : "5h"; pct: ag.h5-pct; reset-at: ag.reset-5h; }
                         if ag.wk-pct >= 0 || ag.bar2-label != "" : UsageBar { label: ag.bar2-label != "" ? ag.bar2-label : "7d"; pct: ag.wk-pct; reset-at: ag.reset-wk; }
@@ -293,7 +250,7 @@ export component AgentsPage inherits Rectangle {
                             height: 20px; spacing: 8px;
                             Text { text: "5h"; width: 22px; color: Theme.dim; font-size: Tokens.fs-caption; font-weight: 600; vertical-alignment: center; }
                             Text { text: ag.usage-5h; color: Theme.text; font-size: Tokens.fs-caption; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-                            if ag.updated-at != "" : Text { text: ag.updated-at; color: Theme.dim; font-size: 10px; vertical-alignment: center; }
+                            if ag.updated-at != "" : Text { text: ag.updated-at; color: Theme.dim; font-size: Tokens.fs-caption; vertical-alignment: center; }
                         }
                         HorizontalLayout {
                             height: 20px; spacing: 8px;
@@ -309,7 +266,7 @@ export component AgentsPage inherits Rectangle {
                             vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
                         }
                         if ag.updated-at != "" : Text {
-                            text: ag.updated-at; color: Theme.dim; font-size: 10px; vertical-alignment: center;
+                            text: ag.updated-at; color: Theme.dim; font-size: Tokens.fs-caption; vertical-alignment: center;
                         }
                     }
                 }

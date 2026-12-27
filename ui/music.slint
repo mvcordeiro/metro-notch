@@ -20,7 +20,7 @@ export component MusicPage inherits Rectangle {
             x: 0px; y: 0px; width: 168px; height: 168px;
             border-radius: Tokens.r-sm;
             clip: true;
-            background: Theme.pink.with-alpha(0.2);
+            background: Theme.text.with-alpha(Tokens.a-fill);
             if MusicState.has-art : Image {
                 source: MusicState.art;
                 width: parent.width; height: parent.height;
@@ -30,7 +30,7 @@ export component MusicPage inherits Rectangle {
                 width: 56px; height: 56px; viewbox-width: 24; viewbox-height: 24;
                 x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
                 commands: "M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z";
-                stroke: Theme.pink; stroke-width: 1.5px; fill: transparent;
+                stroke: Theme.dim; stroke-width: 1.5px; fill: transparent;
             }
         }
         Rectangle { x: 0px; y: 176px; width: 168px; height: 40px;
@@ -108,7 +108,7 @@ export component MusicPage inherits Rectangle {
                 alignment: center; spacing: Tokens.s1;
                 visible: MusicState.has-lyrics && Prefs.show-lyrics;
                 Text { text: MusicState.lyrics.prev; color: Theme.text.with-alpha(0.35); font-size: Tokens.fs-label; height: 18px; overflow: elide; }
-                Text { text: MusicState.lyrics.cur; color: Theme.text; font-size: 24px; font-weight: Theme.display-weight; font-family: Theme.font-light; height: 34px; overflow: elide; }
+                Text { text: MusicState.lyrics.cur; color: Theme.text; font-size: Tokens.fs-title; font-weight: Theme.display-weight; font-family: Theme.font-light; height: 34px; overflow: elide; }
                 Text { text: MusicState.lyrics.next; color: Theme.text.with-alpha(0.55); font-size: Tokens.fs-body; height: 20px; overflow: elide; }
                 Text { text: MusicState.lyrics.next2; color: Theme.text.with-alpha(0.35); font-size: Tokens.fs-label; height: 18px; overflow: elide; }
             }

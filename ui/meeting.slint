@@ -1,6 +1,5 @@
-import { Button } from "std-widgets.slint";
 import { Theme, Tokens } from "globals.slint";
-import { IconGlyph } from "widgets.slint";
+import { IconGlyph, Button } from "widgets.slint";
 
 export global MeetingState {
     in-out property <bool> show;
@@ -23,7 +22,7 @@ export component MeetingHud inherits Rectangle {
         padding-left: Tokens.s2;
         padding-right: Tokens.s2;
         spacing: Tokens.s2;
-        IconGlyph { text: "\u{E714}"; width: 24px; color: Theme.accent; }
+        IconGlyph { text: "\u{E714}"; width: 24px; color: Theme.text; }
         Text {
             text: MeetingState.title; color: Theme.text;
             vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
@@ -32,11 +31,11 @@ export component MeetingHud inherits Rectangle {
             text: MeetingState.elapsed; color: Theme.dim; vertical-alignment: center;
         }
         if MeetingState.active && MeetingState.has-mic : Button {
-            text: MeetingState.muted ? @tr("Unmute microphone") : @tr("Mute microphone");
+            label: MeetingState.muted ? @tr("Unmute microphone") : @tr("Mute microphone");
             clicked => { MeetingState.toggle-mic(); }
         }
         if MeetingState.can-join : Button {
-            text: @tr("Join meeting");
+            primary: true; label: @tr("Join meeting");
             clicked => { MeetingState.join(); }
         }
     }

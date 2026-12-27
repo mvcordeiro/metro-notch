@@ -10,12 +10,11 @@ export component ShelfPage inherits Rectangle {
     Enter {
     index: 0; width: parent.width; height: parent.height;
     VerticalLayout {
-        padding-left: max(30px, Skin.page-pad); padding-right: max(30px, Skin.page-pad);
+        padding-left: Skin.page-pad; padding-right: Skin.page-pad;
         padding-top: 4px; padding-bottom: 10px; spacing: 0px;
         Rectangle {
             height: 40px;
-            Text { x: 0; text: @tr("Clipboard"); color: Theme.text; font-size: 24px; font-weight: Theme.display-weight; font-family: Theme.font-light; vertical-alignment: center; }
-            Text { x: 124px; text: ShelfState.paused ? @tr("Paused") : @tr("{0} items", ShelfState.clips.length); color: Theme.faint; font-size: Tokens.fs-caption; vertical-alignment: center; }
+            Text { x: 0px; text: ShelfState.paused ? @tr("Paused") : @tr("{0} items", ShelfState.clips.length); color: Theme.faint; font-size: Tokens.fs-caption; vertical-alignment: center; }
             HorizontalLayout {
                 alignment: end; spacing: Tokens.s2; padding-top: Tokens.s1; padding-bottom: Tokens.s1;
                 Segmented {

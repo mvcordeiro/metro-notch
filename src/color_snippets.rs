@@ -8,7 +8,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use slint::{Color, ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 
-use crate::chameleon::{format_hex, format_oklch, Rgb};
+use crate::color::{format_hex, format_oklch, Rgb};
 use crate::shell::Shell;
 use crate::{ColorSnippetsState, ColorSwatch, MainWindow, QuickSnippet};
 

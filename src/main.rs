@@ -11,9 +11,10 @@ mod auto_theme;
 mod bt_battery;
 mod calc;
 mod camera_mirror;
-mod chameleon;
+mod color;
 mod color_snippets;
 mod controls;
+mod dock;
 mod events;
 mod files;
 mod gh_pulse;
@@ -27,14 +28,17 @@ mod music;
 mod ocr;
 mod onboarding;
 mod prefs;
+mod rail;
 mod reminders;
-mod scene;
 mod settings;
 mod shelf;
 mod shell;
+#[cfg(debug_assertions)]
+mod shots;
 mod sysinfo;
 mod timer;
 mod updater;
+mod wallpaper;
 mod weather;
 mod wifi;
 mod win;
@@ -103,8 +107,10 @@ fn main() {
                     color_snippets::init(&ui, &shell);
                     calc::init(&ui, &shell);
                     gh_pulse::init(&ui, &shell);
-                    scene::init(&ui, &shell);
+                    rail::init(&ui, &shell);
                     t2.stop();
+                    #[cfg(debug_assertions)]
+                    shots::init(&ui, &shell);
                     // Dev/screenshot aid: NOTCH_PAGE=<n> opens the island on that page and keeps it open.
                     if let Some(n) = std::env::var("NOTCH_PAGE")
                         .ok()
@@ -121,7 +127,6 @@ fn main() {
                             move || {
                                 if let (Some(sub), Some(ui)) = (sub, w.upgrade()) {
                                     ui.global::<Settings>().set_sub_tab(sub);
-                                    ui.global::<Settings>().invoke_sub_changed();
                                 }
                                 sh.open(Some(n));
                                 // NOTCH_STEP=<n> jumps the onboarding tour to that step.

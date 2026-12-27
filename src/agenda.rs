@@ -604,6 +604,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
             .collect();
         s.raw = raw;
         s.links = links;
+        s.view_days = crate::prefs::agenda_days();
     });
     let g = ui.global::<AgendaState>();
     render(ui);
@@ -693,6 +694,7 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
                 _ => 1,
             };
             st(|s| s.view_days = vd);
+            crate::prefs::set_agenda_days(vd, &ui);
             render(&ui);
         });
     }

@@ -878,6 +878,7 @@ pub fn init(ui: &MainWindow, _shell: &Shell) {
             if let Some(ui) = st.ui.upgrade() {
                 let g = ui.global::<ShelfState>();
                 g.set_paused(!g.get_paused());
+                ui.global::<crate::Prefs>().invoke_changed();
             }
         })
     });

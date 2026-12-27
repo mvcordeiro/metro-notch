@@ -26,6 +26,8 @@ struct File {
     hidden_agents: Vec<String>,
     claude_quota_opt_in: bool,
     agents_show_remaining: bool,
+    agenda_days: i32,
+    clipboard_paused: bool,
 }
 
 impl Default for File {
@@ -44,6 +46,8 @@ impl Default for File {
             hidden_agents: vec![],
             claude_quota_opt_in: false,
             agents_show_remaining: false,
+            agenda_days: 1,
+            clipboard_paused: false,
         }
     }
 }
@@ -62,6 +66,38 @@ static HIDDEN_AGENTS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec:
 static CLAUDE_QUOTA_OPT_IN: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 static AGENTS_SHOW_REMAINING: AtomicBool = AtomicBool::new(false);
+static AGENDA_DAYS: AtomicI32 = AtomicI32::new(1);
+
+fn clamp_days(v: i32) -> i32 {
+    if matches!(v, 1 | 3 | 5 | 7) {
+        v
+    } else {
+        1
+    }
+}
+
+/// Days the Agenda page shows side by side.
+pub fn agenda_days() -> i32 {
+    AGENDA_DAYS.load(Ordering::Relaxed)
+}
+
+pub fn set_agenda_days(v: i32, ui: &MainWindow) {
+    AGENDA_DAYS.store(clamp_days(v), Ordering::Relaxed);
+    ui.global::<Prefs>().invoke_changed();
+}
+
+/// Before the rail grouped them, Antigravity's two sets of quotas could be hidden one by one.
+fn clean_hidden(list: Vec<String>) -> Vec<String> {
+    let gemini = list.iter().any(|h| h == "antigravity-gemini");
+    let mut out: Vec<String> = list
+        .into_iter()
+        .filter(|h| !h.starts_with("antigravity-"))
+        .collect();
+    if gemini && !out.iter().any(|h| h == "antigravity") {
+        out.push("antigravity".into());
+    }
+    out
+}
 
 pub fn agents_show_remaining() -> bool {
     AGENTS_SHOW_REMAINING.load(Ordering::Relaxed)
@@ -108,10 +144,13 @@ pub fn init(ui: &MainWindow) {
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default();
     if let Ok(mut g) = HIDDEN_AGENTS.lock() {
-        *g = f.hidden_agents.clone();
+        *g = clean_hidden(f.hidden_agents.clone());
     }
     CLAUDE_QUOTA_OPT_IN.store(f.claude_quota_opt_in, std::sync::atomic::Ordering::Relaxed);
     AGENTS_SHOW_REMAINING.store(f.agents_show_remaining, Ordering::Relaxed);
+    AGENDA_DAYS.store(clamp_days(f.agenda_days), Ordering::Relaxed);
+    ui.global::<crate::ShelfState>()
+        .set_paused(f.clipboard_paused);
     // Home layout: migrate the old show/hide flags into the default grid when no layout was saved yet
     let layout = f.home_layout.clone().or_else(|| {
         if f.home_weather && f.home_next && f.home_music {
@@ -170,6 +209,8 @@ pub fn init(ui: &MainWindow) {
                 hidden_agents: hidden_agents(),
                 claude_quota_opt_in: claude_quota_opt_in(),
                 agents_show_remaining: agents_show_remaining(),
+                agenda_days: agenda_days(),
+                clipboard_paused: ui.global::<crate::ShelfState>().get_paused(),
             };
             let cols_changed = COLS.swap(f.shelf_cols, Ordering::Relaxed) != f.shelf_cols;
             LYRICS.store(f.show_lyrics, Ordering::Relaxed);
@@ -254,6 +295,19 @@ mod tests {
         assert_eq!((f.shelf_cols, f.stat_style), (4, 0));
         assert_eq!(f.remind_presets, vec![15, 60, 180]);
         assert!(f.home_layout.is_none() && !f.home_edit_seen);
+    }
+
+    #[test]
+    fn agenda_view_and_hidden_agents_are_checked() {
+        let f: File = serde_json::from_str(r#"{"agenda_days":5}"#).unwrap();
+        assert_eq!(clamp_days(f.agenda_days), 5);
+        assert_eq!((clamp_days(0), clamp_days(4), clamp_days(7)), (1, 1, 7));
+        let hidden = |l: &[&str]| clean_hidden(l.iter().map(|s| s.to_string()).collect());
+        assert_eq!(
+            hidden(&["codex", "antigravity-gemini", "antigravity-claude"]),
+            ["codex", "antigravity"]
+        );
+        assert!(hidden(&["antigravity-claude"]).is_empty());
     }
 
     #[test]

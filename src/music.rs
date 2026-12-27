@@ -164,20 +164,25 @@ fn demo(ui: &MainWindow) {
 }
 
 /// Start or stop the progress ticker according to visibility and playback state.
-fn sync_tick(ui: &MainWindow) {
+pub fn sync_tick(ui: &MainWindow) {
     let nav = ui.global::<Nav>();
-    let want = nav.get_open()
-        && (nav.get_page() == 0 || nav.get_page() == 1)
-        && LOCAL.with(|l| l.borrow().playing);
+    let page = nav.get_open() && (nav.get_page() == 0 || nav.get_page() == 1);
+    // The rail's ring moves by a hair every few seconds; a page or a bubble shows the running time.
+    let every = if page || ui.global::<crate::Rail>().get_glance() {
+        250
+    } else {
+        5000
+    };
+    let want = (page || crate::rail::wants_music(ui)) && LOCAL.with(|l| l.borrow().playing);
     TICK.with(|t| {
         if !want {
             t.stop();
-        } else if !t.running() {
+        } else if !t.running() || t.interval() != Duration::from_millis(every) {
             render(ui);
             let weak = ui.as_weak();
             t.start(
                 slint::TimerMode::Repeated,
-                Duration::from_millis(250),
+                Duration::from_millis(every),
                 move || {
                     if let Some(ui) = weak.upgrade() {
                         render(&ui);
@@ -256,7 +261,6 @@ fn apply(ui: &MainWindow, snap: Snapshot) {
         st.set_app_name(SharedString::new());
         st.set_has_art(false);
         st.set_art(Default::default());
-        crate::chameleon::set_music_art(None);
         LOCAL.with(|l| *l.borrow_mut() = Local::default());
     } else {
         if let Some(p) = snap.props {
@@ -269,16 +273,10 @@ fn apply(ui: &MainWindow, snap: Snapshot) {
             st.set_app_name(p.app.into());
             match p.art {
                 Some(buf) => {
-                    crate::chameleon::set_music_art(Some((
-                        buf.as_bytes(),
-                        buf.width(),
-                        buf.height(),
-                    )));
                     st.set_art(slint::Image::from_rgba8(buf));
                     st.set_has_art(true);
                 }
                 None => {
-                    crate::chameleon::set_music_art(None);
                     st.set_art(Default::default());
                     st.set_has_art(false);
                 }

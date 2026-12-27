@@ -92,7 +92,6 @@ export component RemindersPage inherits Rectangle {
                     x: parent.width - 40px; y: 4px; width: 32px; height: 32px; border-radius: Tokens.r-2xl;
                     background: root.mins > 0 ? Theme.accent : (bell.has-hover || root.pick-open ? Theme.text.with-alpha(Tokens.a-fill) : transparent);
                     accessible-role: button; accessible-label: @tr("Remind me in…");
-                    transform-scale: bell.pressed ? Tokens.press-scale : 1.0;
                     animate background { duration: Motion.fast; }
                     Path {
                         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2 - 1px; width: 16px; height: 16px;
