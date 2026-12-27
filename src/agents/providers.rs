@@ -104,13 +104,13 @@ pub fn all_providers() -> Vec<Box<dyn AgentProvider>> {
     ]
 }
 
-fn home_dir() -> Option<PathBuf> {
+pub(super) fn home_dir() -> Option<PathBuf> {
     std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .map(PathBuf::from)
 }
 
-fn find_bin(names: &[&str]) -> Option<PathBuf> {
+pub(super) fn find_bin(names: &[&str]) -> Option<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Some(path) = std::env::var_os("PATH") {
         dirs.extend(std::env::split_paths(&path));
@@ -176,7 +176,7 @@ pub fn local_hhmm() -> String {
 }
 
 /// Parse an RFC3339 UTC timestamp (`YYYY-MM-DDTHH:MM:SSZ`) into Unix epoch seconds.
-fn parse_iso_utc_epoch(s: &str) -> Option<i64> {
+pub(super) fn parse_iso_utc_epoch(s: &str) -> Option<i64> {
     let b = s.as_bytes();
     if b.len() < 19
         || b[4] != b'-'
@@ -235,8 +235,13 @@ fn format_reset_iso_at(s: &str, now_epoch: i64) -> String {
 
 fn run_with_timeout(bin: &Path, args: &[&str], timeout: Duration) -> Option<String> {
     let mut cmd = Command::new(bin);
-    cmd.args(args)
-        .stdin(Stdio::null())
+    cmd.args(args);
+    run_command(cmd, timeout)
+}
+
+/// What a program prints, with nothing to read and no window. None when it fails or takes too long.
+pub(super) fn run_command(mut cmd: Command, timeout: Duration) -> Option<String> {
+    cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     #[cfg(windows)]
@@ -733,54 +738,6 @@ impl AgentProvider for CodexProvider {
     }
 }
 
-fn fetch_claude_oauth_quota(home: &Path, now_epoch: i64) -> Option<(f32, f32, String, String)> {
-    let cred_path = home.join(".claude").join(".credentials.json");
-    let text = std::fs::read_to_string(cred_path).ok()?;
-    let v = serde_json::from_str::<serde_json::Value>(&text).ok()?;
-    let token = v
-        .pointer("/claudeAiOauth/accessToken")
-        .or_else(|| v.get("accessToken"))
-        .and_then(|t| t.as_str())?;
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(8)))
-        .build()
-        .into();
-    let resp: serde_json::Value = agent
-        .get("https://api.anthropic.com/api/oauth/usage")
-        .header("Authorization", &format!("Bearer {}", token))
-        .header("anthropic-beta", "oauth-2025-04-20")
-        .header("User-Agent", concat!("Notch/", env!("CARGO_PKG_VERSION")))
-        .call()
-        .ok()?
-        .body_mut()
-        .read_json()
-        .ok()?;
-    let h5 = resp
-        .pointer("/five_hour/utilization")
-        .and_then(|x| x.as_f64())
-        .map(|x| x.clamp(0.0, 100.0) as f32)
-        .unwrap_or(-1.0);
-    let wk = resp
-        .pointer("/seven_day/utilization")
-        .and_then(|x| x.as_f64())
-        .map(|x| x.clamp(0.0, 100.0) as f32)
-        .unwrap_or(-1.0);
-    if h5 < 0.0 && wk < 0.0 {
-        return None;
-    }
-    let r5 = resp
-        .pointer("/five_hour/resets_at")
-        .and_then(|x| x.as_str())
-        .map(|s| format_reset_iso_at(s, now_epoch))
-        .unwrap_or_default();
-    let rwk = resp
-        .pointer("/seven_day/resets_at")
-        .and_then(|x| x.as_str())
-        .map(|s| format_reset_iso_at(s, now_epoch))
-        .unwrap_or_default();
-    Some((h5, wk, r5, rwk))
-}
-
 struct ClaudeProvider;
 
 impl AgentProvider for ClaudeProvider {
@@ -815,16 +772,17 @@ impl AgentProvider for ClaudeProvider {
         };
         let Some(home) = home_dir() else { return snap };
         if crate::prefs::claude_quota_opt_in() {
-            let now_epoch = SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0);
-            if let Some((h5, wk, r5, rwk)) = fetch_claude_oauth_quota(&home, now_epoch) {
+            if let Some(l) = super::claude::limits() {
+                let now = now_epoch();
+                let resets = |w: Option<super::claude::Limit>| {
+                    let left = w.and_then(|w| w.resets).map(|r| r - now).filter(|d| *d > 0);
+                    left.map(format_reset_delta).unwrap_or_default()
+                };
                 snap.mode = LimitMode::QuotaPct;
-                snap.h5_pct = h5;
-                snap.wk_pct = wk;
-                snap.reset_5h = r5;
-                snap.reset_wk = rwk;
+                snap.h5_pct = l.session.map_or(-1.0, |w| w.pct);
+                snap.wk_pct = l.week.map_or(-1.0, |w| w.pct);
+                snap.reset_5h = resets(l.session);
+                snap.reset_wk = resets(l.week);
                 return snap;
             }
         }
@@ -842,7 +800,7 @@ impl AgentProvider for ClaudeProvider {
 static CLAUDE_LOGS: Mutex<Option<Logs>> = Mutex::new(None);
 static GEMINI_LOGS: Mutex<Option<Logs>> = Mutex::new(None);
 
-fn now_epoch() -> i64 {
+pub(super) fn now_epoch() -> i64 {
     SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)

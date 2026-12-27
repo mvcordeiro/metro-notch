@@ -2,7 +2,7 @@
 //! Network only for the pasted URLs, only while the island is open on Home/Agenda or on explicit refresh; the last
 //! downloaded ICS is cached on disk so everything keeps working offline.
 #[path = "agenda_api.rs"]
-mod api;
+pub(crate) mod api;
 #[path = "agenda_parse.rs"]
 mod parse;
 #[path = "agenda_time.rs"]

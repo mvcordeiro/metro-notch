@@ -314,6 +314,21 @@ fn one_line(s: &str) -> String {
         .collect()
 }
 
+/// Says why Claude's limits are missing or old, instead of quietly showing something else.
+fn claude_note(a: &AgentItem) -> Option<GlanceRow> {
+    use crate::agents::claude::Trouble;
+    if a.id != "claude" || !crate::prefs::claude_quota_opt_in() {
+        return None;
+    }
+    let text = match crate::agents::claude::trouble()? {
+        Trouble::SignedOut => t("Sign in to Claude Code", "Entre no Claude Code"),
+        Trouble::Expired => t("Open Claude Code to sync", "Abra o Claude Code"),
+        Trouble::Busy => t("Claude asked to wait", "O Claude pediu para esperar"),
+        Trouble::Offline => t("No answer from Claude", "O Claude não respondeu"),
+    };
+    Some(row(text, ""))
+}
+
 fn agent_glance(a: &AgentItem, remaining: bool) -> Glance {
     let mut g = Glance {
         title: if crate::settings::is_pt() {
@@ -370,6 +385,7 @@ fn agent_glance(a: &AgentItem, remaining: bool) -> Glance {
         }
     }
     if !g.rows.is_empty() {
+        g.rows.extend(claude_note(a));
         return g;
     }
     if a.updated_at.is_empty() {
@@ -391,6 +407,7 @@ fn agent_glance(a: &AgentItem, remaining: bool) -> Glance {
             "",
         )];
     }
+    g.rows.extend(claude_note(a));
     if a.id == "claude" && !crate::prefs::claude_quota_opt_in() {
         // Same switch as "Claude API" on the Agents page.
         let label = t("Turn on Claude API", "Ligar API do Claude");
