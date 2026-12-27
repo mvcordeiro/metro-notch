@@ -31,7 +31,10 @@ struct State {
 }
 
 fn now() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 fn path() -> std::path::PathBuf {
@@ -55,12 +58,20 @@ fn when_text(due: i64) -> String {
     }
     let m = (d + 59) / 60;
     if m < 60 {
-        if crate::settings::is_pt() { format!("em {} min", m) } else { format!("in {} min", m) }
+        if crate::settings::is_pt() {
+            format!("em {} min", m)
+        } else {
+            format!("in {} min", m)
+        }
     } else if m < 24 * 60 {
         let (h, r) = (m / 60, m % 60);
         let pt = crate::settings::is_pt();
         let p = if pt { "em" } else { "in" };
-        if r == 0 { format!("{} {} h", p, h) } else { format!("{} {} h {} min", p, h, r) }
+        if r == 0 {
+            format!("{} {} h", p, h)
+        } else {
+            format!("{} {} h {} min", p, h, r)
+        }
     } else {
         format!("{} {} d", crate::settings::t("in", "em"), m / (24 * 60))
     }
@@ -84,7 +95,13 @@ fn refresh(ui: &MainWindow, st: &State) {
         })
         .collect();
     g.set_items(ModelRc::new(VecModel::from(items)));
-    match st.store.items.iter().filter_map(|i| pending(i).then(|| i.due.map(|d| (i, d))).flatten()).min_by_key(|(_, d)| *d) {
+    match st
+        .store
+        .items
+        .iter()
+        .filter_map(|i| pending(i).then(|| i.due.map(|d| (i, d))).flatten())
+        .min_by_key(|(_, d)| *d)
+    {
         Some((i, due)) => {
             g.set_has_next_up(true);
             g.set_next_up_text(i.text.as_str().into());
@@ -124,7 +141,14 @@ fn schedule(ui: &MainWindow, shell: &Shell, state: &Rc<RefCell<State>>) {
     let st = state.borrow_mut();
     refresh(ui, &st);
     st.fire_t.stop();
-    if let Some(due) = st.store.items.iter().filter(|i| pending(i)).filter_map(|i| i.due).min() {
+    if let Some(due) = st
+        .store
+        .items
+        .iter()
+        .filter(|i| pending(i))
+        .filter_map(|i| i.due)
+        .min()
+    {
         let secs = (due - now()).max(1) as u64;
         // cap so a long sleep/resume still re-checks
         let dur = Duration::from_secs(secs.min(3600));
@@ -149,8 +173,15 @@ pub fn rerender(ui: &MainWindow) {
 }
 
 pub fn init(ui: &MainWindow, shell: &Shell) {
-    let store: Store = std::fs::read_to_string(path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    let state = Rc::new(RefCell::new(State { store, fire_t: Timer::default(), tick_t: Timer::default() }));
+    let store: Store = std::fs::read_to_string(path())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+    let state = Rc::new(RefCell::new(State {
+        store,
+        fire_t: Timer::default(),
+        tick_t: Timer::default(),
+    }));
     STATE.with(|s| *s.borrow_mut() = Some(state.clone()));
     let g = ui.global::<RemindersState>();
 
@@ -166,8 +197,21 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
                 let mut s = st.borrow_mut();
                 s.store.next_id += 1;
                 let id = s.store.next_id;
-                let due = if mins > 0 { Some(now() + mins as i64 * 60) } else { None };
-                s.store.items.insert(0, Item { id, text, done: false, due, fired: false });
+                let due = if mins > 0 {
+                    Some(now() + mins as i64 * 60)
+                } else {
+                    None
+                };
+                s.store.items.insert(
+                    0,
+                    Item {
+                        id,
+                        text,
+                        done: false,
+                        due,
+                        fired: false,
+                    },
+                );
                 save(&s.store);
             }
             schedule(&ui, &sh, &st);
@@ -181,7 +225,6 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
                 let mut s = st.borrow_mut();
                 if let Some(i) = s.store.items.iter_mut().find(|i| i.id == id) {
                     i.done = !i.done;
-                    
                 }
                 save(&s.store);
             }
@@ -214,11 +257,12 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
                 s.tick_t.stop();
             } else if !s.tick_t.running() {
                 let (w, st2) = (w.clone(), st.clone());
-                s.tick_t.start(TimerMode::Repeated, Duration::from_secs(15), move || {
-                    if let Some(ui) = w.upgrade() {
-                        refresh(&ui, &st2.borrow());
-                    }
-                });
+                s.tick_t
+                    .start(TimerMode::Repeated, Duration::from_secs(15), move || {
+                        if let Some(ui) = w.upgrade() {
+                            refresh(&ui, &st2.borrow());
+                        }
+                    });
             }
         });
     }

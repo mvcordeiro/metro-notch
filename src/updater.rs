@@ -36,12 +36,19 @@ fn stamp_path() -> PathBuf {
 }
 
 fn now_secs() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 fn checked_recently() -> bool {
-    let Ok(raw) = std::fs::read_to_string(stamp_path()) else { return false };
-    let Ok(ts) = raw.trim().parse::<u64>() else { return false };
+    let Ok(raw) = std::fs::read_to_string(stamp_path()) else {
+        return false;
+    };
+    let Ok(ts) = raw.trim().parse::<u64>() else {
+        return false;
+    };
     now_secs().saturating_sub(ts) < CHECK_INTERVAL_SECS
 }
 
@@ -76,7 +83,13 @@ fn fetch_latest() -> Result<Option<UpdateInfo>, String> {
         .header("User-Agent", USER_AGENT)
         .header("Accept", "application/vnd.github+json")
         .call()
-        .map_err(|_| t("Could not check for updates", "Não foi possível buscar atualizações").to_string())?;
+        .map_err(|_| {
+            t(
+                "Could not check for updates",
+                "Não foi possível buscar atualizações",
+            )
+            .to_string()
+        })?;
     let val: serde_json::Value = resp
         .body_mut()
         .read_json()
@@ -85,10 +98,16 @@ fn fetch_latest() -> Result<Option<UpdateInfo>, String> {
     if !is_newer(tag, env!("CARGO_PKG_VERSION")) {
         return Ok(None);
     }
-    let assets = val.get("assets").and_then(|v| v.as_array()).ok_or_else(|| "no assets".to_string())?;
+    let assets = val
+        .get("assets")
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| "no assets".to_string())?;
     for a in assets {
         let name = a.get("name").and_then(|v| v.as_str()).unwrap_or("");
-        let url = a.get("browser_download_url").and_then(|v| v.as_str()).unwrap_or("");
+        let url = a
+            .get("browser_download_url")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
         if name.eq_ignore_ascii_case(ASSET_NAME) && url.starts_with(DOWNLOAD_PREFIX) {
             let sha256 = a
                 .get("digest")
@@ -187,14 +206,30 @@ fn download_and_launch(info: &UpdateInfo) -> Result<(), String> {
             return Err(t("Checksum mismatch", "Verificação de integridade falhou").to_string());
         }
     }
-    let safe_ver: String = info.version.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.').collect();
+    let safe_ver: String = info
+        .version
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '.')
+        .collect();
     let tmp = std::env::temp_dir().join(format!("MetroNotch-Setup-{safe_ver}.exe"));
-    std::fs::write(&tmp, &bytes).map_err(|_| t("Could not save installer", "Não foi possível salvar o instalador").to_string())?;
+    std::fs::write(&tmp, &bytes).map_err(|_| {
+        t(
+            "Could not save installer",
+            "Não foi possível salvar o instalador",
+        )
+        .to_string()
+    })?;
     Command::new(&tmp)
         .args(["--install", "--quiet"])
         .creation_flags(NO_WINDOW)
         .spawn()
-        .map_err(|_| t("Could not start installer", "Não foi possível iniciar o instalador").to_string())?;
+        .map_err(|_| {
+            t(
+                "Could not start installer",
+                "Não foi possível iniciar o instalador",
+            )
+            .to_string()
+        })?;
     Ok(())
 }
 
@@ -208,7 +243,12 @@ pub fn install_available(ui: Weak<MainWindow>) {
     };
     BUSY.with(|b| *b.borrow_mut() = true);
     if let Some(w) = ui.upgrade() {
-        set_status(&w, t("Downloading update...", "Baixando atualização..."), &info.version, true);
+        set_status(
+            &w,
+            t("Downloading update...", "Baixando atualização..."),
+            &info.version,
+            true,
+        );
     }
     std::thread::spawn(move || {
         let res = download_and_launch(&info);
@@ -240,18 +280,20 @@ pub fn init(ui: &MainWindow) {
 /// Minimal FIPS 180-4 SHA-256 for verifying downloaded release assets without extra crates.
 fn sha256_hex(data: &[u8]) -> String {
     const K: [u32; 64] = [
-        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
     ];
     let mut h: [u32; 8] = [
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
     ];
     let bit_len = (data.len() as u64) * 8;
     let mut buf = Vec::with_capacity(((data.len() + 9 + 63) / 64) * 64);
@@ -264,23 +306,41 @@ fn sha256_hex(data: &[u8]) -> String {
     for chunk in buf.chunks_exact(64) {
         let mut w = [0u32; 64];
         for i in 0..16 {
-            w[i] = u32::from_be_bytes([chunk[4 * i], chunk[4 * i + 1], chunk[4 * i + 2], chunk[4 * i + 3]]);
+            w[i] = u32::from_be_bytes([
+                chunk[4 * i],
+                chunk[4 * i + 1],
+                chunk[4 * i + 2],
+                chunk[4 * i + 3],
+            ]);
         }
         for i in 16..64 {
             let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
             let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
-            w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
         }
         let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
         for i in 0..64 {
             let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
             let ch = (e & f) ^ ((!e) & g);
-            let t1 = hh.wrapping_add(s1).wrapping_add(ch).wrapping_add(K[i]).wrapping_add(w[i]);
+            let t1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
             let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
             let maj = (a & b) ^ (a & c) ^ (b & c);
             let t2 = s0.wrapping_add(maj);
-            hh = g; g = f; f = e; e = d.wrapping_add(t1);
-            d = c; c = b; b = a; a = t1.wrapping_add(t2);
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
         }
         for (slot, delta) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
             *slot = slot.wrapping_add(delta);

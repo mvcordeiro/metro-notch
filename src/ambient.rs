@@ -21,9 +21,9 @@ pub const MODE_RAIN_HEAVY: i32 = 4;
 #[derive(Serialize, Deserialize, Clone, Copy, Debug)]
 #[serde(default)]
 struct Saved {
-    mode: i32,    // 1 brown, 2/3/4 light/medium/heavy rain (remembered preference when toggling on)
-    volume: f32,  // 0.0..=1.0
-    sync: bool,   // follow focus timer start/stop
+    mode: i32, // 1 brown, 2/3/4 light/medium/heavy rain (remembered preference when toggling on)
+    volume: f32, // 0.0..=1.0
+    sync: bool, // follow focus timer start/stop
 }
 
 impl Default for Saved {
@@ -94,7 +94,11 @@ struct XorShift64(u64);
 
 impl XorShift64 {
     fn new(seed: u64) -> Self {
-        Self(if seed == 0 { 0x9e37_79b9_7f4a_7c15 } else { seed })
+        Self(if seed == 0 {
+            0x9e37_79b9_7f4a_7c15
+        } else {
+            seed
+        })
     }
     #[inline]
     fn next_f32(&mut self) -> f32 {
@@ -142,7 +146,12 @@ fn decode_rain(mode: u8) -> Option<Loop> {
     if data.len() < 4 {
         return None;
     }
-    Some(Loop { mode, data, rate, pos: 0.0 })
+    Some(Loop {
+        mode,
+        data,
+        rate,
+        pos: 0.0,
+    })
 }
 
 pub fn is_rain(mode: i32) -> bool {
@@ -234,8 +243,7 @@ fn audio_thread(shared: Arc<Shared>) {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let res = (|| -> windows::core::Result<()> {
-            let en: IMMDeviceEnumerator =
-                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
             let dev = en.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
             let client: IAudioClient = dev.Activate(CLSCTX_ALL, None)?;
             let fmt_ptr = client.GetMixFormat()?;
@@ -246,19 +254,12 @@ fn audio_thread(shared: Arc<Shared>) {
             let channels = fmt.nChannels.max(1) as usize;
             let sample_rate = fmt.nSamplesPerSec.max(8000);
             let bits = fmt.wBitsPerSample;
-            let is_float = fmt.wFormatTag == 3
-                || (fmt.wFormatTag == 0xFFFE && bits == 32);
+            let is_float = fmt.wFormatTag == 3 || (fmt.wFormatTag == 0xFFFE && bits == 32);
 
             // 100 ms buffer in 100-ns reference time units
             let hns_buf = 1_000_000i64;
-            let init_res = client.Initialize(
-                AUDCLNT_SHAREMODE_SHARED,
-                0,
-                hns_buf,
-                0,
-                fmt_ptr,
-                None,
-            );
+            let init_res =
+                client.Initialize(AUDCLNT_SHAREMODE_SHARED, 0, hns_buf, 0, fmt_ptr, None);
             CoTaskMemFree(Some(fmt_ptr as *const _));
             init_res?;
 
@@ -350,10 +351,7 @@ impl Engine {
         self.shared.set_volume(self.saved.volume);
         self.shared.stop.store(false, Ordering::Relaxed);
 
-        let alive = self
-            .thread
-            .as_ref()
-            .is_some_and(|h| !h.is_finished());
+        let alive = self.thread.as_ref().is_some_and(|h| !h.is_finished());
         if !alive {
             if let Some(old) = self.thread.take() {
                 let _ = old.join();
@@ -379,7 +377,11 @@ impl Engine {
 
 fn push_ui(ui: &MainWindow, eng: &Engine) {
     let g = ui.global::<TimerState>();
-    g.set_ambient_mode(if eng.playing { eng.active_mode } else { MODE_OFF });
+    g.set_ambient_mode(if eng.playing {
+        eng.active_mode
+    } else {
+        MODE_OFF
+    });
     g.set_ambient_playing(eng.playing);
     g.set_ambient_volume(eng.saved.volume);
     g.set_ambient_sync(eng.saved.sync);
@@ -426,7 +428,11 @@ pub fn init(ui: &MainWindow) {
         g.on_ambient_toggle(move || {
             ENGINE.with(|e| {
                 if let Some(eng) = e.borrow_mut().as_mut() {
-                    let next = match if eng.playing { eng.active_mode } else { MODE_OFF } {
+                    let next = match if eng.playing {
+                        eng.active_mode
+                    } else {
+                        MODE_OFF
+                    } {
                         MODE_OFF => MODE_BROWN,
                         MODE_BROWN => MODE_RAIN,
                         MODE_RAIN => MODE_RAIN_MED,

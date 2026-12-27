@@ -42,13 +42,23 @@ fn is_safe_cmd_path(path: &std::path::Path) -> bool {
         return false;
     }
     let s = path.to_string_lossy();
-    !s.is_empty() && !s.chars().any(|c| matches!(c, '"' | '&' | '|' | '%' | '<' | '>' | '^' | '\r' | '\n'))
+    !s.is_empty()
+        && !s
+            .chars()
+            .any(|c| matches!(c, '"' | '&' | '|' | '%' | '<' | '>' | '^' | '\r' | '\n'))
 }
 
 fn set_reg(name: &str, kind: REG_VALUE_TYPE, data: &[u8]) {
     let (k, n) = (wide(KEY), wide(name));
     unsafe {
-        let _ = RegSetKeyValueW(HKEY_CURRENT_USER, PCWSTR(k.as_ptr()), PCWSTR(n.as_ptr()), kind.0, Some(data.as_ptr() as *const _), data.len() as u32);
+        let _ = RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            PCWSTR(k.as_ptr()),
+            PCWSTR(n.as_ptr()),
+            kind.0,
+            Some(data.as_ptr() as *const _),
+            data.len() as u32,
+        );
     }
 }
 
@@ -59,7 +69,10 @@ fn set_str(name: &str, v: &str) {
 }
 
 fn kill_running() {
-    let _ = Command::new("taskkill").args(["/F", "/IM", "notch.exe"]).creation_flags(NO_WINDOW).status();
+    let _ = Command::new("taskkill")
+        .args(["/F", "/IM", "notch.exe"])
+        .creation_flags(NO_WINDOW)
+        .status();
     std::thread::sleep(std::time::Duration::from_millis(600));
 }
 
@@ -68,16 +81,25 @@ pub fn wants_install(args: &[String]) -> bool {
     if args.iter().any(|a| a == "--install") {
         return true;
     }
-    std::env::current_exe().ok().and_then(|p| p.file_stem().map(|s| s.to_string_lossy().to_lowercase())).is_some_and(|n| n.contains("setup"))
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_stem().map(|s| s.to_string_lossy().to_lowercase()))
+        .is_some_and(|n| n.contains("setup"))
 }
 
 pub fn install(quiet: bool) {
     let pt = pt();
-    let ask = if pt { "Instalar o Metro Notch neste usuário? Ele aparecerá em Aplicativos instalados e no menu Iniciar." } else { "Install Metro Notch for your account? It will appear in Installed apps and the Start menu." };
+    let ask = if pt {
+        "Instalar o Metro Notch neste usuário? Ele aparecerá em Aplicativos instalados e no menu Iniciar."
+    } else {
+        "Install Metro Notch for your account? It will appear in Installed apps and the Start menu."
+    };
     if !quiet && msg(ask, MB_YESNO | MB_ICONQUESTION) != IDYES {
         return;
     }
-    let Ok(src) = std::env::current_exe() else { return };
+    let Ok(src) = std::env::current_exe() else {
+        return;
+    };
     let Some(dir) = install_dir() else { return };
     let dst = dir.join("notch.exe");
     if std::env::var_os("NOTCH_ALLOW_MULTI").is_none() {
@@ -85,7 +107,14 @@ pub fn install(quiet: bool) {
     }
     let ok = std::fs::create_dir_all(&dir).is_ok() && std::fs::copy(&src, &dst).is_ok();
     if !ok {
-        msg(if pt { "Não foi possível copiar os arquivos." } else { "Could not copy the files." }, MB_OK | MB_ICONERROR);
+        msg(
+            if pt {
+                "Não foi possível copiar os arquivos."
+            } else {
+                "Could not copy the files."
+            },
+            MB_OK | MB_ICONERROR,
+        );
         return;
     }
     let exe = dst.to_string_lossy().to_string();
@@ -95,7 +124,10 @@ pub fn install(quiet: bool) {
     set_str("DisplayIcon", &exe);
     set_str("InstallLocation", &dir.to_string_lossy());
     set_str("UninstallString", &format!("\"{exe}\" --uninstall"));
-    set_str("QuietUninstallString", &format!("\"{exe}\" --uninstall --quiet"));
+    set_str(
+        "QuietUninstallString",
+        &format!("\"{exe}\" --uninstall --quiet"),
+    );
     set_reg("NoModify", REG_DWORD, &1u32.to_le_bytes());
     set_reg("NoRepair", REG_DWORD, &1u32.to_le_bytes());
     let kb = (std::fs::metadata(&dst).map(|m| m.len()).unwrap_or(0) / 1024) as u32;
@@ -107,23 +139,42 @@ pub fn install(quiet: bool) {
             exe.replace('\'', "''"),
             dir.display().to_string().replace('\'', "''")
         );
-        let _ = Command::new("powershell").args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps]).creation_flags(NO_WINDOW).status();
+        let _ = Command::new("powershell")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])
+            .creation_flags(NO_WINDOW)
+            .status();
     }
     let _ = Command::new(&dst).current_dir(&dir).spawn();
     if !quiet {
-        msg(if pt { "Metro Notch instalado e em execução. Procure o ícone na bandeja." } else { "Metro Notch is installed and running. Look for its icon in the tray." }, MB_OK | MB_ICONINFORMATION);
+        msg(
+            if pt {
+                "Metro Notch instalado e em execução. Procure o ícone na bandeja."
+            } else {
+                "Metro Notch is installed and running. Look for its icon in the tray."
+            },
+            MB_OK | MB_ICONINFORMATION,
+        );
     }
 }
 
 pub fn uninstall(quiet: bool) {
     let pt = pt();
-    if !quiet && msg(if pt { "Remover o Metro Notch? Suas configurações são mantidas." } else { "Remove Metro Notch? Your settings are kept." }, MB_YESNO | MB_ICONQUESTION) != IDYES {
+    if !quiet
+        && msg(
+            if pt {
+                "Remover o Metro Notch? Suas configurações são mantidas."
+            } else {
+                "Remove Metro Notch? Your settings are kept."
+            },
+            MB_YESNO | MB_ICONQUESTION,
+        ) != IDYES
+    {
         return;
     }
     let me = std::process::id().to_string();
     // stop every other running copy (this process is the uninstaller and lives in the folder being removed)
     if std::env::var_os("NOTCH_ALLOW_MULTI").is_none() {
-    let _ = Command::new("powershell")
+        let _ = Command::new("powershell")
         .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &format!("Get-Process notch -ErrorAction SilentlyContinue | Where-Object {{ $_.Id -ne {me} }} | Stop-Process -Force")])
         .creation_flags(NO_WINDOW)
         .status();
@@ -131,16 +182,33 @@ pub fn uninstall(quiet: bool) {
     let k = wide(KEY);
     unsafe {
         let _ = RegDeleteTreeW(HKEY_CURRENT_USER, PCWSTR(k.as_ptr()));
-        let _ = windows::Win32::System::Registry::RegDeleteKeyValueW(HKEY_CURRENT_USER, w!(r"Software\Microsoft\Windows\CurrentVersion\Run"), w!("Notch"));
+        let _ = windows::Win32::System::Registry::RegDeleteKeyValueW(
+            HKEY_CURRENT_USER,
+            w!(r"Software\Microsoft\Windows\CurrentVersion\Run"),
+            w!("Notch"),
+        );
     }
     if let Some(lnk) = shortcut() {
         let _ = std::fs::remove_file(lnk);
     }
     // delete the folder after this process has exited
     if let Some(dir) = install_dir().filter(|d| is_safe_cmd_path(d)) {
-        let _ = Command::new("cmd").raw_arg(format!("/C ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{}\"", dir.display())).creation_flags(NO_WINDOW).spawn();
+        let _ = Command::new("cmd")
+            .raw_arg(format!(
+                "/C ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{}\"",
+                dir.display()
+            ))
+            .creation_flags(NO_WINDOW)
+            .spawn();
     }
     if !quiet {
-        msg(if pt { "Metro Notch foi removido." } else { "Metro Notch was removed." }, MB_OK | MB_ICONINFORMATION);
+        msg(
+            if pt {
+                "Metro Notch foi removido."
+            } else {
+                "Metro Notch was removed."
+            },
+            MB_OK | MB_ICONINFORMATION,
+        );
     }
 }

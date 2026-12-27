@@ -51,7 +51,11 @@ fn parse_stamp(s: &str) -> Option<u64> {
 pub fn lines_at(l: &Lyrics, pos_ms: u64) -> [String; 4] {
     let n = l.partition_point(|x| x.0 <= pos_ms); // number of lines started
     let get = |i: isize| -> String {
-        if i < 0 { String::new() } else { l.get(i as usize).map(|x| x.1.clone()).unwrap_or_default() }
+        if i < 0 {
+            String::new()
+        } else {
+            l.get(i as usize).map(|x| x.1.clone()).unwrap_or_default()
+        }
     };
     let c = n as isize - 1;
     [get(c - 1), get(c), get(c + 1), get(c + 2)]
@@ -80,7 +84,11 @@ pub fn fetch(title: &str, artist: &str, duration_s: u64) -> Option<Lyrics> {
         }
     }
     let l = parse_lrc(v.get("syncedLyrics")?.as_str()?);
-    if l.is_empty() { None } else { Some(l) }
+    if l.is_empty() {
+        None
+    } else {
+        Some(l)
+    }
 }
 
 #[cfg(test)]

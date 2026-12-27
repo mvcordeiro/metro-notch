@@ -54,36 +54,44 @@ pub struct Item {
 
 impl Default for Item {
     fn default() -> Self {
-        Item { kind: 0, col: 0, row: 0, w: 1, h: 1, tint: 0, text: String::new() }
+        Item {
+            kind: 0,
+            col: 0,
+            row: 0,
+            w: 1,
+            h: 1,
+            tint: 0,
+            text: String::new(),
+        }
     }
 }
 
 /// kind, min w, min h, max w, max h, default w, default h
 const CAT: [(i32, i32, i32, i32, i32, i32, i32); 24] = [
-    (0, 1, 1, 4, 3, 2, 2),   // clock
-    (1, 1, 1, 4, 3, 1, 1),   // weather
-    (2, 1, 1, 4, 3, 1, 1),   // next up
-    (3, 1, 1, 4, 3, 2, 1),   // music
-    (4, 1, 1, 4, 3, 2, 1),   // next event
-    (5, 1, 1, 4, 2, 1, 1),   // timer
-    (6, 1, 1, 4, 3, 2, 2),   // reminders
-    (7, 1, 1, 4, 3, 2, 1),   // clipboard
-    (8, 1, 1, 4, 2, 1, 1),   // battery
-    (9, 1, 1, 4, 2, 2, 1),   // volume
-    (10, 1, 1, 4, 2, 2, 1),  // brightness
-    (11, 1, 1, 4, 2, 1, 1),  // system
-    (12, 1, 1, 4, 3, 2, 2),  // calendar
-    (13, 1, 1, 4, 3, 1, 1),  // world clock
-    (14, 1, 1, 4, 2, 2, 1),  // quick actions
-    (15, 1, 1, 4, 3, 1, 1),  // Gmail shortcut
-    (16, 1, 1, 4, 3, 2, 1),  // note
-    (17, 1, 1, 4, 3, 2, 2),  // agenda
-    (18, 1, 1, 4, 3, 2, 1),  // agents
-    (19, 1, 1, 4, 3, 2, 2),  // app folders
-    (20, 1, 1, 4, 3, 2, 2),  // color picker & quick snippets
-    (21, 2, 1, 4, 2, 2, 1),  // instant calculator & converter
-    (22, 2, 1, 4, 3, 2, 2),  // github pr / ci pulse
-    (23, 1, 1, 4, 3, 2, 1),  // Bluetooth battery
+    (0, 1, 1, 4, 3, 2, 2),  // clock
+    (1, 1, 1, 4, 3, 1, 1),  // weather
+    (2, 1, 1, 4, 3, 1, 1),  // next up
+    (3, 1, 1, 4, 3, 2, 1),  // music
+    (4, 1, 1, 4, 3, 2, 1),  // next event
+    (5, 1, 1, 4, 2, 1, 1),  // timer
+    (6, 1, 1, 4, 3, 2, 2),  // reminders
+    (7, 1, 1, 4, 3, 2, 1),  // clipboard
+    (8, 1, 1, 4, 2, 1, 1),  // battery
+    (9, 1, 1, 4, 2, 2, 1),  // volume
+    (10, 1, 1, 4, 2, 2, 1), // brightness
+    (11, 1, 1, 4, 2, 1, 1), // system
+    (12, 1, 1, 4, 3, 2, 2), // calendar
+    (13, 1, 1, 4, 3, 1, 1), // world clock
+    (14, 1, 1, 4, 2, 2, 1), // quick actions
+    (15, 1, 1, 4, 3, 1, 1), // Gmail shortcut
+    (16, 1, 1, 4, 3, 2, 1), // note
+    (17, 1, 1, 4, 3, 2, 2), // agenda
+    (18, 1, 1, 4, 3, 2, 1), // agents
+    (19, 1, 1, 4, 3, 2, 2), // app folders
+    (20, 1, 1, 4, 3, 2, 2), // color picker & quick snippets
+    (21, 2, 1, 4, 2, 2, 1), // instant calculator & converter
+    (22, 2, 1, 4, 3, 2, 2), // github pr / ci pulse
+    (23, 1, 1, 4, 3, 2, 1), // Bluetooth battery
 ];
 
 thread_local! {
@@ -100,7 +108,11 @@ static PAGE_H: AtomicU32 = AtomicU32::new(0);
 /// Height of the Home page for the shell (grows to fit added rows up to work area).
 pub fn page_h() -> f32 {
     let v = PAGE_H.load(Ordering::Relaxed);
-    if v == 0 { H2 } else { f32::from_bits(v) }
+    if v == 0 {
+        H2
+    } else {
+        f32::from_bits(v)
+    }
 }
 
 /// Recompute Home page height when appearance (theme padding, width scale, display mode) changes.
@@ -119,33 +131,80 @@ pub fn has_kind(kind: i32) -> bool {
 
 /// Catalogue names (kind, English, Portuguese): the add-widget list is sorted by the one in the current language.
 const NAMES: [(i32, &str, &str); 24] = [
-    (0, "Clock", "Relógio"), (1, "Weather", "Clima"), (2, "Next up", "A seguir"), (3, "Music", "Música"), (4, "Next event", "Próximo evento"),
-    (5, "Timer", "Timer"), (6, "Reminders", "Lembretes"), (7, "Clipboard", "Clipboard"), (8, "Battery", "Bateria"), (9, "Volume", "Volume"),
-    (10, "Brightness", "Brilho"), (11, "System", "Sistema"), (12, "Calendar", "Calendário"), (13, "World clock", "Relógio mundial"),
-    (14, "Quick actions", "Ações rápidas"), (15, "Gmail", "Gmail"), (16, "Note", "Nota"), (17, "Agenda", "Agenda"),
-    (18, "Agents", "Agentes"), (19, "App folders", "Pastas de apps"), (20, "Color & snippets", "Cores e snippets"),
-    (21, "Calculator", "Calculadora"), (22, "PR Pulse", "PR Pulse"), (23, "Bluetooth battery", "Bateria Bluetooth"),
+    (0, "Clock", "Relógio"),
+    (1, "Weather", "Clima"),
+    (2, "Next up", "A seguir"),
+    (3, "Music", "Música"),
+    (4, "Next event", "Próximo evento"),
+    (5, "Timer", "Timer"),
+    (6, "Reminders", "Lembretes"),
+    (7, "Clipboard", "Clipboard"),
+    (8, "Battery", "Bateria"),
+    (9, "Volume", "Volume"),
+    (10, "Brightness", "Brilho"),
+    (11, "System", "Sistema"),
+    (12, "Calendar", "Calendário"),
+    (13, "World clock", "Relógio mundial"),
+    (14, "Quick actions", "Ações rápidas"),
+    (15, "Gmail", "Gmail"),
+    (16, "Note", "Nota"),
+    (17, "Agenda", "Agenda"),
+    (18, "Agents", "Agentes"),
+    (19, "App folders", "Pastas de apps"),
+    (20, "Color & snippets", "Cores e snippets"),
+    (21, "Calculator", "Calculadora"),
+    (22, "PR Pulse", "PR Pulse"),
+    (23, "Bluetooth battery", "Bateria Bluetooth"),
 ];
 
 fn fold(s: &str) -> String {
-    s.chars().map(|c| match c { 'á' | 'ã' | 'â' | 'à' => 'a', 'é' | 'ê' => 'e', 'í' => 'i', 'ó' | 'õ' | 'ô' => 'o', 'ú' => 'u', 'ç' => 'c', c => c.to_ascii_lowercase() }).collect()
+    s.chars()
+        .map(|c| match c {
+            'á' | 'ã' | 'â' | 'à' => 'a',
+            'é' | 'ê' => 'e',
+            'í' => 'i',
+            'ó' | 'õ' | 'ô' => 'o',
+            'ú' => 'u',
+            'ç' => 'c',
+            c => c.to_ascii_lowercase(),
+        })
+        .collect()
 }
 
 /// Widget kinds in alphabetical order of their (translated) names.
 pub fn picker_order(pt: bool) -> Vec<i32> {
-    let mut v: Vec<(String, i32)> = NAMES.iter().map(|n| (fold(if pt { n.2 } else { n.1 }), n.0)).collect();
+    let mut v: Vec<(String, i32)> = NAMES
+        .iter()
+        .map(|n| (fold(if pt { n.2 } else { n.1 }), n.0))
+        .collect();
     v.sort();
     v.into_iter().map(|(_, k)| k).collect()
 }
 
 /// (Re)fill the add-widget list order; call again after a language change.
 pub fn sort_picker(ui: &MainWindow) {
-    ui.global::<HomeLayout>().set_order(ModelRc::new(VecModel::from(picker_order(crate::settings::is_pt()))));
+    ui.global::<HomeLayout>()
+        .set_order(ModelRc::new(VecModel::from(picker_order(
+            crate::settings::is_pt(),
+        ))));
 }
 
 pub fn default_items() -> Vec<Item> {
-    let mk = |kind, col, row, w, h| Item { kind, col, row, w, h, ..Default::default() };
-    vec![mk(0, 0, 0, 2, 2), mk(1, 2, 0, 1, 1), mk(2, 3, 0, 1, 1), mk(3, 2, 1, 2, 1), mk(18, 0, 2, 2, 1)]
+    let mk = |kind, col, row, w, h| Item {
+        kind,
+        col,
+        row,
+        w,
+        h,
+        ..Default::default()
+    };
+    vec![
+        mk(0, 0, 0, 2, 2),
+        mk(1, 2, 0, 1, 1),
+        mk(2, 3, 0, 1, 1),
+        mk(3, 2, 1, 2, 1),
+        mk(18, 0, 2, 2, 1),
+    ]
 }
 
 /// prefs.rs hands over what it read from disk.
@@ -200,20 +259,41 @@ fn resize_rect(orig: &Item, sx: i32, sy: i32, dc: i32, dr: i32) -> (i32, i32, i3
     } else {
         (orig.h - dr).clamp(c.2, c.4.min(orig.row + orig.h))
     };
-    let nc = if sx > 0 { orig.col } else { orig.col + orig.w - nw };
-    let nr = if sy > 0 { orig.row } else { orig.row + orig.h - nh };
+    let nc = if sx > 0 {
+        orig.col
+    } else {
+        orig.col + orig.w - nw
+    };
+    let nr = if sy > 0 {
+        orig.row
+    } else {
+        orig.row + orig.h - nh
+    };
     (nc, nr, nw, nh)
 }
 
 /// Arrange item `idx` to `(col, row, w, h)` starting from a gesture baseline `base`.
 /// Always resolving against `base` ensures neighboring tiles displaced during a drag/resize
 /// return cleanly to their original slots if the user moves past or shrinks back.
-fn arrange_from(base: &[Item], idx: usize, col: i32, row: i32, w: i32, h: i32) -> Option<Vec<Item>> {
+fn arrange_from(
+    base: &[Item],
+    idx: usize,
+    col: i32,
+    row: i32,
+    w: i32,
+    h: i32,
+) -> Option<Vec<Item>> {
     if idx >= base.len() {
         return None;
     }
     let old = &base[idx];
-    let mut n = Item { col, row, w, h, ..old.clone() };
+    let mut n = Item {
+        col,
+        row,
+        w,
+        h,
+        ..old.clone()
+    };
     clamp_item(&mut n);
     if n == *old {
         return Some(base.to_vec());
@@ -248,7 +328,9 @@ fn resolve(items: &[Item], fixed: usize) -> Option<Vec<Item>> {
 
 /// Dropping onto exactly one tile of a different shape swaps places when it fits.
 fn try_swap(items: &[Item], idx: usize, old: &Item) -> Option<Vec<Item>> {
-    let hits: Vec<usize> = (0..items.len()).filter(|&i| i != idx && overlaps(&items[i], &items[idx])).collect();
+    let hits: Vec<usize> = (0..items.len())
+        .filter(|&i| i != idx && overlaps(&items[i], &items[idx]))
+        .collect();
     if hits.len() != 1 {
         return None;
     }
@@ -270,7 +352,13 @@ fn try_swap(items: &[Item], idx: usize, old: &Item) -> Option<Vec<Item>> {
 fn find_spot(items: &[Item], w: i32, h: i32) -> Option<(i32, i32)> {
     for row in 0..MAX_GRID_ROWS {
         for col in 0..=(COLS - w) {
-            let t = Item { col, row, w, h, ..Default::default() };
+            let t = Item {
+                col,
+                row,
+                w,
+                h,
+                ..Default::default()
+            };
             if !items.iter().any(|i| overlaps(i, &t)) {
                 return Some((col, row));
             }
@@ -279,17 +367,35 @@ fn find_spot(items: &[Item], w: i32, h: i32) -> Option<(i32, i32)> {
     None
 }
 
-fn find_spot_near(items: &[Item], w: i32, h: i32, pref_col: i32, pref_row: i32) -> Option<(i32, i32)> {
+fn find_spot_near(
+    items: &[Item],
+    w: i32,
+    h: i32,
+    pref_col: i32,
+    pref_row: i32,
+) -> Option<(i32, i32)> {
     let row = pref_row.clamp(0, (MAX_GRID_ROWS - h).max(0));
     let c0 = pref_col.clamp(0, (COLS - w).max(0));
-    let t = Item { col: c0, row, w, h, ..Default::default() };
+    let t = Item {
+        col: c0,
+        row,
+        w,
+        h,
+        ..Default::default()
+    };
     if !items.iter().any(|i| overlaps(i, &t)) {
         return Some((c0, row));
     }
     // Try other columns on the same row that still cover pref_col
     for col in (0..=(COLS - w)).rev() {
         if col <= pref_col && pref_col < col + w {
-            let t = Item { col, row, w, h, ..Default::default() };
+            let t = Item {
+                col,
+                row,
+                w,
+                h,
+                ..Default::default()
+            };
             if !items.iter().any(|i| overlaps(i, &t)) {
                 return Some((col, row));
             }
@@ -325,7 +431,15 @@ fn used_rows(items: &[Item]) -> i32 {
 }
 
 fn to_slint(i: &Item) -> HomeItem {
-    HomeItem { kind: i.kind, col: i.col, row: i.row, w: i.w, h: i.h, tint: i.tint, text: i.text.as_str().into() }
+    HomeItem {
+        kind: i.kind,
+        col: i.col,
+        row: i.row,
+        w: i.w,
+        h: i.h,
+        tint: i.tint,
+        text: i.text.as_str().into(),
+    }
 }
 
 fn controls_needed(items: &[Item]) -> bool {
@@ -359,7 +473,11 @@ impl Ctx {
         let g = ui.global::<HomeLayout>();
         let editing = g.get_editing();
         let actual_rows = used_rows(&items).max(1);
-        let mut grid_rows = if editing { (actual_rows + 1).max(2) } else { actual_rows };
+        let mut grid_rows = if editing {
+            (actual_rows + 1).max(2)
+        } else {
+            actual_rows
+        };
         if BASE.with(|b| b.borrow().is_some()) {
             let min_r = GESTURE_MIN_ROWS.with(|m| m.get());
             if grid_rows < min_r {
@@ -391,16 +509,32 @@ impl Ctx {
 }
 
 pub fn init(ui: &MainWindow, shell: &Shell) {
-    let items = normalize(PRELOAD.with(|p| p.borrow_mut().take()).unwrap_or_else(default_items));
+    let items = normalize(
+        PRELOAD
+            .with(|p| p.borrow_mut().take())
+            .unwrap_or_else(default_items),
+    );
     ITEMS.with(|i| *i.borrow_mut() = items);
     let model = Rc::new(VecModel::<HomeItem>::default());
-    let ctx = Rc::new(Ctx { ui: ui.as_weak(), shell: shell.clone(), model: model.clone() });
+    let ctx = Rc::new(Ctx {
+        ui: ui.as_weak(),
+        shell: shell.clone(),
+        model: model.clone(),
+    });
     CTX.with(|c| *c.borrow_mut() = Some(ctx.clone()));
     let g = ui.global::<HomeLayout>();
     g.set_items(ModelRc::from(model));
     let catalog: Vec<HomeCat> = CAT
         .iter()
-        .map(|c| HomeCat { kind: c.0, min_w: c.1, min_h: c.2, max_w: c.3, max_h: c.4, def_w: c.5, def_h: c.6 })
+        .map(|c| HomeCat {
+            kind: c.0,
+            min_w: c.1,
+            min_h: c.2,
+            max_w: c.3,
+            max_h: c.4,
+            def_w: c.5,
+            def_h: c.6,
+        })
         .collect();
     g.set_catalog(ModelRc::new(VecModel::from(catalog)));
     sort_picker(ui);
@@ -412,7 +546,9 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
         g.on_arrange(move |idx, col, row, w, h| {
             let idx = idx as usize;
             let current = ITEMS.with(|i| i.borrow().clone());
-            let base = BASE.with(|b| b.borrow().clone()).unwrap_or_else(|| current.clone());
+            let base = BASE
+                .with(|b| b.borrow().clone())
+                .unwrap_or_else(|| current.clone());
             if let Some(res) = arrange_from(&base, idx, col, row, w, h) {
                 if res != current {
                     ITEMS.with(|i| *i.borrow_mut() = res);
@@ -460,8 +596,20 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
                 }
             }
             sizes.sort_by_key(|&(w, h)| std::cmp::Reverse(w * h));
-            let Some((w, h, col, row)) = sizes.iter().find_map(|&(w, h)| find_spot(&items, w, h).map(|(c, r)| (w, h, c, r))) else { return };
-            items.push(Item { kind, col, row, w, h, ..Default::default() });
+            let Some((w, h, col, row)) = sizes
+                .iter()
+                .find_map(|&(w, h)| find_spot(&items, w, h).map(|(c, r)| (w, h, c, r)))
+            else {
+                return;
+            };
+            items.push(Item {
+                kind,
+                col,
+                row,
+                w,
+                h,
+                ..Default::default()
+            });
             ITEMS.with(|i| *i.borrow_mut() = items);
             if let Some(ui) = ctx.ui.upgrade() {
                 let g = ui.global::<HomeLayout>();
@@ -484,8 +632,19 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
                 }
             }
             sizes.sort_by_key(|&(w, h)| std::cmp::Reverse(w * h));
-            let Some((w, h, col, row)) = sizes.iter().find_map(|&(w, h)| find_spot_near(&items, w, h, pref_col, pref_row).map(|(c, r)| (w, h, c, r))) else { return };
-            items.push(Item { kind, col, row, w, h, ..Default::default() });
+            let Some((w, h, col, row)) = sizes.iter().find_map(|&(w, h)| {
+                find_spot_near(&items, w, h, pref_col, pref_row).map(|(c, r)| (w, h, c, r))
+            }) else {
+                return;
+            };
+            items.push(Item {
+                kind,
+                col,
+                row,
+                w,
+                h,
+                ..Default::default()
+            });
             ITEMS.with(|i| *i.borrow_mut() = items);
             if let Some(ui) = ctx.ui.upgrade() {
                 let g = ui.global::<HomeLayout>();
@@ -566,7 +725,10 @@ pub fn init(ui: &MainWindow, shell: &Shell) {
         let ctx = ctx.clone();
         shell.on_view_change(move |ui| {
             let g = ui.global::<HomeLayout>();
-            if g.get_editing() && (!ui.global::<crate::Nav>().get_open() || ui.global::<crate::Nav>().get_page() != 0) {
+            if g.get_editing()
+                && (!ui.global::<crate::Nav>().get_open()
+                    || ui.global::<crate::Nav>().get_page() != 0)
+            {
                 g.set_editing(false);
                 g.set_demo(false);
                 ctx.sync();
@@ -580,14 +742,24 @@ mod tests {
     use super::*;
 
     fn it(kind: i32, col: i32, row: i32, w: i32, h: i32) -> Item {
-        Item { kind, col, row, w, h, ..Default::default() }
+        Item {
+            kind,
+            col,
+            row,
+            w,
+            h,
+            ..Default::default()
+        }
     }
 
     #[test]
     fn overlap_rules() {
         let a = it(0, 0, 0, 2, 2);
         assert!(overlaps(&a, &it(1, 1, 1, 1, 1)));
-        assert!(!overlaps(&a, &it(1, 2, 0, 1, 1)), "touching edges do not overlap");
+        assert!(
+            !overlaps(&a, &it(1, 2, 0, 1, 1)),
+            "touching edges do not overlap"
+        );
         assert!(!overlaps(&a, &it(1, 0, 2, 1, 1)));
     }
 
@@ -608,7 +780,10 @@ mod tests {
 
     #[test]
     fn agents_can_be_added_and_survive_loading_the_home_grid() {
-        let agents = default_items().into_iter().find(|item| item.kind == 18).unwrap();
+        let agents = default_items()
+            .into_iter()
+            .find(|item| item.kind == 18)
+            .unwrap();
         assert!(picker_order(false).contains(&agents.kind));
         assert!(picker_order(true).contains(&agents.kind));
         let json = serde_json::to_string(&vec![agents.clone()]).unwrap();
@@ -620,14 +795,26 @@ mod tests {
     fn catalogue_is_consistent() {
         for (i, c) in CAT.iter().enumerate() {
             assert_eq!(c.0 as usize, i, "kinds are dense and ordered");
-            assert!(c.1 <= c.5 && c.5 <= c.3 && c.2 <= c.6 && c.6 <= c.4, "default size within min/max for kind {}", c.0);
+            assert!(
+                c.1 <= c.5 && c.5 <= c.3 && c.2 <= c.6 && c.6 <= c.4,
+                "default size within min/max for kind {}",
+                c.0
+            );
             assert!(c.3 <= COLS && c.4 <= MAX_TILE_H);
         }
     }
 
     #[test]
     fn clamp_limits_size_position_tint_and_text() {
-        let mut x = Item { kind: 5, col: 9, row: 9, w: 9, h: 9, tint: 99, text: "x".repeat(5000) };
+        let mut x = Item {
+            kind: 5,
+            col: 9,
+            row: 9,
+            w: 9,
+            h: 9,
+            tint: 99,
+            text: "x".repeat(5000),
+        };
         clamp_item(&mut x);
         // Timer widget is at most 4 x 2.
         assert_eq!((x.w, x.h), (4, 2));
@@ -666,7 +853,10 @@ mod tests {
 
     #[test]
     fn resolve_fails_when_something_falls_off() {
-        let items = vec![it(0, 0, MAX_GRID_ROWS - 1, 4, 1), it(1, 0, MAX_GRID_ROWS - 1, 1, 1)];
+        let items = vec![
+            it(0, 0, MAX_GRID_ROWS - 1, 4, 1),
+            it(1, 0, MAX_GRID_ROWS - 1, 1, 1),
+        ];
         assert!(resolve(&items, 0).is_none());
     }
 
@@ -720,10 +910,18 @@ mod tests {
 
     #[test]
     fn arrange_move_across_rows_past_3_and_revert() {
-        let base = vec![it(0, 0, 0, 2, 2), it(1, 2, 0, 1, 1), it(3, 0, 3, 2, 1), it(12, 0, 4, 2, 2)];
+        let base = vec![
+            it(0, 0, 0, 2, 2),
+            it(1, 2, 0, 1, 1),
+            it(3, 0, 3, 2, 1),
+            it(12, 0, 4, 2, 2),
+        ];
         // Move weather (idx 1) down to row 5 (past 3 rows)
         let moved = arrange_from(&base, 1, 3, 5, 1, 1).unwrap();
-        assert_eq!((moved[1].col, moved[1].row, moved[1].w, moved[1].h), (3, 5, 1, 1));
+        assert_eq!(
+            (moved[1].col, moved[1].row, moved[1].w, moved[1].h),
+            (3, 5, 1, 1)
+        );
         assert!(moved.iter().all(in_bounds));
         assert_eq!(used_rows(&moved), 6);
 
@@ -823,7 +1021,10 @@ mod tests {
         let h8 = calc_page_h(8, page_w, pad, max_h);
 
         assert!((h2 - (44.0 + 2.0 * 112.0 + 8.0 + 14.0)).abs() < 0.01);
-        assert!((h3 - h2 - (112.0 + 8.0)).abs() < 0.01, "adding a row grows by rh + gap");
+        assert!(
+            (h3 - h2 - (112.0 + 8.0)).abs() < 0.01,
+            "adding a row grows by rh + gap"
+        );
         assert!((h4 - h3 - (112.0 + 8.0)).abs() < 0.01);
         assert_eq!(h8, max_h, "tall layouts clamp cleanly to usable work area");
 
